@@ -1,4 +1,4 @@
-// Strict minimal TOML reader & writer for API 2 legacy Lasso workspaces
+// Strict minimal TOML reader & writer for API 2 legacy workspaces
 // (`lasso.toml`, `project-defs/registry.toml`, `project-defs/<name>/project.toml`).
 // Zero third-party dependencies.
 
@@ -131,7 +131,7 @@ function parseTomlValue(rawValue: string): JsonValue | undefined {
 }
 
 /**
- * Parse a flat legacy Lasso TOML file (`lasso.toml`, `registry.toml`, `project.toml`).
+ * Parse a flat legacy TOML manifest (`lasso.toml`, `registry.toml`, `project.toml`).
  * Rejects duplicate keys, tables, and malformed values.
  */
 export function parseLegacyToml(source: string, file: string): TomlParseResult {
@@ -151,7 +151,7 @@ export function parseLegacyToml(source: string, file: string): TomlParseResult {
           code: "LEGACY_TOML_UNSUPPORTED_TABLE",
           file,
           field: `line ${lineNo}`,
-          message: "Nested TOML tables are not allowed in legacy Lasso manifests.",
+          message: "Nested TOML tables are not allowed in legacy Lattice manifests.",
           fix: "Use flat top-level `key = value` entries.",
         }),
       );
@@ -231,7 +231,7 @@ export function parseLegacyToml(source: string, file: string): TomlParseResult {
   return { ok: true, data };
 }
 
-/** Render a legacy `project-defs/<name>/project.toml` file (Go Lasso parity). */
+/** Render a legacy `project-defs/<name>/project.toml` file (legacy Go CLI parity). */
 export function renderLegacyProjectToml(spec: {
   readonly kind: "external" | "subdir";
   readonly repo?: string;

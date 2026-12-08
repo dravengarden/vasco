@@ -1,6 +1,6 @@
-// Zero-execution declarative TypeScript data parser (`lasso/dsl`).
+// Zero-execution declarative TypeScript data parser (`lattice/dsl`).
 //
-// Parses declarative `.ts` contract manifests (`lasso.config.ts`,
+// Parses declarative `.ts` contract manifests (`lattice.config.ts`,
 // `project-defs/<name>/project.ts`, `work-items/active/<id>/item.ts`, and
 // caller-configured contracts) as inert data without ever evaluating JS.
 //
@@ -21,7 +21,7 @@ import { deepFreeze, type JsonValue } from "./schema.ts";
 
 /** One permitted helper import binding for {@link parseInertTsContract}. */
 export interface AllowedHelperImport {
-  /** Exact canonical import specifier (POSIX relative path), e.g. `"../../schema/lasso-dsl/contracts.ts"`. */
+  /** Exact canonical import specifier (POSIX relative path), e.g. `"../../schema/lattice-dsl/contracts.ts"`. */
   readonly modulePath: string;
   /** Exact exported helper function name, e.g. `"defineProject"`. */
   readonly helperName: string;

@@ -20,7 +20,7 @@ name the residual untested boundary.
 ## Design reviewer
 
 Compare the change with repository guidance, durable design artifacts, and the
-stated acceptance outcome. For Lasso core changes, enforce
+stated acceptance outcome. For Lattice core changes, enforce
 [`../docs/requirements.md`](../docs/requirements.md): identify native Codex
 coverage, the narrowest extension surface, the concrete residual gap, the
 deletion trigger, and the CR-7 Claude follower classification. Treat

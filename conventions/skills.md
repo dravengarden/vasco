@@ -8,13 +8,13 @@ Skills are authored and optimized for Codex workflows. Package them as a Codex
 plugin when they need installable distribution, companion MCP/app
 configuration, or a reusable bundle. When Claude Code can safely follow, add
 only its discovery manifest or symlink around the same skill tree; do not fork
-the workflow or invent a Lasso-specific installer or runtime.
+the workflow or invent a Lattice-specific installer or runtime.
 
 ## Ownership
 
 Place a skill in the narrowest repository that owns the workflow:
 
-- The `lasso-harness` plugin owns installable harness, project
+- The `lattice-harness` plugin owns installable harness, project
   catalog/stable-checkout, durable work-item, and cross-project verification skills.
   Do not also expose those skills under `.agents/skills/`; duplicate discovery
   creates ambiguous triggers and stale installed-cache behavior. Optional
@@ -29,7 +29,7 @@ Do not duplicate skill content into tool-specific wrapper trees. A distributed
 plugin skill is canonical under its plugin and is not projected into a second
 repo-local discovery path. A repository-only skill is canonical in the nearest
 `.agents/skills/`.
-Do not link a project-owned skill into Lasso `.agents/skills/`; enter that
+Do not link a project-owned skill into Lattice `.agents/skills/`; enter that
 project or package its capabilities as a Codex plugin when installable global
 discovery is genuinely required.
 
@@ -73,14 +73,14 @@ automatic description matching, while Codex ignores it (its loader drops
 unrecognized frontmatter keys). It never changes canonical workflow content
 and never replaces Codex's own invocation policy, which Codex reads from
 `agents/openai.yaml` (`policy.allow_implicit_invocation`, supported by Codex
-0.146+ but not used by any Lasso skill yet); it must not be applied to
+0.146+ but not used by any Lattice skill yet); it must not be applied to
 read-only or diagnostic skills. Any other extra frontmatter key remains a
 validation failure; keep the default exactly `name` then `description`.
 
 ```yaml
 ---
 name: project-rm
-description: Unregister a project from the Lasso harness while leaving its checkout and documentation untouched.
+description: Unregister a project from the Lattice harness while leaving its checkout and documentation untouched.
 disable-model-invocation: true
 ---
 ```

@@ -1,4 +1,4 @@
-# Lasso
+# Lattice
 
 Multi-repo Git workspace, worktree hygiene CLI, and zero-dependency TypeScript
 DSL library (`project`, `setup`, `guard`, `worktree`, `work-item`, `validate`,
@@ -9,7 +9,7 @@ runtime-neutral.
 - AI TS DSL specification: [`docs/ai-ts-dsl-spec.md`](docs/ai-ts-dsl-spec.md)
 - Gate: `nix develop -c just verify`
 - Package build: `nix build .#default`
-- Keep CLI API version 2 compatible (`lasso version --format=json` reports `"api_version": 2`).
+- Keep CLI API version 2 compatible (`lattice version --format=json` reports `"api_version": 2`).
 - Keep `src/dsl/` strictly zero-dependency and self-contained for byte-verified
   mirroring into workspace instances.
 - Never reintroduce a third-layer module package manager, runtime-specific

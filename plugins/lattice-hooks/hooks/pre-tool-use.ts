@@ -1,4 +1,4 @@
-// Run Lasso PreToolUse policies in one Bun/Lasso process.
+// Run Lattice PreToolUse policies in one Bun/Lattice process.
 
 import { readFileSync } from "node:fs";
 import process from "node:process";

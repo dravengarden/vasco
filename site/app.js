@@ -1,5 +1,5 @@
 (() => {
-  const STORAGE_KEY = "lasso-theme";
+  const STORAGE_KEY = "lattice-theme";
   const root = document.documentElement;
   const themeButtons = document.querySelectorAll("[data-theme-choice]");
 

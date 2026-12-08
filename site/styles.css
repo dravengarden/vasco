@@ -1,6 +1,6 @@
 /*
- * Lasso Documentation Site — Purple-Star & Golden-Lasso Brand System
- * Palette derived directly from assets/lasso-logo.png (#8034F1 star + #FEC103 lasso).
+ * Lattice Documentation Site — Purple-Star & Golden-Lattice Brand System
+ * Palette derived directly from assets/lattice-logo.png (#8034F1 + #FEC103 brand accent).
  * Zero third-party CDNs, zero trackers, accessible Light & Dark themes.
  */
 
@@ -14,7 +14,7 @@
   --font-mono:
     "JetBrains Mono", "SF Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Light theme: crisp neutral alabaster + royal violet + warm lasso gold */
+  /* Light theme: crisp neutral alabaster + royal violet + warm lattice gold */
   --bg: #fcfbf8;
   --bg-alt: #f5f2fb;
   --surface: #ffffff;
@@ -652,7 +652,7 @@ kbd {
   color: var(--muted);
 }
 
-/* Why Lasso + Production Proof */
+/* Why Lattice + Production Proof */
 .why-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

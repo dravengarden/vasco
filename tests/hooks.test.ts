@@ -3,11 +3,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { describe, expect, test } from "bun:test";
-import { inspectGitSource } from "../plugins/lasso-hooks/hooks/pre-tool-use-git.ts";
-import { evaluatePreToolUsePayload } from "../plugins/lasso-hooks/hooks/pre-tool-use.ts";
-import { shellReadOnly } from "../plugins/lasso-hooks/hooks/shell-read-only.ts";
+import { inspectGitSource } from "../plugins/lattice-hooks/hooks/pre-tool-use-git.ts";
+import { evaluatePreToolUsePayload } from "../plugins/lattice-hooks/hooks/pre-tool-use.ts";
+import { shellReadOnly } from "../plugins/lattice-hooks/hooks/shell-read-only.ts";
 
-describe("Lasso PreToolUse TypeScript hooks", () => {
+describe("Lattice PreToolUse TypeScript hooks", () => {
   test("classifies read-only vs mutating shell commands accurately", () => {
     expect(shellReadOnly("git status && git log -n 5")).toBe(true);
     expect(shellReadOnly("git stash list")).toBe(true);
@@ -38,15 +38,15 @@ describe("Lasso PreToolUse TypeScript hooks", () => {
   });
 
   test("normalizes Grok/Claude/Codex tool envelopes in combined hook", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "lasso-hook-"));
+    const cwd = mkdtempSync(join(tmpdir(), "lattice-hook-"));
     const config = join(cwd, "config.json");
     const env = process.env as Record<string, string | undefined>;
-    const previous = env["LASSO_CONFIG"];
+    const previous = env["LATTICE_CONFIG"];
     try {
       // The worktree guard runs before the Git guard. Use an unprotected
       // directory and an explicit registry to exercise the Git refusal.
       writeFileSync(config, JSON.stringify({ paths: { root: join(cwd, "workspace") } }));
-      env["LASSO_CONFIG"] = config;
+      env["LATTICE_CONFIG"] = config;
       const envelopes = [
         (command: string) => ({ cwd, toolName: "run_terminal_command", toolInput: { command } }),
         (command: string) => ({ cwd, tool_name: "Bash", tool_input: { command } }),
@@ -58,22 +58,26 @@ describe("Lasso PreToolUse TypeScript hooks", () => {
         expect(evaluatePreToolUsePayload(envelope("git status"))).toBe(null);
       }
     } finally {
-      if (previous === undefined) delete env["LASSO_CONFIG"];
-      else env["LASSO_CONFIG"] = previous;
+      if (previous === undefined) delete env["LATTICE_CONFIG"];
+      else env["LATTICE_CONFIG"] = previous;
       rmSync(cwd, { recursive: true, force: true });
     }
   });
 
   test("does not treat / as a stable checkout when no workspace root or config exists", () => {
     const env = process.env as Record<string, string | undefined>;
+    const prevLattice = env["LATTICE_CONFIG"];
     const prevLasso = env["LASSO_CONFIG"];
     const prevColumbus = env["COLUMBUS_CONFIG"];
+    const prevLatticeRoot = env["LATTICE_ROOT"];
     const prevRoot = env["LASSO_ROOT"];
     const prevColumbusRoot = env["COLUMBUS_ROOT"];
     const prevCwd = process.cwd();
     try {
+      env["LATTICE_CONFIG"] = "/nonexistent/lattice-config.json";
       env["LASSO_CONFIG"] = "/nonexistent/lasso-config.json";
       env["COLUMBUS_CONFIG"] = "/nonexistent/columbus-config.json";
+      delete env["LATTICE_ROOT"];
       delete env["LASSO_ROOT"];
       delete env["COLUMBUS_ROOT"];
       process.chdir("/tmp");
@@ -93,10 +97,14 @@ describe("Lasso PreToolUse TypeScript hooks", () => {
       expect(forcePush ?? "").toContain("Force-push");
     } finally {
       process.chdir(prevCwd);
+      if (prevLattice !== undefined) env["LATTICE_CONFIG"] = prevLattice;
+      else delete env["LATTICE_CONFIG"];
       if (prevLasso !== undefined) env["LASSO_CONFIG"] = prevLasso;
       else delete env["LASSO_CONFIG"];
       if (prevColumbus !== undefined) env["COLUMBUS_CONFIG"] = prevColumbus;
       else delete env["COLUMBUS_CONFIG"];
+      if (prevLatticeRoot !== undefined) env["LATTICE_ROOT"] = prevLatticeRoot;
+      else delete env["LATTICE_ROOT"];
       if (prevRoot !== undefined) env["LASSO_ROOT"] = prevRoot;
       else delete env["LASSO_ROOT"];
       if (prevColumbusRoot !== undefined) env["COLUMBUS_ROOT"] = prevColumbusRoot;

@@ -27,9 +27,12 @@ import {
 import process from "node:process";
 import { decodeStrictUtf8, gitOut, gitRefExists, runGit, streamGitNulRecords } from "./git.ts";
 
-export const WORKTREE_ROOT_ENV = "LASSO_WORKTREE_ROOT";
+export const WORKTREE_ROOT_ENV = "LATTICE_WORKTREE_ROOT";
+export const LEGACY_LASSO_WORKTREE_ROOT_ENV = "LASSO_WORKTREE_ROOT";
 export const LEGACY_WORKTREE_ROOT_ENV = "COLUMBUS_WORKTREE_ROOT";
-export const SESSION_ROOT_ENV = "LASSO_SESSION_WORKTREE_ROOT";
+export const SESSION_ROOT_ENV = "LATTICE_SESSION_WORKTREE_ROOT";
+export const LEGACY_LASSO_SESSION_ROOT_ENV = "LASSO_SESSION_WORKTREE_ROOT";
+export const MATRIX_SESSION_ROOT_ENV = "MATRIX_MACHINE_WORKTREE_ROOT";
 export const LEGACY_SESSION_ROOT_ENV = "COWBOY_MACHINE_WORKTREE_ROOT";
 
 const DEFAULT_ROOT_NAME = "worktrees";
@@ -150,9 +153,11 @@ export function parseDurationMs(raw: string): number {
   return total;
 }
 
-/** Resolve canonical task worktree root (`LASSO_WORKTREE_ROOT` -> `COLUMBUS_WORKTREE_ROOT` -> `$HOME/worktrees`). */
+/** Resolve canonical task worktree root (`LATTICE_WORKTREE_ROOT` -> `LASSO_WORKTREE_ROOT` -> `COLUMBUS_WORKTREE_ROOT` -> `$HOME/worktrees`). */
 export function resolveWorktreeRoot(): string {
-  const envLasso = process.env[WORKTREE_ROOT_ENV]?.trim();
+  const envLattice = process.env[WORKTREE_ROOT_ENV]?.trim();
+  if (envLattice !== undefined && envLattice.length > 0) return resolve(envLattice);
+  const envLasso = process.env[LEGACY_LASSO_WORKTREE_ROOT_ENV]?.trim();
   if (envLasso !== undefined && envLasso.length > 0) return resolve(envLasso);
   const envColumbus = process.env[LEGACY_WORKTREE_ROOT_ENV]?.trim();
   if (envColumbus !== undefined && envColumbus.length > 0) return resolve(envColumbus);
@@ -169,10 +174,14 @@ function allTaskRoots(primaryRoot: string): readonly string[] {
   return roots;
 }
 
-/** Resolve session worktree roots from `LASSO_SESSION_WORKTREE_ROOT` (or `COWBOY_MACHINE_WORKTREE_ROOT`). */
+/** Resolve session worktree roots from `LATTICE_SESSION_WORKTREE_ROOT` (with legacy fallbacks). */
 export function resolveSessionRoots(): readonly string[] {
   const raw =
-    process.env[SESSION_ROOT_ENV]?.trim() || process.env[LEGACY_SESSION_ROOT_ENV]?.trim() || "";
+    process.env[SESSION_ROOT_ENV]?.trim() ||
+    process.env[LEGACY_LASSO_SESSION_ROOT_ENV]?.trim() ||
+    process.env[MATRIX_SESSION_ROOT_ENV]?.trim() ||
+    process.env[LEGACY_SESSION_ROOT_ENV]?.trim() ||
+    "";
   if (raw.length === 0) return [];
   const out: string[] = [];
   for (const part of raw.split(delimiter)) {
@@ -209,7 +218,7 @@ function relWithin(base: string, target: string): string | null {
   return null;
 }
 
-/** Validate `--prune-ignored-path` arguments strictly (Go Lasso parity). */
+/** Validate `--prune-ignored-path` arguments strictly (legacy Go CLI parity). */
 export function validatePruneIgnoredPaths(paths: readonly string[]): void {
   for (const p of paths) {
     const normalized = normalize(p).replace(/\\/g, "/");

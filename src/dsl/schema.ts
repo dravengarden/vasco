@@ -1,5 +1,5 @@
 // Closed-schema runtime validation primitives, single-source enum helpers,
-// plain-JSON enforcement, and recursive deep-freezing for `lasso/dsl`.
+// plain-JSON enforcement, and recursive deep-freezing for `lattice/dsl`.
 // Structural TypeScript types cannot enforce closed objects across spreads or
 // variables; every contract validator combines compile-time unions with these
 // runtime checks.

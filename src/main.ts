@@ -1,4 +1,4 @@
-// Lasso v1 (TypeScript / Bun 1.4.5) — multi-repo Git workspace, Git-guard,
+// Lattice v1 (TypeScript / Bun 1.4.5) — multi-repo Git workspace, Git-guard,
 // state-free worktree hygiene, and inert TS contract CLI.
 
 import { existsSync } from "node:fs";
@@ -13,9 +13,9 @@ import {
   type Diagnostic,
   type WorkItemRecipe,
 } from "./dsl/index.ts";
-import { runGitHookMain } from "../plugins/lasso-hooks/hooks/pre-tool-use-git.ts";
-import { runWorktreeHookMain } from "../plugins/lasso-hooks/hooks/pre-tool-use-worktree.ts";
-import { runPreToolUseHookMain } from "../plugins/lasso-hooks/hooks/pre-tool-use.ts";
+import { runGitHookMain } from "../plugins/lattice-hooks/hooks/pre-tool-use-git.ts";
+import { runWorktreeHookMain } from "../plugins/lattice-hooks/hooks/pre-tool-use-worktree.ts";
+import { runPreToolUseHookMain } from "../plugins/lattice-hooks/hooks/pre-tool-use.ts";
 import { parseFlags, type FlagSpec } from "./cli/parser.ts";
 import { parseOutputFormat, printDiagnostics, printJson, printTable } from "./cli/output.ts";
 import { gitOut } from "./core/git.ts";
@@ -31,6 +31,7 @@ import {
   updateOneProject,
 } from "./core/projects.ts";
 import {
+  LEGACY_LASSO_ROOT_ENV,
   LEGACY_ROOT_ENV,
   loadWorkspace,
   PROJECTS_DIR,
@@ -51,9 +52,12 @@ import {
 } from "./core/work-items.ts";
 import {
   createWorktree,
+  LEGACY_LASSO_SESSION_ROOT_ENV,
+  LEGACY_LASSO_WORKTREE_ROOT_ENV,
   LEGACY_SESSION_ROOT_ENV,
   LEGACY_WORKTREE_ROOT_ENV,
   listWorktrees,
+  MATRIX_SESSION_ROOT_ENV,
   parseDurationMs,
   planGC,
   removeWorktree,
@@ -67,11 +71,12 @@ import {
 import { renderLegacyWorkItemYaml } from "./legacy/yaml.ts";
 
 // Injected via `bun build --define` in Nix packages; defaults identify local dev runs.
-declare const LASSO_BUILD_VERSION: string | undefined;
-declare const LASSO_BUILD_REVISION: string | undefined;
+declare const LATTICE_BUILD_VERSION: string | undefined;
+declare const LATTICE_BUILD_REVISION: string | undefined;
 
-const VERSION = typeof LASSO_BUILD_VERSION === "string" ? LASSO_BUILD_VERSION : "1.0.0-dev";
-const BUILD_REVISION = typeof LASSO_BUILD_REVISION === "string" ? LASSO_BUILD_REVISION : "unknown";
+const VERSION = typeof LATTICE_BUILD_VERSION === "string" ? LATTICE_BUILD_VERSION : "1.0.0-dev";
+const BUILD_REVISION =
+  typeof LATTICE_BUILD_REVISION === "string" ? LATTICE_BUILD_REVISION : "unknown";
 const API_VERSION = 2;
 const FEATURES = [
   "bun-ts",
@@ -96,10 +101,11 @@ const ROOT_COMMANDS = [
 ] as const;
 
 function printRootHelp(): void {
-  process.stdout.write(`lasso ${VERSION} — multi-repo Git workspace & worktree hygiene CLI (Bun/TS)
+  process.stdout
+    .write(`lattice ${VERSION} — multi-repo Git workspace & worktree hygiene CLI (Bun/TS)
 
 Usage:
-  lasso [--root <path>] <command> [subcommand] [flags]
+  lattice [--root <path>] <command> [subcommand] [flags]
 
 Commands:
   version       Print CLI, API, runtime, and source revision versions
@@ -113,7 +119,7 @@ Commands:
   hook          Run built-in agent safety hooks (pre-tool-use)
 
 Global flags:
-  --root <dir>  Workspace root (overrides LASSO_ROOT / COLUMBUS_ROOT and cwd discovery)
+  --root <dir>  Workspace root (overrides LATTICE_ROOT / LASSO_ROOT / COLUMBUS_ROOT and cwd discovery)
   -h, --help    Show help
 `);
 }
@@ -203,7 +209,7 @@ async function resolveWorktreeRepo(
     const stable = await resolveStableDir(loaded, mainRoot, projectName);
     if (!isNormalCheckout(stable)) {
       throw new Error(
-        `${projectName} has no stable checkout; run \`lasso setup --only=${projectName}\``,
+        `${projectName} has no stable checkout; run \`lattice setup --only=${projectName}\``,
       );
     }
     return { project: projectName, repo: stable, stable, defaultBranch: p.defaultBranch };
@@ -246,13 +252,13 @@ async function handleVersion(argv: readonly string[]): Promise<number> {
   const specs: readonly FlagSpec[] = [
     { name: "format", type: "string", default: "table", description: "table|json|yaml" },
   ];
-  const parsed = parseFlags(argv, specs, "lasso version");
+  const parsed = parseFlags(argv, specs, "lattice version");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lasso version [--format=table|json]\n");
+    process.stdout.write("Usage: lattice version [--format=table|json]\n");
     return 0;
   }
   const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -267,7 +273,7 @@ async function handleVersion(argv: readonly string[]): Promise<number> {
     printJson(info);
   } else {
     process.stdout.write(
-      `lasso ${info.version} (API ${info.api_version}, revision ${info.build_revision}, ${info.runtime})\n`,
+      `lattice ${info.version} (API ${info.api_version}, revision ${info.build_revision}, ${info.runtime})\n`,
     );
   }
   return 0;
@@ -280,13 +286,13 @@ async function handleDoctor(
   const specs: readonly FlagSpec[] = [
     { name: "format", type: "string", default: "table", description: "table|json" },
   ];
-  const parsed = parseFlags(argv, specs, "lasso doctor");
+  const parsed = parseFlags(argv, specs, "lattice doctor");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lasso doctor [--format=table|json]\n");
+    process.stdout.write("Usage: lattice doctor [--format=table|json]\n");
     return 0;
   }
   const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -314,10 +320,14 @@ async function handleDoctor(
     session_roots: [...resolveSessionRoots()],
     env: {
       [ROOT_ENV]: process.env[ROOT_ENV] ?? "",
+      [LEGACY_LASSO_ROOT_ENV]: process.env[LEGACY_LASSO_ROOT_ENV] ?? "",
       [LEGACY_ROOT_ENV]: process.env[LEGACY_ROOT_ENV] ?? "",
       [WORKTREE_ROOT_ENV]: process.env[WORKTREE_ROOT_ENV] ?? "",
+      [LEGACY_LASSO_WORKTREE_ROOT_ENV]: process.env[LEGACY_LASSO_WORKTREE_ROOT_ENV] ?? "",
       [LEGACY_WORKTREE_ROOT_ENV]: process.env[LEGACY_WORKTREE_ROOT_ENV] ?? "",
       [SESSION_ROOT_ENV]: process.env[SESSION_ROOT_ENV] ?? "",
+      [LEGACY_LASSO_SESSION_ROOT_ENV]: process.env[LEGACY_LASSO_SESSION_ROOT_ENV] ?? "",
+      [MATRIX_SESSION_ROOT_ENV]: process.env[MATRIX_SESSION_ROOT_ENV] ?? "",
       [LEGACY_SESSION_ROOT_ENV]: process.env[LEGACY_SESSION_ROOT_ENV] ?? "",
     },
     capabilities: {
@@ -331,7 +341,7 @@ async function handleDoctor(
     printJson(report);
   } else {
     printTable(
-      "Lasso doctor",
+      "Lattice doctor",
       ["check", "value"],
       [
         ["version", `${report.version} (API ${report.api_version}, rev ${report.build_revision})`],
@@ -366,13 +376,13 @@ async function handleValidate(
       description: "also run tsgo --noEmit when available",
     },
   ];
-  const parsed = parseFlags(argv, specs, "lasso validate");
+  const parsed = parseFlags(argv, specs, "lattice validate");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lasso validate [--format=table|json] [--typecheck]\n");
+    process.stdout.write("Usage: lattice validate [--format=table|json] [--typecheck]\n");
     return 0;
   }
   const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -389,7 +399,7 @@ async function handleValidate(
         file: ".",
         message:
           "Skipped dependent index parity and work-item reference checks due to workspace parse errors.",
-        fix: "Fix the reported workspace/project manifest errors above and re-run `lasso validate`.",
+        fix: "Fix the reported workspace/project manifest errors above and re-run `lattice validate`.",
       }),
     );
   }
@@ -449,13 +459,13 @@ async function handleSetup(
       description: "skip installing Git safety guards",
     },
   ];
-  const parsed = parseFlags(argv, specs, "lasso setup");
+  const parsed = parseFlags(argv, specs, "lattice setup");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lasso setup [--only=a,b] [--no-guards]\n");
+    process.stdout.write("Usage: lattice setup [--only=a,b] [--no-guards]\n");
     return 0;
   }
   const loaded = requireValidWorkspace(explicitRoot);
@@ -480,12 +490,12 @@ async function handleGuard(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lasso guard <install|status|remove> [flags]
+    process.stdout.write(`Usage: lattice guard <install|status|remove> [flags]
 
 Subcommands:
-  install   Install or update Lasso Git guards in stable checkouts
-  status    Inspect Lasso Git guard status across stable checkouts
-  remove    Remove only Lasso-managed Git guards (requires --yes)
+  install   Install or update Lattice Git guards in stable checkouts
+  status    Inspect Lattice Git guard status across stable checkouts
+  remove    Remove only Lattice-managed Git guards (requires --yes)
 `);
     return 0;
   }
@@ -498,14 +508,14 @@ Subcommands:
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lasso guard` subcommand.",
+          message: "Unknown `lattice guard` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lasso guard ${suggestion}\`?`
-              : "Run `lasso guard --help`.",
+              ? `Did you mean \`lattice guard ${suggestion}\`?`
+              : "Run `lattice guard --help`.",
         }),
       ],
       "table",
@@ -524,14 +534,14 @@ Subcommands:
     { name: "format", type: "string", default: "table", description: "table|json" },
     { name: "yes", type: "boolean", default: false, description: "confirm removal" },
   ];
-  const parsed = parseFlags(argv.slice(1), specs, `lasso guard ${sub}`);
+  const parsed = parseFlags(argv.slice(1), specs, `lattice guard ${sub}`);
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
     process.stdout.write(
-      `Usage: lasso guard ${sub} [--only=a,b] [--include-workspace=true|false] [--format=table|json]${sub === "remove" ? " --yes" : ""}\n`,
+      `Usage: lattice guard ${sub} [--only=a,b] [--include-workspace=true|false] [--format=table|json]${sub === "remove" ? " --yes" : ""}\n`,
     );
     return 0;
   }
@@ -597,7 +607,7 @@ async function handleProject(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lasso project <list|path|add|update|rm|sync-index> [flags]
+    process.stdout.write(`Usage: lattice project <list|path|add|update|rm|sync-index> [flags]
 `);
     return 0;
   }
@@ -610,14 +620,14 @@ async function handleProject(
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lasso project` subcommand.",
+          message: "Unknown `lattice project` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lasso project ${suggestion}\`?`
-              : "Run `lasso project --help`.",
+              ? `Did you mean \`lattice project ${suggestion}\`?`
+              : "Run `lattice project --help`.",
         }),
       ],
       "table",
@@ -630,7 +640,7 @@ async function handleProject(
     const parsed = parseFlags(
       rest,
       [{ name: "format", type: "string", default: "table", description: "table|json" }],
-      "lasso project list",
+      "lattice project list",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -663,13 +673,15 @@ async function handleProject(
   }
 
   if (sub === "path") {
-    const parsed = parseFlags(rest, [], "lasso project path");
+    const parsed = parseFlags(rest, [], "lattice project path");
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
       return 2;
     }
     if (parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: `lasso project path <name>` requires exactly 1 project name\n");
+      process.stderr.write(
+        "error: `lattice project path <name>` requires exactly 1 project name\n",
+      );
       return 2;
     }
     const loaded = requireValidWorkspace(explicitRoot);
@@ -687,7 +699,7 @@ async function handleProject(
         { name: "repo-url", type: "string", description: "Git repository URL" },
         { name: "default-branch", type: "string", description: "default branch override" },
       ],
-      "lasso project add",
+      "lattice project add",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -722,7 +734,7 @@ async function handleProject(
         { name: "force", type: "boolean", default: false, description: "ignore active work items" },
         { name: "yes", type: "boolean", default: false, description: "confirm permanent removal" },
       ],
-      "lasso project rm",
+      "lattice project rm",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -796,7 +808,7 @@ async function handleProject(
       },
       { name: "format", type: "string", default: "table", description: "table|json" },
     ],
-    "lasso project update",
+    "lattice project update",
   );
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
@@ -859,7 +871,7 @@ async function handleWorktree(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lasso worktree <create|list|remove|gc> [flags]
+    process.stdout.write(`Usage: lattice worktree <create|list|remove|gc> [flags]
 `);
     return 0;
   }
@@ -872,14 +884,14 @@ async function handleWorktree(
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lasso worktree` subcommand.",
+          message: "Unknown `lattice worktree` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lasso worktree ${suggestion}\`?`
-              : "Run `lasso worktree --help`.",
+              ? `Did you mean \`lattice worktree ${suggestion}\`?`
+              : "Run `lattice worktree --help`.",
         }),
       ],
       "table",
@@ -921,7 +933,7 @@ async function handleWorktree(
         },
         { name: "format", type: "string", default: "table", description: "table|json" },
       ],
-      "lasso worktree create",
+      "lattice worktree create",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -947,11 +959,11 @@ async function handleWorktree(
             code: "INVALID_POSITIONAL_ARGS",
             file: "<argv>",
             field: "positionals",
-            message: `\`lasso worktree create\` accepts exactly 1 positional argument (<name>) and requires \`--project <project>\`.`,
+            message: `\`lattice worktree create\` accepts exactly 1 positional argument (<name>) and requires \`--project <project>\`.`,
             got: `${parsed.parsed.positionals.length} positional arg(s)`,
-            expected: "lasso worktree create <name> --project <project>",
+            expected: "lattice worktree create <name> --project <project>",
             fix: unambiguousSwap
-              ? `Pass project via flag: \`lasso worktree create ${p1} --project ${p0}\`.`
+              ? `Pass project via flag: \`lattice worktree create ${p1} --project ${p0}\`.`
               : "Specify a single `<name>` positional argument and pass `--project <registered-project>`.",
           }),
         ],
@@ -969,8 +981,8 @@ async function handleWorktree(
             code: "MISSING_REQUIRED_FLAG",
             file: "<argv>",
             field: "--project",
-            message: "`--project` is required for `lasso worktree create`.",
-            fix: `Pass \`--project <project>\`, e.g. \`lasso worktree create ${name} --project ${wsName}\`.`,
+            message: "`--project` is required for `lattice worktree create`.",
+            fix: `Pass \`--project <project>\`, e.g. \`lattice worktree create ${name} --project ${wsName}\`.`,
           }),
         ],
         "table",
@@ -1020,7 +1032,7 @@ async function handleWorktree(
         { name: "format", type: "string", default: "table", description: "table|json" },
         { name: "project", type: "string", description: "filter by registered project" },
       ],
-      "lasso worktree list",
+      "lattice worktree list",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1076,7 +1088,7 @@ async function handleWorktree(
         },
         { name: "yes", type: "boolean", default: false, description: "confirm removal" },
       ],
-      "lasso worktree remove",
+      "lattice worktree remove",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1084,7 +1096,7 @@ async function handleWorktree(
     }
     if (parsed.parsed.positionals.length !== 1 || !parsed.parsed.strings.project) {
       process.stderr.write(
-        "error: usage: lasso worktree remove <name> --project <project> --yes\n",
+        "error: usage: lattice worktree remove <name> --project <project> --yes\n",
       );
       return 2;
     }
@@ -1152,7 +1164,7 @@ async function handleWorktree(
       },
       { name: "format", type: "string", default: "table", description: "table|json" },
     ],
-    "lasso worktree gc",
+    "lattice worktree gc",
   );
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
@@ -1242,7 +1254,7 @@ async function handleWorkItem(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lasso work-item <list|new|show|path|validate|rm> [flags]
+    process.stdout.write(`Usage: lattice work-item <list|new|show|path|validate|rm> [flags]
 `);
     return 0;
   }
@@ -1255,14 +1267,14 @@ async function handleWorkItem(
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lasso work-item` subcommand.",
+          message: "Unknown `lattice work-item` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lasso work-item ${suggestion}\`?`
-              : "Run `lasso work-item --help`.",
+              ? `Did you mean \`lattice work-item ${suggestion}\`?`
+              : "Run `lattice work-item --help`.",
         }),
       ],
       "table",
@@ -1283,7 +1295,7 @@ async function handleWorkItem(
           description: "filter to current registered project",
         },
       ],
-      "lasso work-item list",
+      "lattice work-item list",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1301,7 +1313,7 @@ async function handleWorkItem(
       const cur = await inferCurrentProject(loaded);
       if (cur.length === 0) {
         process.stderr.write(
-          "error: current directory is the Lasso workspace, not a registered project\n",
+          "error: current directory is the Lattice workspace, not a registered project\n",
         );
         return 1;
       }
@@ -1346,7 +1358,7 @@ async function handleWorkItem(
         { name: "recipe", type: "string", description: WORK_ITEM_RECIPES.values.join("|") },
         { name: "blocked-reason", type: "string", description: "concrete external blocker" },
       ],
-      "lasso work-item new",
+      "lattice work-item new",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1354,7 +1366,7 @@ async function handleWorkItem(
     }
     if (parsed.parsed.positionals.length !== 1 || !parsed.parsed.strings.title) {
       process.stderr.write(
-        "error: usage: lasso work-item new <id> --title=<title> [--projects=a,b] [--recipe=design]\n",
+        "error: usage: lattice work-item new <id> --title=<title> [--projects=a,b] [--recipe=design]\n",
       );
       return 2;
     }
@@ -1391,10 +1403,10 @@ async function handleWorkItem(
     const parsed = parseFlags(
       rest,
       [{ name: "format", type: "string", default: "yaml", description: "yaml|json" }],
-      "lasso work-item show",
+      "lattice work-item show",
     );
     if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: usage: lasso work-item show <id> [--format=yaml|json]\n");
+      process.stderr.write("error: usage: lattice work-item show <id> [--format=yaml|json]\n");
       return 2;
     }
     const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -1413,9 +1425,9 @@ async function handleWorkItem(
   }
 
   if (sub === "path") {
-    const parsed = parseFlags(rest, [], "lasso work-item path");
+    const parsed = parseFlags(rest, [], "lattice work-item path");
     if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: usage: lasso work-item path <id>\n");
+      process.stderr.write("error: usage: lattice work-item path <id>\n");
       return 2;
     }
     const loaded = requireValidWorkspace(explicitRoot);
@@ -1433,7 +1445,7 @@ async function handleWorkItem(
     const parsed = parseFlags(
       rest,
       [{ name: "format", type: "string", default: "table", description: "table|json" }],
-      "lasso work-item validate",
+      "lattice work-item validate",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1458,10 +1470,10 @@ async function handleWorkItem(
   const parsed = parseFlags(
     rest,
     [{ name: "yes", type: "boolean", default: false, description: "confirm permanent deletion" }],
-    "lasso work-item rm",
+    "lattice work-item rm",
   );
   if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-    process.stderr.write("error: usage: lasso work-item rm <id> --yes\n");
+    process.stderr.write("error: usage: lattice work-item rm <id> --yes\n");
     return 2;
   }
   if (!parsed.parsed.booleans.yes) {
@@ -1483,7 +1495,7 @@ function handleHook(argv: readonly string[]): number {
   const sub = argv[0];
   if (sub === undefined || sub === "-h" || sub === "--help") {
     process.stdout.write(`Usage:
-  lasso hook pre-tool-use [--policy=combined|git|worktree]
+  lattice hook pre-tool-use [--policy=combined|git|worktree]
 
 Runs the built-in TypeScript/Bun PreToolUse safety guardrail reading JSON from stdin.
 `);
@@ -1497,7 +1509,7 @@ Runs the built-in TypeScript/Bun PreToolUse safety guardrail reading JSON from s
   }
   const rest = argv.slice(1);
   if (rest.includes("-h") || rest.includes("--help")) {
-    process.stdout.write("Usage: lasso hook pre-tool-use [--policy=combined|git|worktree]\n");
+    process.stdout.write("Usage: lattice hook pre-tool-use [--policy=combined|git|worktree]\n");
     return 0;
   }
   let policy = "combined";
@@ -1561,14 +1573,14 @@ export async function runCli(argv: readonly string[]): Promise<number> {
             code: "UNKNOWN_COMMAND",
             file: "<argv>",
             field: "argv[0]",
-            message: "Unknown `lasso` command.",
+            message: "Unknown `lattice` command.",
             got: cmd,
             expected: ROOT_COMMANDS.join(" | "),
             ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
             fix:
               suggestion !== undefined
-                ? `Did you mean \`lasso ${suggestion}\`? Run \`lasso --help\` for all commands.`
-                : "Run `lasso --help` to list valid commands.",
+                ? `Did you mean \`lattice ${suggestion}\`? Run \`lattice --help\` for all commands.`
+                : "Run `lattice --help` to list valid commands.",
           }),
         ],
         "table",

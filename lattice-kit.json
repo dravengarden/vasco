@@ -1,5 +1,5 @@
 {
-  "kit": "lasso",
+  "kit": "lattice",
   "schema": 1,
   "version": "1.0.0",
   "runtime": "bun-ts",

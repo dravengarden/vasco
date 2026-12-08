@@ -36,14 +36,16 @@ import { gitOut } from "./git.ts";
 
 export const PROJECT_DEFS_DIR = "project-defs";
 export const PROJECTS_DIR = "projects";
-export const ROOT_ENV = "LASSO_ROOT";
+export const ROOT_ENV = "LATTICE_ROOT";
+export const LEGACY_LASSO_ROOT_ENV = "LASSO_ROOT";
 export const LEGACY_ROOT_ENV = "COLUMBUS_ROOT";
 
 export const LEGACY_WORKSPACE_FILE = "lasso.toml";
 export const LEGACY_REGISTRY_FILE = "registry.toml";
 export const LEGACY_PROJECT_FILE = "project.toml";
 
-export const TS_WORKSPACE_FILE = "lasso.config.ts";
+export const TS_WORKSPACE_FILE = "lattice.config.ts";
+export const LEGACY_TS_WORKSPACE_FILE = "lasso.config.ts";
 export const TS_INDEX_FILE = "index.ts";
 export const TS_PROJECT_FILE = "project.ts";
 
@@ -60,6 +62,10 @@ export interface LoadedWorkspace {
 }
 
 export const WORKSPACE_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
+  { modulePath: "./schema/lattice-dsl/contracts.ts", helperName: "defineWorkspace" },
+  { modulePath: "./schema/lattice-dsl/index.ts", helperName: "defineWorkspace" },
+  { modulePath: "./lattice-dsl/contracts.ts", helperName: "defineWorkspace" },
+  { modulePath: "./lattice-dsl/index.ts", helperName: "defineWorkspace" },
   { modulePath: "./schema/lasso-dsl/contracts.ts", helperName: "defineWorkspace" },
   { modulePath: "./schema/lasso-dsl/index.ts", helperName: "defineWorkspace" },
   { modulePath: "./lasso-dsl/contracts.ts", helperName: "defineWorkspace" },
@@ -67,6 +73,10 @@ export const WORKSPACE_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
 ];
 
 export const PROJECT_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
+  { modulePath: "../../schema/lattice-dsl/contracts.ts", helperName: "defineProject" },
+  { modulePath: "../../schema/lattice-dsl/index.ts", helperName: "defineProject" },
+  { modulePath: "../../lattice-dsl/contracts.ts", helperName: "defineProject" },
+  { modulePath: "../../lattice-dsl/index.ts", helperName: "defineProject" },
   { modulePath: "../../schema/lasso-dsl/contracts.ts", helperName: "defineProject" },
   { modulePath: "../../schema/lasso-dsl/index.ts", helperName: "defineProject" },
   { modulePath: "../../lasso-dsl/contracts.ts", helperName: "defineProject" },
@@ -116,13 +126,14 @@ function hasWorkspaceMarkers(dir: string): boolean {
   return (
     isFile(join(dir, PROJECT_DEFS_DIR, LEGACY_REGISTRY_FILE)) ||
     isFile(join(dir, TS_WORKSPACE_FILE)) ||
+    isFile(join(dir, LEGACY_TS_WORKSPACE_FILE)) ||
     isFile(join(dir, PROJECT_DEFS_DIR, TS_INDEX_FILE))
   );
 }
 
 /**
- * Resolve workspace root from explicit `--root`, `LASSO_ROOT`, `COLUMBUS_ROOT`,
- * or upward walk from `cwd`.
+ * Resolve workspace root from explicit `--root`, `LATTICE_ROOT`, `LASSO_ROOT`,
+ * `COLUMBUS_ROOT`, or upward walk from `cwd`.
  */
 export function resolveWorkspaceRoot(explicitRoot?: string): {
   readonly root: string;
@@ -144,9 +155,13 @@ export function resolveWorkspaceRoot(explicitRoot?: string): {
   if (explicitRoot !== undefined && explicitRoot.trim().length > 0) {
     return checkExplicit(explicitRoot, "--root");
   }
-  const envLasso = process.env[ROOT_ENV]?.trim();
+  const envLattice = process.env[ROOT_ENV]?.trim();
+  if (envLattice !== undefined && envLattice.length > 0) {
+    return checkExplicit(envLattice, ROOT_ENV);
+  }
+  const envLasso = process.env[LEGACY_LASSO_ROOT_ENV]?.trim();
   if (envLasso !== undefined && envLasso.length > 0) {
-    return checkExplicit(envLasso, ROOT_ENV);
+    return checkExplicit(envLasso, LEGACY_LASSO_ROOT_ENV);
   }
   const envColumbus = process.env[LEGACY_ROOT_ENV]?.trim();
   if (envColumbus !== undefined && envColumbus.length > 0) {
@@ -180,7 +195,10 @@ export function detectWorkspaceFormat(
   const tsMarkers: string[] = [];
   const legacyMarkers: string[] = [];
 
-  if (existsSync(join(root, TS_WORKSPACE_FILE))) tsMarkers.push(TS_WORKSPACE_FILE);
+  const hasPrimaryTs = existsSync(join(root, TS_WORKSPACE_FILE));
+  const hasLegacyTs = existsSync(join(root, LEGACY_TS_WORKSPACE_FILE));
+  if (hasPrimaryTs) tsMarkers.push(TS_WORKSPACE_FILE);
+  if (hasLegacyTs) tsMarkers.push(LEGACY_TS_WORKSPACE_FILE);
   if (existsSync(join(root, PROJECT_DEFS_DIR, TS_INDEX_FILE))) {
     tsMarkers.push(`${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`);
   }
@@ -230,6 +248,21 @@ export function detectWorkspaceFormat(
     };
   }
 
+  if (hasPrimaryTs && hasLegacyTs) {
+    return {
+      ok: false,
+      diagnostics: [
+        createDiagnostic({
+          code: "DUPLICATE_WORKSPACE_CONFIG",
+          file: TS_WORKSPACE_FILE,
+          message: `Workspace contains both \`${TS_WORKSPACE_FILE}\` and legacy \`${LEGACY_TS_WORKSPACE_FILE}\`.`,
+          expected: `only \`${TS_WORKSPACE_FILE}\` (or legacy \`${LEGACY_TS_WORKSPACE_FILE}\` during migration)`,
+          fix: `Remove legacy \`${LEGACY_TS_WORKSPACE_FILE}\` once migrated to \`${TS_WORKSPACE_FILE}\`.`,
+        }),
+      ],
+    };
+  }
+
   if (tsMarkers.length > 0) {
     return { ok: true, format: "ts" };
   }
@@ -243,7 +276,7 @@ export function detectWorkspaceFormat(
       createDiagnostic({
         code: "WORKSPACE_NOT_FOUND",
         file: ".",
-        message: "No Lasso workspace markers found.",
+        message: "No Lattice workspace markers found.",
         expected: `${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE}`,
         fix: `Create ${TS_WORKSPACE_FILE} (TS workspace) or ${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE} (legacy workspace).`,
       }),
@@ -342,7 +375,12 @@ export function loadWorkspace(
     }
 
     const projectNames = Object.keys(projects).toSorted();
-    const wsFull = join(root, TS_WORKSPACE_FILE);
+    const wsFile = existsSync(join(root, TS_WORKSPACE_FILE))
+      ? TS_WORKSPACE_FILE
+      : existsSync(join(root, LEGACY_TS_WORKSPACE_FILE))
+        ? LEGACY_TS_WORKSPACE_FILE
+        : TS_WORKSPACE_FILE;
+    const wsFull = join(root, wsFile);
     let workspace: WorkspaceConfig = { version: 1, name: "", runtimes: [] };
     if (!existsSync(wsFull)) {
       diagnostics.push(
@@ -357,20 +395,20 @@ export function loadWorkspace(
       diagnostics.push(
         createDiagnostic({
           code: "SYMLINK_FORBIDDEN",
-          file: TS_WORKSPACE_FILE,
-          message: `${TS_WORKSPACE_FILE} must be a regular file, not a symlink.`,
-          fix: `Replace the symlink at ${TS_WORKSPACE_FILE} with a regular file.`,
+          file: wsFile,
+          message: `${wsFile} must be a regular file, not a symlink.`,
+          fix: `Replace the symlink at ${wsFile} with a regular file.`,
         }),
       );
     } else {
       const parsed = parseInertTsContract(readFileSync(wsFull, "utf8"), {
-        file: TS_WORKSPACE_FILE,
+        file: wsFile,
         allowedHelpers: WORKSPACE_ALLOWED_HELPERS,
       });
       if (!parsed.ok) {
         diagnostics.push(...parsed.diagnostics);
       } else {
-        const wsErrs = validateWorkspaceConfig(parsed.value, TS_WORKSPACE_FILE, projectNames);
+        const wsErrs = validateWorkspaceConfig(parsed.value, wsFile, projectNames);
         diagnostics.push(...wsErrs);
         if (wsErrs.length === 0) {
           workspace = toWorkspaceConfig(parsed.value);
@@ -555,12 +593,12 @@ export async function resolveWorkspaceDefaultBranch(repo: string): Promise<strin
 
 /**
  * Serialize workspace registry mutations (`project add`/`rm`/`sync-index`) using
- * one canonical lock path (`<canonicalRoot>/.lasso.lock`) that works identically
- * across interactive shells, timers, and gitless roots (e.g. Falcon Suger).
+ * one canonical lock path (`<canonicalRoot>/.lattice.lock`) that works identically
+ * across interactive shells, timers, and gitless roots.
  */
 export async function withWorkspaceLock<T>(root: string, fn: () => Promise<T> | T): Promise<T> {
   const canonicalRoot = existsSync(root) ? realpathSync(root) : resolve(root);
-  const lockPath = join(canonicalRoot, ".lasso.lock");
+  const lockPath = join(canonicalRoot, ".lattice.lock");
   const maxAttempts = 50;
   const payload = JSON.stringify({ pid: process.pid, created: new Date().toISOString() }) + "\n";
 

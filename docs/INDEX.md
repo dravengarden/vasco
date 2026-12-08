@@ -1,13 +1,13 @@
 ---
 type: docs_index
-description: Documentation index for the Lasso product repository.
+description: Documentation index for the Lattice product repository.
 ---
 
 # Documentation index
 
 ## Scope
 
-Product documentation for **Lasso** — a Nix-first, vendor-neutral multi-repo
+Product documentation for **Lattice** — a Nix-first, vendor-neutral multi-repo
 workspace CLI, statically parsed TypeScript DSL, and safety guardrail for teams
 and AI coding agents.
 
@@ -16,14 +16,14 @@ and AI coding agents.
 1. [`../README.md`](../README.md) — overview, production proof, design pillars, and CLI reference
 2. [`getting-started.md`](getting-started.md) — zero-background setup and daily multi-agent workflow
 3. [`ai-ts-dsl-spec.md`](ai-ts-dsl-spec.md) — TypeScript DSL guide, static AST parsing, and normative spec
-4. [`plugins-and-ecosystem.md`](plugins-and-ecosystem.md) — `lasso-core`, `lasso-hooks`, and ecosystem composition
+4. [`plugins-and-ecosystem.md`](plugins-and-ecosystem.md) — `lattice-core`, `lattice-hooks`, and ecosystem composition
 5. [`architecture.md`](architecture.md) — module layers, Nix packaging, and consumer mirror boundary
 
 ## Guides & architecture
 
 - [`getting-started.md`](getting-started.md) — step-by-step introduction for new users
 - [`ai-ts-dsl-spec.md`](ai-ts-dsl-spec.md) — static TypeScript DSL guide and normative specification
-- [`plugins-and-ecosystem.md`](plugins-and-ecosystem.md) — built-in plugins and extending Lasso in your stack
+- [`plugins-and-ecosystem.md`](plugins-and-ecosystem.md) — built-in plugins and extending Lattice in your stack
 - [`architecture.md`](architecture.md) — layered architecture and Nix-first delivery model
 
 ## Contracts & design

@@ -1,5 +1,5 @@
 {
-  "description": "Stateless multi-machine Git context and safety guardrails for Lasso hosts.",
+  "description": "Stateless multi-machine Git context and safety guardrails for Lattice hosts.",
   "hooks": {
     "SessionStart": [
       {
@@ -21,9 +21,9 @@
         "hooks": [
           {
             "type": "command",
-            "command": "PATH=\"$PATH:/run/current-system/sw/bin:/usr/local/bin:/usr/bin\" sh -c 'if command -v lasso >/dev/null 2>&1; then exec lasso hook pre-tool-use; elif command -v bun >/dev/null 2>&1; then exec env -u BUN_OPTIONS bun --config=\"${1%/*}/bunfig.toml\" --no-env-file \"$1\"; else exit 2; fi' _ \"${GROK_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}}/hooks/pre-tool-use.ts\" || exit 2",
+            "command": "PATH=\"$PATH:/run/current-system/sw/bin:/usr/local/bin:/usr/bin\" sh -c 'if command -v lattice >/dev/null 2>&1; then exec lattice hook pre-tool-use; elif command -v lasso >/dev/null 2>&1; then exec lasso hook pre-tool-use; elif command -v bun >/dev/null 2>&1; then exec env -u BUN_OPTIONS bun --config=\"${1%/*}/bunfig.toml\" --no-env-file \"$1\"; else exit 2; fi' _ \"${GROK_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}}/hooks/pre-tool-use.ts\" || exit 2",
             "timeout": 10,
-            "statusMessage": "Checking Lasso workspace safety"
+            "statusMessage": "Checking Lattice workspace safety"
           }
         ]
       }

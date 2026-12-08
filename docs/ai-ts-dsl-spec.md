@@ -1,7 +1,7 @@
-# TypeScript DSL Guide & Specification (`lasso/dsl`)
+# TypeScript DSL Guide & Specification (`lattice/dsl`)
 
-Lasso replaces brittle YAML, TOML, and JSON configuration files with a
-**statically parsed TypeScript DSL**. This document explains *why* Lasso uses
+Lattice replaces brittle YAML, TOML, and JSON configuration files with a
+**statically parsed TypeScript DSL**. This document explains *why* Lattice uses
 TypeScript for configuration, *how* static parsing works without executing user
 code, and the normative rules behind `src/dsl/`.
 
@@ -33,16 +33,16 @@ Authoring contracts as ordinary TypeScript solves all three:
 ## How it stays safe: static AST parsing (zero code execution)
 
 A common concern with `.ts` configuration files is security and determinism:
-*"If the config is TypeScript, does running `lasso validate` execute arbitrary
+*"If the config is TypeScript, does running `lattice validate` execute arbitrary
 code inside the repository?"*
 
-**No.** Lasso's `src/dsl/inert-parser.ts` parses contract files statically as
+**No.** Lattice's `src/dsl/inert-parser.ts` parses contract files statically as
 **pure declarative data**—it never runs `import()`, `eval()`, or user functions
 at CLI runtime.
 
 ```ts
 // project-defs/payments/project.ts
-import { defineProject } from "../../schema/lasso-dsl/contracts.ts";
+import { defineProject } from "../../schema/lattice-dsl/contracts.ts";
 
 export const project = defineProject({
   kind: "external",
@@ -145,5 +145,5 @@ exclusions), and every `define*` factory must carry concise JSDoc covering:
 
 `src/dsl/` has **zero `node_modules` dependencies** and uses only built-in
 runtime APIs. Consuming workspaces can mirror `src/dsl/` directly into their
-repository (e.g., `schema/lasso-dsl/`) and verify byte-for-byte parity in CI
+repository (e.g., `schema/lattice-dsl/`) and verify byte-for-byte parity in CI
 without a package registry or external build step.

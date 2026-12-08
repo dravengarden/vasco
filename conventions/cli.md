@@ -1,10 +1,10 @@
 # CLI conventions
 
-Lasso ships one Go/cobra binary, `lasso`, built into `./bin` by
+Lattice ships one Go/cobra binary, `lattice`, built into `./bin` by
 `just build`. Optional plugin CLIs are exposed only through their owning plugin
 scripts and never become harness subcommands.
 
-`lasso version --format=json` is the host/plugin compatibility contract.
+`lattice version --format=json` is the host/plugin compatibility contract.
 It reports the CLI version, integer API version, and source revision injected by
 the owning build. Plugins fail closed on an unsupported API instead of probing
 legacy commands opportunistically.
@@ -42,7 +42,7 @@ standard JSON plus an optional output schema is sufficient.
 
 | Path | Role |
 |---|---|
-| `cmd/lasso/main.go` | thin process entry point |
+| `cmd/lattice/main.go` | thin process entry point |
 | `internal/cli/<command>.go` | cobra wiring and presentation |
 | `internal/config/` | strict TOML project registry |
 | `internal/gitx/` | small Git command adapter |

@@ -8,41 +8,41 @@
     />
     <meta
       name="description"
-      content="Lasso is a Nix-first, vendor-neutral multi-repo workspace CLI, statically parsed TypeScript DSL, and safety guardrail battle-tested on multi-million-line production codebases."
+      content="Lattice is a Nix-first, vendor-neutral multi-repo workspace CLI, statically parsed TypeScript DSL, and safety guardrail battle-tested on multi-million-line production codebases."
     />
     <meta name="theme-color" content="#fcfbf8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0e0b1a" media="(prefers-color-scheme: dark)" />
-    <meta property="og:title" content="Lasso — Keep every repo fenced. Keep every agent fast." />
+    <meta property="og:title" content="Lattice — Keep every repo fenced. Keep every agent fast." />
     <meta
       property="og:description"
       content="Nix-first, vendor-neutral multi-repo workspace CLI, statically parsed TypeScript DSL, portable Git safety guards, and agent plugins."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://dravengarden.github.io/lasso/" />
-    <meta property="og:image" content="https://dravengarden.github.io/lasso/assets/lasso-logo.png" />
-    <link rel="canonical" href="https://dravengarden.github.io/lasso/" />
-    <link rel="icon" href="assets/lasso-logo.png" type="image/png" />
+    <meta property="og:url" content="https://dravengarden.github.io/lattice/" />
+    <meta property="og:image" content="https://dravengarden.github.io/lattice/assets/lattice-logo.png" />
+    <link rel="canonical" href="https://dravengarden.github.io/lattice/" />
+    <link rel="icon" href="assets/lattice-logo.png" type="image/png" />
     <script>
       try {
-        var t = localStorage.getItem("lasso-theme");
+        var t = localStorage.getItem("lattice-theme");
         if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
       } catch (e) {}
     </script>
-    <link rel="stylesheet" href="styles.css?v=4" />
-    <title>Lasso — Nix-first, vendor-neutral multi-repo workspace CLI &amp; TS DSL</title>
+    <link rel="stylesheet" href="styles.css?v=5" />
+    <title>Lattice — Nix-first, vendor-neutral multi-repo workspace CLI &amp; TS DSL</title>
   </head>
   <body>
     <a class="skip-link" href="#main-content">Skip to content</a>
 
     <header class="site-header">
       <div class="container nav-shell">
-        <a class="brand" href="./" aria-label="Lasso home">
-          <img class="brand-mark" src="assets/lasso-logo.png" alt="" width="34" height="34" />
-          <span>Lasso</span>
+        <a class="brand" href="./" aria-label="Lattice home">
+          <img class="brand-mark" src="assets/lattice-logo.png" alt="" width="34" height="34" />
+          <span>Lattice</span>
         </a>
 
         <nav class="nav-links" id="site-nav" data-site-nav aria-label="Primary navigation">
-          <a href="#why-lasso">Why Lasso</a>
+          <a href="#why-lattice">Why Lattice</a>
           <a href="#pillars">Design</a>
           <a href="#ts-dsl">TS DSL</a>
           <a href="#ecosystem">Plugins</a>
@@ -57,7 +57,7 @@
             <button class="theme-btn" type="button" data-theme-choice="light" aria-pressed="false">Light</button>
             <button class="theme-btn" type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
           </div>
-          <a class="nav-github" href="https://github.com/dravengarden/lasso">
+          <a class="nav-github" href="https://github.com/dravengarden/lattice">
             GitHub <span aria-hidden="true">↗</span>
           </a>
           <button
@@ -83,7 +83,7 @@
             <span class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>Production-proven · Nix-first · Vendor-neutral</span>
             <h1>Keep every repo fenced.<br /><em>Keep every agent fast.</em></h1>
             <p class="hero-lead">
-              Lasso is a lightweight multi-repo workspace CLI, statically parsed TypeScript DSL, and safety guardrail for teams working with AI coding agents. Declare repositories in typed TypeScript, protect clean checkouts with portable Git hooks, and manage hundreds of worktrees without vendor lock-in.
+              Lattice is a lightweight multi-repo workspace CLI, statically parsed TypeScript DSL, and safety guardrail for teams working with AI coding agents. Declare repositories in typed TypeScript, protect clean checkouts with portable Git hooks, and manage hundreds of worktrees without vendor lock-in.
             </p>
             <div class="hero-actions">
               <a class="button button-primary" href="#quick-start">Get started <span aria-hidden="true">→</span></a>
@@ -97,13 +97,13 @@
             </ul>
           </div>
 
-          <aside class="hero-stage-card" aria-label="Lasso brand emblem and production metrics">
+          <aside class="hero-stage-card" aria-label="Lattice brand emblem and production metrics">
             <div class="hero-stage-canvas">
               <div class="hero-stage-ring">
                 <img
                   class="hero-logo"
-                  src="assets/lasso-logo.png"
-                  alt="Purple star wrapped with a golden lasso"
+                  src="assets/lattice-logo.png"
+                  alt="Lattice logo"
                   width="204"
                   height="204"
                 />
@@ -127,12 +127,12 @@
         </div>
       </section>
 
-      <section class="section section-alt" id="why-lasso">
+      <section class="section section-alt" id="why-lattice">
         <div class="container">
           <div class="section-heading">
             <div>
-              <span class="section-kicker">What Lasso solves</span>
-              <h2>Understand Lasso in 30 seconds.</h2>
+              <span class="section-kicker">What Lattice solves</span>
+              <h2>Understand Lattice in 30 seconds.</h2>
             </div>
             <p>
               Running multiple coding agents across dozens of repositories breaks down fast without a shared workspace fence underneath them.
@@ -144,7 +144,7 @@
               <span class="why-tag">Problem 01</span>
               <h3>Agents dirty clean main checkouts</h3>
               <p>
-                A single stray commit, stash, or force-push on your primary checkout breaks automation and other sessions. <code>lasso guard</code> installs portable Git hooks that block direct primary-checkout mutations automatically.
+                A single stray commit, stash, or force-push on your primary checkout breaks automation and other sessions. <code>lattice guard</code> installs portable Git hooks that block direct primary-checkout mutations automatically.
               </p>
             </article>
 
@@ -152,7 +152,7 @@
               <span class="why-tag">Problem 02</span>
               <h3>Worktrees and configs sprawl out of sync</h3>
               <p>
-                Hundreds of abandoned worktrees pile up across repos while hand-edited YAML lists silently drift. Lasso centralizes typed repo definitions and safely cleans up stale worktrees in seconds.
+                Hundreds of abandoned worktrees pile up across repos while hand-edited YAML lists silently drift. Lattice centralizes typed repo definitions and safely cleans up stale worktrees in seconds.
               </p>
             </article>
 
@@ -160,7 +160,7 @@
               <span class="why-tag">Problem 03</span>
               <h3>Safety rules get trapped in one AI vendor</h3>
               <p>
-                Encoding workflow rules inside one agent's proprietary plugin breaks the moment you switch tools. Lasso enforces safety in Git and CLI first, then layers optional plugins across every major agent.
+                Encoding workflow rules inside one agent's proprietary plugin breaks the moment you switch tools. Lattice enforces safety in Git and CLI first, then layers optional plugins across every major agent.
               </p>
             </article>
           </div>
@@ -169,7 +169,7 @@
             <div>
               <h3>Battle-tested on multi-million-line production codebases</h3>
               <p>
-                Lasso runs daily across multi-machine NixOS and Linux engineering fleets managing dozens of polyglot repositories—Rust, Go, TypeScript, Nix, Swift, and Web—with zero false worktree deletions.
+                Lattice runs daily across multi-machine NixOS and Linux engineering fleets managing dozens of polyglot repositories—Rust, Go, TypeScript, Nix, Swift, and Web—with zero false worktree deletions.
               </p>
             </div>
             <div class="proof-metrics" aria-label="Production benchmarks">
@@ -247,7 +247,7 @@
               <span class="pillar-num">06</span>
               <h3>Plugins &amp; ecosystem</h3>
               <p>
-                Includes portable <code>lasso-core</code> skills and <code>lasso-hooks</code> guardrails for hook-capable harnesses, plus a reusable <code>src/dsl/</code> library you can mirror directly into your own repos.
+                Includes portable <code>lattice-core</code> skills and <code>lattice-hooks</code> guardrails for hook-capable harnesses, plus a reusable <code>src/dsl/</code> library you can mirror directly into your own repos.
               </p>
             </article>
           </div>
@@ -300,7 +300,7 @@
                 <div class="code-head">
                   <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> project-defs/api/project.ts</span>
                 </div>
-                <pre><code><span class="tok-k">import</span> { defineProject } <span class="tok-k">from</span> <span class="tok-s">"../../schema/lasso-dsl/contracts.ts"</span>;
+                <pre><code><span class="tok-k">import</span> { defineProject } <span class="tok-k">from</span> <span class="tok-s">"../../schema/lattice-dsl/contracts.ts"</span>;
 
 <span class="tok-k">export const</span> project = defineProject({
   kind: <span class="tok-s">"external"</span>,
@@ -336,7 +336,7 @@
               </div>
               <div class="code-card">
                 <div class="code-head">
-                  <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> lasso validate</span>
+                  <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> lattice validate</span>
                 </div>
                 <pre><code><span class="tok-e">[UNKNOWN_KEY]</span> project-defs/api/project.ts#defaultBrnch
   message:   Undeclared property on closed object.
@@ -351,17 +351,17 @@
                   <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> agent mistake</span>
                 </div>
                 <pre><code><span class="tok-c"># Passes project as a 2nd positional argument</span>
-$ lasso worktree create my-task api</code></pre>
+$ lattice worktree create my-task api</code></pre>
               </div>
               <div class="code-card">
                 <div class="code-head">
-                  <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> lasso diagnostic</span>
+                  <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> lattice diagnostic</span>
                 </div>
                 <pre><code><span class="tok-e">[INVALID_POSITIONAL_ARGS]</span> &lt;argv&gt;#positionals
   message:  accepts 1 positional arg (&lt;name&gt;)
   got:      2 positional arg(s)
-  expected: lasso worktree create &lt;name&gt; --project &lt;id&gt;
-  <span class="tok-s">fix:</span>      lasso worktree create my-task --project api</code></pre>
+  expected: lattice worktree create &lt;name&gt; --project &lt;id&gt;
+  <span class="tok-s">fix:</span>      lattice worktree create my-task --project api</code></pre>
               </div>
             </div>
 
@@ -415,7 +415,7 @@ $ lasso worktree create my-task api</code></pre>
 
           <div class="ecosystem-grid">
             <article class="eco-card">
-              <span class="eco-badge">plugins/lasso-core</span>
+              <span class="eco-badge">plugins/lattice-core</span>
               <h3>Portable workspace skills</h3>
               <p>
                 Dual-manifest plugin (<code>.claude-plugin/</code> &amp; <code>.codex-plugin/</code>) shipping concise <code>SKILL.md</code> workflows without duplicating CLI help.
@@ -428,7 +428,7 @@ $ lasso worktree create my-task api</code></pre>
             </article>
 
             <article class="eco-card">
-              <span class="eco-badge">plugins/lasso-hooks</span>
+              <span class="eco-badge">plugins/lattice-hooks</span>
               <h3>PreToolUse &amp; SessionStart hooks</h3>
               <p>
                 Fail-closed defense-in-depth hooks that catch dangerous commands and stable-checkout edits before they even reach Git.
@@ -444,7 +444,7 @@ $ lasso worktree create my-task api</code></pre>
               <span class="eco-badge">src/dsl/ + JSON CLI</span>
               <h3>Composable building blocks</h3>
               <p>
-                Reuse Lasso's zero-dependency TypeScript DSL and machine-readable JSON CLI inside NixOS fleets, orchestrators, and custom repo catalogs.
+                Reuse Lattice's zero-dependency TypeScript DSL and machine-readable JSON CLI inside NixOS fleets, orchestrators, and custom repo catalogs.
               </p>
               <ul class="eco-list">
                 <li>Mirror <code>src/dsl/</code> directly with zero npm registry lock-in</li>
@@ -464,7 +464,7 @@ $ lasso worktree create my-task api</code></pre>
               <h2>Nix-first setup, ready in seconds.</h2>
             </div>
             <p>
-              Run directly from the pinned Nix Flake, build a standalone Linux binary for non-Nix hosts, or wire Lasso into your agent plugins.
+              Run directly from the pinned Nix Flake, build a standalone Linux binary for non-Nix hosts, or wire Lattice into your agent plugins.
             </p>
           </div>
 
@@ -482,13 +482,13 @@ $ lasso worktree create my-task api</code></pre>
                 <button class="copy-btn" type="button" data-copy="#code-nix">Copy</button>
               </div>
               <pre id="code-nix"><code><span class="tok-c"># Run directly from the pinned Nix flake</span>
-nix run github:dravengarden/lasso -- doctor
+nix run github:dravengarden/lattice -- doctor
 
 <span class="tok-c"># Build the hardened Nix package (isolated from untrusted repo env)</span>
-nix build github:dravengarden/lasso#default
+nix build github:dravengarden/lattice#default
 
 <span class="tok-c"># Enter the reproducible contributor dev shell</span>
-nix develop github:dravengarden/lasso</code></pre>
+nix develop github:dravengarden/lattice</code></pre>
             </div>
 
             <div class="code-card" id="panel-standalone" role="tabpanel" aria-labelledby="tab-standalone" hidden>
@@ -497,11 +497,11 @@ nix develop github:dravengarden/lasso</code></pre>
                 <button class="copy-btn" type="button" data-copy="#code-standalone">Copy</button>
               </div>
               <pre id="code-standalone"><code><span class="tok-c"># Build a single-file glibc executable (no /nix/store links)</span>
-nix build github:dravengarden/lasso#standalone
+nix build github:dravengarden/lattice#standalone
 
-<span class="tok-c"># Deploy ./result/bin/lasso to any x86_64-linux host</span>
-install -m 0755 ./result/bin/lasso /usr/local/bin/lasso
-lasso version --format=json</code></pre>
+<span class="tok-c"># Deploy ./result/bin/lattice to any x86_64-linux host</span>
+install -m 0755 ./result/bin/lattice /usr/local/bin/lattice
+lattice version --format=json</code></pre>
             </div>
 
             <div class="code-card" id="panel-workflow" role="tabpanel" aria-labelledby="tab-workflow" hidden>
@@ -510,30 +510,30 @@ lasso version --format=json</code></pre>
                 <button class="copy-btn" type="button" data-copy="#code-workflow">Copy</button>
               </div>
               <pre id="code-workflow"><code><span class="tok-c"># 1. Validate TypeScript contracts and ProjectId index parity</span>
-lasso validate --format=json
+lattice validate --format=json
 
 <span class="tok-c"># 2. Clone missing repos and install portable POSIX Git guards</span>
-lasso setup
+lattice setup
 
 <span class="tok-c"># 3. Create an isolated task worktree for a registered project</span>
-lasso worktree create feat-auth --project api
+lattice worktree create feat-auth --project api
 
 <span class="tok-c"># 4. Safely prune stale worktrees across all repositories</span>
-lasso worktree gc --dry-run</code></pre>
+lattice worktree gc --dry-run</code></pre>
             </div>
 
             <div class="code-card" id="panel-hooks" role="tabpanel" aria-labelledby="tab-hooks" hidden>
               <div class="code-head">
-                <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> plugins/lasso-hooks/hooks/hooks.json</span>
+                <span class="code-dots"><span class="dot dot-a"></span><span class="dot dot-b"></span><span class="dot dot-c"></span> plugins/lattice-hooks/hooks/hooks.json</span>
                 <button class="copy-btn" type="button" data-copy="#code-hooks">Copy</button>
               </div>
               <pre id="code-hooks"><code><span class="tok-c"># Run fail-closed PreToolUse checks directly from the CLI</span>
-lasso hook pre-tool-use --policy=combined
+lattice hook pre-tool-use --policy=combined
 
 <span class="tok-c"># Or install the portable marketplace plugins for Claude / Codex</span>
 <span class="tok-c">#   .claude-plugin/marketplace.json</span>
-<span class="tok-c">#   plugins/lasso-core   (project, work-item, verify-change skills)</span>
-<span class="tok-c">#   plugins/lasso-hooks  (SessionStart + PreToolUse guardrails)</span></code></pre>
+<span class="tok-c">#   plugins/lattice-core   (project, work-item, verify-change skills)</span>
+<span class="tok-c">#   plugins/lattice-hooks  (SessionStart + PreToolUse guardrails)</span></code></pre>
             </div>
           </div>
         </div>
@@ -561,35 +561,35 @@ lasso hook pre-tool-use --policy=combined
               </thead>
               <tbody>
                 <tr>
-                  <td>lasso doctor [--format=json]</td>
+                  <td>lattice doctor [--format=json]</td>
                   <td>Verify workspace root discovery, config health, and local toolchain status.</td>
                 </tr>
                 <tr>
-                  <td>lasso validate [--typecheck]</td>
+                  <td>lattice validate [--typecheck]</td>
                   <td>Read-only static validation of contracts, <code>ProjectId</code> index parity, and symlink containment.</td>
                 </tr>
                 <tr>
-                  <td>lasso setup [--only=a,b]</td>
+                  <td>lattice setup [--only=a,b]</td>
                   <td>Idempotently clone missing external repositories and install POSIX Git safety guards.</td>
                 </tr>
                 <tr>
-                  <td>lasso guard install|status|remove</td>
+                  <td>lattice guard install|status|remove</td>
                   <td>Manage <code>pre-commit</code>, <code>reference-transaction</code>, and <code>pre-push</code> Git hooks.</td>
                 </tr>
                 <tr>
-                  <td>lasso project list|path|add|update|rm|sync-index</td>
+                  <td>lattice project list|path|add|update|rm|sync-index</td>
                   <td>Register projects, resolve checkout paths, fast-forward cleanly, and sync <code>ProjectId</code>.</td>
                 </tr>
                 <tr>
-                  <td>lasso worktree create|list|remove|gc</td>
+                  <td>lattice worktree create|list|remove|gc</td>
                   <td>Create isolated task worktrees and conservatively garbage-collect stale ones across all repos.</td>
                 </tr>
                 <tr>
-                  <td>lasso work-item list|new|show|path|validate|rm</td>
+                  <td>lattice work-item list|new|show|path|validate|rm</td>
                   <td>Manage durable Git-tracked handoffs and architectural decisions when work spans sessions.</td>
                 </tr>
                 <tr>
-                  <td>lasso hook pre-tool-use</td>
+                  <td>lattice hook pre-tool-use</td>
                   <td>Run built-in fail-closed <code>PreToolUse</code> safety checks for hook-capable agent harnesses.</td>
                 </tr>
               </tbody>
@@ -606,24 +606,24 @@ lasso hook pre-tool-use --policy=combined
               <h2>Focused on purpose, never a monolith.</h2>
             </div>
             <p>
-              Lasso stays fast and easy to trust by refusing to duplicate what your coding agents, NixOS configs, or build systems already own natively.
+              Lattice stays fast and easy to trust by refusing to duplicate what your coding agents, NixOS configs, or build systems already own natively.
             </p>
           </div>
 
           <div class="boundary-grid">
             <div class="boundary-card">
-              <h3>What Lasso owns</h3>
+              <h3>What Lattice owns</h3>
               <ul class="boundary-list">
                 <li>Declarative multi-repo registries and generated <code>ProjectId</code> types</li>
                 <li>Vendor-neutral POSIX <code>/bin/sh</code> Git safety hooks on clean primary checkouts</li>
                 <li>Fast cross-repo worktree creation, inventory, and conservative garbage collection</li>
                 <li>Statically parsed TypeScript DSL (<code>src/dsl/</code>) with self-repairing diagnostics</li>
-                <li>Portable <code>lasso-core</code> skills, <code>lasso-hooks</code> guardrails, and durable Git handoffs</li>
+                <li>Portable <code>lattice-core</code> skills, <code>lattice-hooks</code> guardrails, and durable Git handoffs</li>
               </ul>
             </div>
 
             <div class="boundary-card">
-              <h3>What stays outside Lasso</h3>
+              <h3>What stays outside Lattice</h3>
               <ul class="boundary-list">
                 <li>Live chat threads, task plans, subagent orchestration, or agent memory databases</li>
                 <li>Heavy third-layer package managers or remote runtime plugin downloads</li>
@@ -649,27 +649,27 @@ lasso hook pre-tool-use --policy=combined
           </div>
 
           <div class="docs-grid">
-            <a class="doc-link" href="https://github.com/dravengarden/lasso/blob/main/docs/getting-started.md">
+            <a class="doc-link" href="https://github.com/dravengarden/lattice/blob/main/docs/getting-started.md">
               <strong>Getting Started →</strong>
               <span>Zero-background walkthrough from Nix setup to daily multi-agent use.</span>
             </a>
-            <a class="doc-link" href="https://github.com/dravengarden/lasso/blob/main/docs/ai-ts-dsl-spec.md">
+            <a class="doc-link" href="https://github.com/dravengarden/lattice/blob/main/docs/ai-ts-dsl-spec.md">
               <strong>TypeScript DSL Guide &amp; Spec →</strong>
               <span>Why TypeScript, how static AST parsing works, and diagnostic rules.</span>
             </a>
-            <a class="doc-link" href="https://github.com/dravengarden/lasso/blob/main/docs/plugins-and-ecosystem.md">
+            <a class="doc-link" href="https://github.com/dravengarden/lattice/blob/main/docs/plugins-and-ecosystem.md">
               <strong>Plugins &amp; Ecosystem →</strong>
-              <span>lasso-core skills, lasso-hooks guardrails, and composing with larger stacks.</span>
+              <span>lattice-core skills, lattice-hooks guardrails, and composing with larger stacks.</span>
             </a>
-            <a class="doc-link" href="https://github.com/dravengarden/lasso/blob/main/docs/architecture.md">
+            <a class="doc-link" href="https://github.com/dravengarden/lattice/blob/main/docs/architecture.md">
               <strong>Architecture →</strong>
               <span>Module layers, Nix-first packaging, and consumer mirror boundary.</span>
             </a>
-            <a class="doc-link" href="https://github.com/dravengarden/lasso/blob/main/docs/contracts/agent-runtimes.md">
+            <a class="doc-link" href="https://github.com/dravengarden/lattice/blob/main/docs/contracts/agent-runtimes.md">
               <strong>Agent Runtimes →</strong>
               <span>Vendor-neutral compatibility matrix across major AI coding agents.</span>
             </a>
-            <a class="doc-link" href="https://github.com/dravengarden/lasso/blob/main/SECURITY.md">
+            <a class="doc-link" href="https://github.com/dravengarden/lattice/blob/main/SECURITY.md">
               <strong>Security Policy →</strong>
               <span>Static parsing, startup isolation, symlink containment, and redaction.</span>
             </a>
@@ -681,14 +681,14 @@ lasso hook pre-tool-use --policy=combined
     <footer class="site-footer">
       <div class="container footer-shell">
         <p class="footer-brand">
-          <img src="assets/lasso-logo.png" alt="" width="24" height="24" />
-          <span><strong>Lasso</strong> · Nix-first, vendor-neutral multi-repo CLI &amp; TS DSL · Apache License 2.0</span>
+          <img src="assets/lattice-logo.png" alt="" width="24" height="24" />
+          <span><strong>Lattice</strong> · Nix-first, vendor-neutral multi-repo CLI &amp; TS DSL · Apache License 2.0</span>
         </p>
         <div class="footer-links">
-          <a href="https://github.com/dravengarden/lasso">Repository</a>
-          <a href="https://github.com/dravengarden/lasso/blob/main/docs/INDEX.md">Docs Index</a>
-          <a href="https://github.com/dravengarden/lasso/blob/main/SECURITY.md">Security</a>
-          <a href="https://github.com/dravengarden/lasso/blob/main/LICENSE">License</a>
+          <a href="https://github.com/dravengarden/lattice">Repository</a>
+          <a href="https://github.com/dravengarden/lattice/blob/main/docs/INDEX.md">Docs Index</a>
+          <a href="https://github.com/dravengarden/lattice/blob/main/SECURITY.md">Security</a>
+          <a href="https://github.com/dravengarden/lattice/blob/main/LICENSE">License</a>
         </div>
       </div>
     </footer>

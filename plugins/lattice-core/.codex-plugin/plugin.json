@@ -1,12 +1,12 @@
 {
-  "name": "lasso-core",
+  "name": "lattice-core",
   "version": "0.2.0",
-  "description": "Operate Lasso projects, durable work items, and cross-project verification.",
+  "description": "Operate Lattice projects, durable work items, and cross-project verification.",
   "author": {
     "name": "dravengarden"
   },
-  "homepage": "https://github.com/dravengarden/lasso",
-  "repository": "https://github.com/dravengarden/lasso",
+  "homepage": "https://github.com/dravengarden/lattice",
+  "repository": "https://github.com/dravengarden/lattice",
   "keywords": [
     "monorepo",
     "agent",
@@ -14,9 +14,9 @@
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Lasso Core",
-    "shortDescription": "Operate a Lasso multi-repo agent workspace.",
-    "longDescription": "Provides concise workflows for the Lasso project registry, durable work items, and owner-specific verification without duplicating agent task state.",
+    "displayName": "Lattice Core",
+    "shortDescription": "Operate a Lattice multi-repo agent workspace.",
+    "longDescription": "Provides concise workflows for the Lattice project registry, durable work items, and owner-specific verification without duplicating agent task state.",
     "developerName": "dravengarden",
     "category": "Developer Tools",
     "capabilities": [

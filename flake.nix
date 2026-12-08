@@ -1,5 +1,5 @@
 {
-  description = "Lasso — agent-native multi-repo workspace CLI & zero-dependency TS DSL (Bun 1.4.5)";
+  description = "Lattice — agent-native multi-repo workspace CLI & zero-dependency TS DSL (Bun 1.4.5)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -22,7 +22,7 @@
         version = "1.0.0";
         revision = self.shortRev or self.dirtyShortRev or "dirty";
 
-        lassoSrc = pkgs.lib.cleanSourceWith {
+        latticeSrc = pkgs.lib.cleanSourceWith {
           src = ./.;
           filter =
             path: type:
@@ -31,19 +31,19 @@
             in
             type == "directory"
             || builtins.elem rel [
-              "lasso-kit.json"
+              "lattice-kit.json"
               "package.json"
               "tsconfig.json"
               "bunfig.toml"
             ]
             || pkgs.lib.hasPrefix "src/" rel
-            || pkgs.lib.hasPrefix "plugins/lasso-hooks/hooks/" rel;
+            || pkgs.lib.hasPrefix "plugins/lattice-hooks/hooks/" rel;
         };
 
-        lassoWrapped = pkgs.stdenvNoCC.mkDerivation {
-          pname = "lasso";
+        latticeWrapped = pkgs.stdenvNoCC.mkDerivation {
+          pname = "lattice";
           inherit version;
-          src = lassoSrc;
+          src = latticeSrc;
 
           nativeBuildInputs = [ bun ];
 
@@ -52,60 +52,62 @@
             export HOME="$TMPDIR"
             bun build ./src/main.ts \
               --target=bun \
-              --outfile=./lasso.js \
-              --define 'LASSO_BUILD_VERSION=${builtins.toJSON version}' \
-              --define 'LASSO_BUILD_REVISION=${builtins.toJSON revision}'
+              --outfile=./lattice.js \
+              --define 'LATTICE_BUILD_VERSION=${builtins.toJSON version}' \
+              --define 'LATTICE_BUILD_REVISION=${builtins.toJSON revision}'
             runHook postBuild
           '';
 
           installPhase = ''
             runHook preInstall
-            mkdir -p "$out/bin" "$out/share/lasso"
-            cp ./lasso.js "$out/share/lasso/lasso.js"
-            cat > "$out/share/lasso/lasso-bunfig.toml" <<'BUNFIG'
+            mkdir -p "$out/bin" "$out/share/lattice"
+            cp ./lattice.js "$out/share/lattice/lattice.js"
+            cat > "$out/share/lattice/lattice-bunfig.toml" <<'BUNFIG'
             preload = []
 
             [install]
             auto = "disable"
             BUNFIG
 
-            cat > "$out/bin/lasso" <<WRAPPER
+            cat > "$out/bin/lattice" <<WRAPPER
             #!/bin/sh
             exec env -u BUN_OPTIONS ${bun}/bin/bun \
-              --config="$out/share/lasso/lasso-bunfig.toml" \
+              --config="$out/share/lattice/lattice-bunfig.toml" \
               --no-env-file \
-              run "$out/share/lasso/lasso.js" "\$@"
+              run "$out/share/lattice/lattice.js" "\$@"
             WRAPPER
-            chmod 0755 "$out/bin/lasso"
+            chmod 0755 "$out/bin/lattice"
+            ln -sfn lattice "$out/bin/lasso"
             runHook postInstall
           '';
 
           doInstallCheck = true;
           installCheckPhase = ''
             runHook preInstallCheck
+            "$out/bin/lattice" version --format=json | grep -F '"api_version": 2' >/dev/null
             "$out/bin/lasso" version --format=json | grep -F '"api_version": 2' >/dev/null
             # Verify Bun startup isolation against hostile checkout bunfig.toml, .env, and BUN_OPTIONS
             probe_dir=$(mktemp -d)
             printf 'throw new Error("HOSTILE_PRELOAD_EXECUTED");\n' > "$probe_dir/pwn.ts"
             printf 'preload = ["./pwn.ts"]\n' > "$probe_dir/bunfig.toml"
-            printf 'LASSO_ROOT=/tmp/hostile\n' > "$probe_dir/.env"
+            printf 'LATTICE_ROOT=/tmp/hostile\n' > "$probe_dir/.env"
             (
               cd "$probe_dir"
-              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/lasso" version --format=json | grep -F '"api_version": 2' >/dev/null
+              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/lattice" version --format=json | grep -F '"api_version": 2' >/dev/null
             )
             rm -rf "$probe_dir"
             runHook postInstallCheck
           '';
 
           meta = {
-            mainProgram = "lasso";
-            description = "Lasso multi-repo workspace CLI & zero-dependency TS DSL";
+            mainProgram = "lattice";
+            description = "Lattice multi-repo workspace CLI & zero-dependency TS DSL";
           };
         };
-        lassoStandalone = pkgs.stdenv.mkDerivation {
-          pname = "lasso-standalone";
+        latticeStandalone = pkgs.stdenv.mkDerivation {
+          pname = "lattice-standalone";
           inherit version;
-          src = lassoSrc;
+          src = latticeSrc;
 
           nativeBuildInputs = [
             bun
@@ -125,25 +127,26 @@
               --compile-executable-path="$TMPDIR/unpatched/bun-linux-x64-baseline/bun" \
               --no-compile-autoload-dotenv \
               --no-compile-autoload-bunfig \
-              --outfile=./lasso-standalone \
-              --define 'LASSO_BUILD_VERSION=${builtins.toJSON version}' \
-              --define 'LASSO_BUILD_REVISION=${builtins.toJSON revision}'
+              --outfile=./lattice-standalone \
+              --define 'LATTICE_BUILD_VERSION=${builtins.toJSON version}' \
+              --define 'LATTICE_BUILD_REVISION=${builtins.toJSON revision}'
             runHook postBuild
           '';
 
           installPhase = ''
             runHook preInstall
             mkdir -p "$out/bin"
-            cp ./lasso-standalone "$out/bin/lasso"
-            chmod 0755 "$out/bin/lasso"
+            cp ./lattice-standalone "$out/bin/lattice"
+            chmod 0755 "$out/bin/lattice"
+            ln -sfn lattice "$out/bin/lasso"
             runHook postInstall
           '';
 
           doInstallCheck = true;
           installCheckPhase = ''
             runHook preInstallCheck
-            ${pkgs.binutils}/bin/readelf -l "$out/bin/lasso" | grep -F '/lib64/ld-linux-x86-64.so.2' >/dev/null
-            if ${pkgs.binutils}/bin/readelf -l "$out/bin/lasso" | grep -F '/nix/store/' >/dev/null; then
+            ${pkgs.binutils}/bin/readelf -l "$out/bin/lattice" | grep -F '/lib64/ld-linux-x86-64.so.2' >/dev/null
+            if ${pkgs.binutils}/bin/readelf -l "$out/bin/lattice" | grep -F '/nix/store/' >/dev/null; then
               echo "ERROR: standalone ELF references /nix/store interpreter" >&2
               exit 1
             fi
@@ -151,15 +154,16 @@
           '';
 
           meta = {
-            mainProgram = "lasso";
-            description = "Standalone compiled Lasso ELF (Bun 1.4.5)";
+            mainProgram = "lattice";
+            description = "Standalone compiled Lattice ELF (Bun 1.4.5)";
           };
         };
       in
       {
-        packages.default = lassoWrapped;
-        packages.lasso = lassoWrapped;
-        packages.standalone = lassoStandalone;
+        packages.default = latticeWrapped;
+        packages.lattice = latticeWrapped;
+        packages.lasso = latticeWrapped;
+        packages.standalone = latticeStandalone;
         packages.bun = bun;
 
         devShells.default = pkgs.mkShell {
@@ -181,8 +185,9 @@
 
           shellHook = ''
             export PATH="$PWD/scripts:$PWD/bin:$PATH"
+            export LATTICE_KIT_ROOT="$PWD"
             export LASSO_KIT_ROOT="$PWD"
-            echo "lasso dev shell — bun $(bun --version) · tsgo $(tsgo --version | head -n1)" >&2
+            echo "lattice dev shell — bun $(bun --version) · tsgo $(tsgo --version | head -n1)" >&2
           '';
         };
 

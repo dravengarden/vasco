@@ -38,6 +38,8 @@ const FORBIDDEN_RUNTIME_ARTIFACTS = new Set(["plan.md", "progress.md", "status.m
 
 const WORK_ITEM_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
   { modulePath: "../../dsl.ts", helperName: "defineWorkspaceWorkItem" },
+  { modulePath: "../../../schema/lattice-dsl/contracts.ts", helperName: "defineWorkItem" },
+  { modulePath: "../../../lattice-dsl/contracts.ts", helperName: "defineWorkItem" },
   { modulePath: "../../../schema/lasso-dsl/contracts.ts", helperName: "defineWorkItem" },
   { modulePath: "../../../lasso-dsl/contracts.ts", helperName: "defineWorkItem" },
 ];
@@ -157,7 +159,7 @@ export function loadWorkItem(
           code: "WORK_ITEM_NOT_FOUND",
           file: relFile,
           message: `Work item \`${id}\` metadata file is missing.`,
-          fix: `Create ${relFile} via \`lasso work-item new\` or check the work-item ID.`,
+          fix: `Create ${relFile} via \`lattice work-item new\` or check the work-item ID.`,
         }),
       ],
     };
@@ -269,9 +271,17 @@ export function validateAllWorkItems(loaded: LoadedWorkspace): readonly Diagnost
   if (loaded.format === "ts") {
     const adapterPath = join(loaded.root, WORK_ITEMS_DIR, "dsl.ts");
     if (existsSync(adapterPath)) {
-      const expectedContracts = existsSync(join(loaded.root, "schema", "lasso-dsl", "contracts.ts"))
-        ? "../schema/lasso-dsl/contracts.ts"
-        : "../lasso-dsl/contracts.ts";
+      const expectedContracts = existsSync(
+        join(loaded.root, "schema", "lattice-dsl", "contracts.ts"),
+      )
+        ? "../schema/lattice-dsl/contracts.ts"
+        : existsSync(join(loaded.root, "lattice-dsl", "contracts.ts"))
+          ? "../lattice-dsl/contracts.ts"
+          : existsSync(join(loaded.root, "schema", "lasso-dsl", "contracts.ts"))
+            ? "../schema/lasso-dsl/contracts.ts"
+            : existsSync(join(loaded.root, "lasso-dsl", "contracts.ts"))
+              ? "../lasso-dsl/contracts.ts"
+              : "../lattice-dsl/contracts.ts";
       diagnostics.push(
         ...validateWorkItemAdapter(
           readFileSync(adapterPath, "utf8"),
@@ -305,7 +315,7 @@ export function validateAllWorkItems(loaded: LoadedWorkspace): readonly Diagnost
             code: "FORBIDDEN_RUNTIME_ARTIFACT",
             file: `${relDir}/${entry.name}`,
             message: `Runtime task artifact \`${entry.name}\` is forbidden inside \`work-items/\` (CR-1 / CR-5).`,
-            fix: `Remove ${relDir}/${entry.name}; live plans/progress belong to the active agent runtime or Cowboy.`,
+            fix: `Remove ${relDir}/${entry.name}; live plans/progress belong to the active agent runtime or Matrix.`,
           }),
         );
       }
@@ -390,9 +400,15 @@ export function createWorkItem(
       const adapterPath = join(loaded.root, WORK_ITEMS_DIR, "dsl.ts");
       const helperImport = existsSync(adapterPath)
         ? "../../dsl.ts"
-        : existsSync(join(loaded.root, "schema", "lasso-dsl", "contracts.ts"))
-          ? "../../../schema/lasso-dsl/contracts.ts"
-          : "../../../lasso-dsl/contracts.ts";
+        : existsSync(join(loaded.root, "schema", "lattice-dsl", "contracts.ts"))
+          ? "../../../schema/lattice-dsl/contracts.ts"
+          : existsSync(join(loaded.root, "lattice-dsl", "contracts.ts"))
+            ? "../../../lattice-dsl/contracts.ts"
+            : existsSync(join(loaded.root, "schema", "lasso-dsl", "contracts.ts"))
+              ? "../../../schema/lasso-dsl/contracts.ts"
+              : existsSync(join(loaded.root, "lasso-dsl", "contracts.ts"))
+                ? "../../../lasso-dsl/contracts.ts"
+                : "../../../lattice-dsl/contracts.ts";
       writeFileSync(join(dir, TS_WORK_ITEM_FILE), renderWorkItemTs(item, helperImport), {
         encoding: "utf8",
         mode: 0o644,

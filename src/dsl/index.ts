@@ -1,5 +1,5 @@
-// Public zero-dependency barrel for `lasso/dsl`.
-// Mirrored byte-for-byte into consuming workspaces (e.g. `schema/lasso-dsl/`).
+// Public zero-dependency barrel for `lattice/dsl`.
+// Mirrored byte-for-byte into consuming workspaces (e.g. `schema/lattice-dsl/`).
 
 export {
   createDiagnostic,

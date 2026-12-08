@@ -1,7 +1,13 @@
 # Changelog
 
-All notable changes to Lasso are documented in this file. The format follows
+All notable changes to Lattice (formerly Lasso) are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
+
+## [Unreleased]
+
+### Changed
+- **Renamed product from Lasso to Lattice** (`dravengarden/lattice`, primary CLI `lattice`, root manifest `lattice.config.ts`, kit manifest `lattice-kit.json`, plugins `plugins/lattice-core` and `plugins/lattice-hooks`, environment variables `LATTICE_*`).
+- **Transition compatibility preserved**: Nix outputs ship a `bin/lasso -> lattice` compatibility symlink and `packages.lasso` alias; the CLI and hooks continue recognizing legacy `lasso.config.ts`, `schema/lasso-dsl/`, `LASSO_*` environment variables, and `# lasso-managed-git-guard` hooks (upgrading legacy guards in place on `lattice guard install`).
 
 ## [1.0.0] — 2026-12-02
 

@@ -1,0 +1,19 @@
+{
+  "name": "lattice-core",
+  "version": "0.2.0",
+  "description": "Operate Lattice projects, durable work items, and cross-project verification.",
+  "author": {
+    "name": "dravengarden"
+  },
+  "homepage": "https://github.com/dravengarden/lattice",
+  "repository": "https://github.com/dravengarden/lattice",
+  "keywords": [
+    "antigravity",
+    "claude-code",
+    "codex",
+    "grok",
+    "monorepo",
+    "agent",
+    "workspace"
+  ]
+}

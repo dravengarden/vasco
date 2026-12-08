@@ -1,16 +1,16 @@
 {
-  "name": "lasso",
+  "name": "lattice",
   "owner": {
     "name": "dravengarden"
   },
   "plugins": [
     {
-      "name": "lasso-core",
-      "source": "./plugins/lasso-core"
+      "name": "lattice-core",
+      "source": "./plugins/lattice-core"
     },
     {
-      "name": "lasso-hooks",
-      "source": "./plugins/lasso-hooks"
+      "name": "lattice-hooks",
+      "source": "./plugins/lattice-hooks"
     }
   ]
 }

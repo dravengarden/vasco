@@ -36,5 +36,6 @@ jobs:
       - name: Build offline standalone Linux executable
         run: |
           nix build .#standalone -L
-          readelf -l ./result/bin/lasso | grep -F '/lib64/ld-linux-x86-64.so.2'
+          readelf -l ./result/bin/lattice | grep -F '/lib64/ld-linux-x86-64.so.2'
+          ./result/bin/lattice version --format=json
           ./result/bin/lasso version --format=json

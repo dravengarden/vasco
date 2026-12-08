@@ -10,7 +10,7 @@ for req in \
     "$site/styles.css" \
     "$site/app.js" \
     "$site/robots.txt" \
-    "$site/assets/lasso-logo.png"; do
+    "$site/assets/lattice-logo.png"; do
     if [[ ! -f $req ]]; then
         printf 'site-check: missing required file: %s\n' "$req" >&2
         exit 1

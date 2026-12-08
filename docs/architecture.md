@@ -1,12 +1,12 @@
-# Lasso Architecture
+# Lattice Architecture
 
-Lasso is designed as a small, dependable substrate for multi-repository
+Lattice is designed as a small, dependable substrate for multi-repository
 engineering and multi-agent development hosts: **Nix-first**, **minimal
 dependencies**, **vendor-neutral**, and **statically validated**.
 
 ## Scope boundary
 
-Lasso owns **multi-repo workspace mechanics** and **declarative contract
+Lattice owns **multi-repo workspace mechanics** and **declarative contract
 primitives**. It explicitly stays out of:
 
 - Agent chat threads, task plans, subagent orchestration, and memory (owned by
@@ -19,14 +19,14 @@ primitives**. It explicitly stays out of:
 
 Safety does not depend on any single AI vendor or shell wrapper:
 
-1. **Git layer (`lasso guard install`)** — Pure POSIX `/bin/sh` hooks
+1. **Git layer (`lattice guard install`)** — Pure POSIX `/bin/sh` hooks
    (`pre-commit`, `reference-transaction`, `pre-push`) protect clean primary
    checkouts, block stray stashes, and guard default branches for *every* tool
    and human.
-2. **CLI & Static TS DSL (`lasso`, `src/dsl/`)** — Self-checking CLI commands
+2. **CLI & Static TS DSL (`lattice`, `src/dsl/`)** — Self-checking CLI commands
    and zero-eval contract validation catch mistakes with single-turn
    self-repairing diagnostics.
-3. **Optional Harness Plugins (`plugins/lasso-core`, `plugins/lasso-hooks`)** —
+3. **Optional Harness Plugins (`plugins/lattice-core`, `plugins/lattice-hooks`)** —
    Portable skills and fail-closed `PreToolUse` / `SessionStart` hooks give
    hook-capable coding agents immediate workspace context and pre-execution
    guardrails.
@@ -53,16 +53,16 @@ src/
 │   ├── worktree.ts       Cross-repo worktree inventory & conservative GC
 │   └── work-items.ts     Durable Git-tracked work items
 ├── cli/          Self-repairing flag parser & table/JSON/YAML formatters
-└── main.ts       CLI router & built-in `lasso hook pre-tool-use`
+└── main.ts       CLI router & built-in `lattice hook pre-tool-use`
 
 plugins/
-├── lasso-core/   Portable agent skills (project, work-item, verify-change)
-└── lasso-hooks/  Fail-closed PreToolUse & SessionStart harness guardrails
+├── lattice-core/   Portable agent skills (project, work-item, verify-change)
+└── lattice-hooks/  Fail-closed PreToolUse & SessionStart harness guardrails
 ```
 
 ## Nix-first packaging & delivery
 
-Lasso is packaged through a single pinned `flake.nix` with minimal runtime
+Lattice is packaged through a single pinned `flake.nix` with minimal runtime
 dependencies:
 
 | Output | Target | Isolation & behavior |
@@ -73,7 +73,7 @@ dependencies:
 
 ## Consumer mirror boundary
 
-Consuming workspaces can pin Lasso in `flake.lock` and mirror `src/dsl/`,
-`plugins/lasso-core/`, and `plugins/lasso-hooks/` directly into their own
+Consuming workspaces can pin Lattice in `flake.lock` and mirror `src/dsl/`,
+`plugins/lattice-core/`, and `plugins/lattice-hooks/` directly into their own
 repository, checking byte-for-byte parity in CI. No external package registry
 or runtime download is required.

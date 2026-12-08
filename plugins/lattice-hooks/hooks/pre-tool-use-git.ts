@@ -466,12 +466,15 @@ function gitRisk(subcommand: string, args: readonly string[]): string | null {
 }
 
 function resolveConfigPath(): string {
+  const envLattice = process.env["LATTICE_CONFIG"];
   const envLasso = process.env["LASSO_CONFIG"];
   const envColumbus = process.env["COLUMBUS_CONFIG"];
   for (const candidate of [
+    envLattice,
     envLasso,
     envColumbus,
     "/etc/columbus/config.json",
+    "/etc/lattice/config.json",
     "/etc/lasso/config.json",
   ]) {
     if (candidate === undefined || candidate.length === 0) continue;
@@ -481,11 +484,11 @@ function resolveConfigPath(): string {
     } catch {
       isFile = false;
     }
-    if (isFile || candidate === envLasso || candidate === envColumbus) {
+    if (isFile || candidate === envLattice || candidate === envLasso || candidate === envColumbus) {
       return candidate;
     }
   }
-  return "/etc/lasso/config.json";
+  return "/etc/lattice/config.json";
 }
 
 function readHostConfig(): JsonMap | null {
@@ -520,7 +523,11 @@ function nixosHosts(): Set<string> {
 }
 
 function nixosRisk(command: string, args: readonly string[]): string | null {
-  let machine = process.env["LASSO_MACHINE_ID"] || process.env["COLUMBUS_MACHINE_ID"] || "";
+  let machine =
+    process.env["LATTICE_MACHINE_ID"] ||
+    process.env["LASSO_MACHINE_ID"] ||
+    process.env["COLUMBUS_MACHINE_ID"] ||
+    "";
   if (machine.length === 0) {
     const cfg = readHostConfig();
     const machineObj = cfg !== null ? cfg["machine"] : undefined;

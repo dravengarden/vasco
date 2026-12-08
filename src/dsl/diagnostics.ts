@@ -10,7 +10,7 @@
 export type DiagnosticSeverity = "error" | "warning";
 
 /**
- * Structured, self-repairing diagnostic emitted by Lasso and `lasso/dsl`.
+ * Structured, self-repairing diagnostic emitted by Lattice and `lattice/dsl`.
  * Designed so an agent or human can fix every issue in a single edit without
  * reading validator source code.
  */

@@ -1,14 +1,14 @@
 {
-  "name": "lasso",
+  "name": "lattice",
   "interface": {
-    "displayName": "Lasso"
+    "displayName": "Lattice"
   },
   "plugins": [
     {
-      "name": "lasso-core",
+      "name": "lattice-core",
       "source": {
         "source": "local",
-        "path": "./plugins/lasso-core"
+        "path": "./plugins/lattice-core"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -17,10 +17,10 @@
       "category": "Developer Tools"
     },
     {
-      "name": "lasso-hooks",
+      "name": "lattice-hooks",
       "source": {
         "source": "local",
-        "path": "./plugins/lasso-hooks"
+        "path": "./plugins/lattice-hooks"
       },
       "policy": {
         "installation": "AVAILABLE",

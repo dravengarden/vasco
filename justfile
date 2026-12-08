@@ -1,10 +1,10 @@
-# Lasso product task runner (TypeScript / Bun 1.4.5)
+# Lattice product task runner (TypeScript / Bun 1.4.5)
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 default:
     @just --list
 
-# Bundle local ./bin/lasso wrapper for development
+# Bundle local ./bin/lattice wrapper for development (with ./bin/lasso alias)
 build:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -12,23 +12,24 @@ build:
     mkdir -p bin dist
     bun build ./src/main.ts \
         --target=bun \
-        --outfile=./dist/lasso.js \
-        --define 'LASSO_BUILD_VERSION="1.0.0"' \
-        --define "LASSO_BUILD_REVISION=\"${rev}\""
+        --outfile=./dist/lattice.js \
+        --define 'LATTICE_BUILD_VERSION="1.0.0"' \
+        --define "LATTICE_BUILD_REVISION=\"${rev}\""
     bun_bin=$(command -v bun)
-    cat > bin/lasso <<WRAPPER
+    cat > bin/lattice <<WRAPPER
     #!/bin/sh
-    exec env -u BUN_OPTIONS "${bun_bin}" --config="$PWD/bunfig.toml" --no-env-file run "$PWD/dist/lasso.js" "\$@"
+    exec env -u BUN_OPTIONS "${bun_bin}" --config="$PWD/bunfig.toml" --no-env-file run "$PWD/dist/lattice.js" "\$@"
     WRAPPER
-    chmod 0755 bin/lasso
+    chmod 0755 bin/lattice
+    ln -sfn lattice bin/lasso
 
 alias install := build
 
 fmt:
-    oxfmt src tests plugins/lasso-hooks/hooks
+    oxfmt src tests plugins/lattice-hooks/hooks
 
 format-check:
-    oxfmt --check src tests plugins/lasso-hooks/hooks
+    oxfmt --check src tests plugins/lattice-hooks/hooks
 
 lint:
     oxlint
@@ -55,5 +56,5 @@ doctor:
     command -v oxlint
     command -v oxfmt
     command -v git
-    test -x bin/lasso || just build
-    ./bin/lasso version --format=json
+    test -x bin/lattice || just build
+    ./bin/lattice version --format=json
