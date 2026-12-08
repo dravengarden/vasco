@@ -1,12 +1,12 @@
 {
-  "name": "lattice-core",
+  "name": "vasco-core",
   "version": "0.2.0",
-  "description": "Operate Lattice projects, durable work items, and cross-project verification.",
+  "description": "Operate Vasco projects, durable work items, and cross-project verification.",
   "author": {
     "name": "dravengarden"
   },
-  "homepage": "https://github.com/dravengarden/lattice",
-  "repository": "https://github.com/dravengarden/lattice",
+  "homepage": "https://github.com/dravengarden/vasco",
+  "repository": "https://github.com/dravengarden/vasco",
   "keywords": [
     "monorepo",
     "agent",
@@ -14,9 +14,9 @@
   ],
   "skills": "./skills/",
   "interface": {
-    "displayName": "Lattice Core",
-    "shortDescription": "Operate a Lattice multi-repo agent workspace.",
-    "longDescription": "Provides concise workflows for the Lattice project registry, durable work items, and owner-specific verification without duplicating agent task state.",
+    "displayName": "Vasco Core",
+    "shortDescription": "Operate a Vasco multi-repo agent workspace.",
+    "longDescription": "Provides concise workflows for the Vasco project registry, durable work items, and owner-specific verification without duplicating agent task state.",
     "developerName": "dravengarden",
     "category": "Developer Tools",
     "capabilities": [

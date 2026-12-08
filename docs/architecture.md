@@ -1,12 +1,12 @@
-# Lattice Architecture
+# Vasco Architecture
 
-Lattice is designed as a small, dependable substrate for multi-repository
+Vasco is designed as a small, dependable substrate for multi-repository
 engineering and multi-agent development hosts: **Nix-first**, **minimal
 dependencies**, **vendor-neutral**, and **statically validated**.
 
 ## Scope boundary
 
-Lattice owns **multi-repo workspace mechanics** and **declarative contract
+Vasco owns **multi-repo workspace mechanics** and **declarative contract
 primitives**. It explicitly stays out of:
 
 - Agent chat threads, task plans, subagent orchestration, and memory (owned by
@@ -19,14 +19,14 @@ primitives**. It explicitly stays out of:
 
 Safety does not depend on any single AI vendor or shell wrapper:
 
-1. **Git layer (`lattice guard install`)** — Pure POSIX `/bin/sh` hooks
+1. **Git layer (`vasco guard install`)** — Pure POSIX `/bin/sh` hooks
    (`pre-commit`, `reference-transaction`, `pre-push`) protect clean primary
    checkouts, block stray stashes, and guard default branches for *every* tool
    and human.
-2. **CLI & Static TS DSL (`lattice`, `src/dsl/`)** — Self-checking CLI commands
+2. **CLI & Static TS DSL (`vasco`, `src/dsl/`)** — Self-checking CLI commands
    and zero-eval contract validation catch mistakes with single-turn
    self-repairing diagnostics.
-3. **Optional Harness Plugins (`plugins/lattice-core`, `plugins/lattice-hooks`)** —
+3. **Optional Harness Plugins (`plugins/vasco-core`, `plugins/vasco-hooks`)** —
    Portable skills and fail-closed `PreToolUse` / `SessionStart` hooks give
    hook-capable coding agents immediate workspace context and pre-execution
    guardrails.
@@ -53,16 +53,16 @@ src/
 │   ├── worktree.ts       Cross-repo worktree inventory & conservative GC
 │   └── work-items.ts     Durable Git-tracked work items
 ├── cli/          Self-repairing flag parser & table/JSON/YAML formatters
-└── main.ts       CLI router & built-in `lattice hook pre-tool-use`
+└── main.ts       CLI router & built-in `vasco hook pre-tool-use`
 
 plugins/
-├── lattice-core/   Portable agent skills (project, work-item, verify-change)
-└── lattice-hooks/  Fail-closed PreToolUse & SessionStart harness guardrails
+├── vasco-core/   Portable agent skills (project, work-item, verify-change)
+└── vasco-hooks/  Fail-closed PreToolUse & SessionStart harness guardrails
 ```
 
 ## Nix-first packaging & delivery
 
-Lattice is packaged through a single pinned `flake.nix` with minimal runtime
+Vasco is packaged through a single pinned `flake.nix` with minimal runtime
 dependencies:
 
 | Output | Target | Isolation & behavior |
@@ -73,7 +73,7 @@ dependencies:
 
 ## Consumer mirror boundary
 
-Consuming workspaces can pin Lattice in `flake.lock` and mirror `src/dsl/`,
-`plugins/lattice-core/`, and `plugins/lattice-hooks/` directly into their own
+Consuming workspaces can pin Vasco in `flake.lock` and mirror `src/dsl/`,
+`plugins/vasco-core/`, and `plugins/vasco-hooks/` directly into their own
 repository, checking byte-for-byte parity in CI. No external package registry
 or runtime download is required.

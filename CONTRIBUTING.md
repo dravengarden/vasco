@@ -1,21 +1,21 @@
-# Contributing to Lattice
+# Contributing to Vasco
 
-Thank you for contributing to Lattice. Lattice is intentionally slim, strict, and
+Thank you for contributing to Vasco. Vasco is intentionally slim, strict, and
 zero-dependency.
 
 ## Core invariants
 
 1. **Zero `node_modules` dependencies**: Runtime code under `src/` and
-   `plugins/lattice-hooks/hooks/` uses only Bun/Node built-in modules (`node:*`).
+   `plugins/vasco-hooks/hooks/` uses only Bun/Node built-in modules (`node:*`).
 2. **Strict TypeScript everywhere**: `strict`, `exactOptionalPropertyTypes`,
    `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `erasableSyntaxOnly`,
    `"types": []`, zero `any`, zero `unknown`.
 3. **Never execute untrusted workspace configs**: All workspace manifests
-   (`lattice.config.ts`, `project.ts`, `item.ts`) must be parsed through
+   (`vasco.config.ts`, `project.ts`, `item.ts`) must be parsed through
    `src/dsl/inert-parser.ts`—never `import()`ed at CLI runtime.
 4. **Pure POSIX Git guards**: Hooks installed into `.git/hooks/` by
-   `lattice guard install` must remain self-contained `#!/bin/sh` scripts with no
-   runtime dependency on `lattice`, `bun`, or `python3`.
+   `vasco guard install` must remain self-contained `#!/bin/sh` scripts with no
+   runtime dependency on `vasco`, `bun`, or `python3`.
 5. **Complete documentation index**: Every new Markdown page must be indexed in
    [`docs/INDEX.md`](docs/INDEX.md) (`just docs-index-check`).
 

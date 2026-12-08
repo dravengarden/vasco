@@ -1,4 +1,4 @@
-// Allowlisted atomic artifact emitter & pure read-only `--check` for `lattice/dsl`.
+// Allowlisted atomic artifact emitter & pure read-only `--check` for `vasco/dsl`.
 // Guarantees:
 // 1. Only exact declared repo-relative POSIX paths may be written or checked.
 // 2. `.git/`, `..`, backslashes, symlinks, and duplicate destinations are refused.
@@ -269,7 +269,7 @@ export function emitArtifacts(options: EmitArtifactsOptions): EmitArtifactsResul
 
     const parentDir = dirname(fullDest);
     mkdirSync(parentDir, { recursive: true });
-    const tmpPath = resolve(parentDir, `.lattice-emit-${randomUUID()}.tmp`);
+    const tmpPath = resolve(parentDir, `.vasco-emit-${randomUUID()}.tmp`);
 
     let fd: number | undefined;
     try {

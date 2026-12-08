@@ -20,11 +20,15 @@ import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { gitOut } from "./git.ts";
 
-export const GUARD_MARKER = "# lattice-managed-git-guard";
+export const GUARD_MARKER = "# vasco-managed-git-guard";
 export const LEGACY_GUARD_MARKER = "# lasso-managed-git-guard";
 
 function isManagedGuard(content: string): boolean {
-  return content.includes(GUARD_MARKER) || content.includes(LEGACY_GUARD_MARKER);
+  return (
+    content.includes(GUARD_MARKER) ||
+    content.includes("# lattice-managed-git-guard") ||
+    content.includes(LEGACY_GUARD_MARKER)
+  );
 }
 
 const MANAGED_HOOKS = ["pre-commit", "reference-transaction", "pre-push"] as const;
@@ -69,7 +73,7 @@ ${GUARD_MARKER} v1
 # Runtime-agnostic Git guard: refuse direct commits in the stable main worktree.
 set -eu
 ${HOOK_PATH_PRELUDE}
-if [ "\${LATTICE_ALLOW_STABLE_COMMIT:-\${LASSO_ALLOW_STABLE_COMMIT:-0}}" = "1" ]; then
+if [ "\${VASCO_ALLOW_STABLE_COMMIT:-\${LATTICE_ALLOW_STABLE_COMMIT:-\${LASSO_ALLOW_STABLE_COMMIT:-0}}}" = "1" ]; then
     exit 0
 fi
 
@@ -77,9 +81,9 @@ git_dir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
 common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
 
 if [ -n "$git_dir" ] && [ -n "$common_dir" ] && [ "$git_dir" = "$common_dir" ]; then
-    printf 'lattice git-guard: refusing direct commit in the stable checkout (%s).\\n' "\${PWD}" >&2
-    printf 'Create or use an isolated linked worktree (lattice worktree create <task> --project=<name>),\\n' >&2
-    printf 'or set LATTICE_ALLOW_STABLE_COMMIT=1 for intentional operator maintenance.\\n' >&2
+    printf 'vasco git-guard: refusing direct commit in the stable checkout (%s).\\n' "\${PWD}" >&2
+    printf 'Create or use an isolated linked worktree (vasco worktree create <task> --project=<name>),\\n' >&2
+    printf 'or set VASCO_ALLOW_STABLE_COMMIT=1 for intentional operator maintenance.\\n' >&2
     exit 1
 fi
 `;
@@ -117,32 +121,32 @@ is_pack_refs_loose_prune() {
 while read -r old_oid new_oid refname; do
     [ -n "\${refname:-}" ] || continue
 
-    if [ "$refname" = "refs/stash" ] && [ "\${LATTICE_ALLOW_STASH:-\${LASSO_ALLOW_STASH:-0}}" != "1" ]; then
+    if [ "$refname" = "refs/stash" ] && [ "\${VASCO_ALLOW_STASH:-\${LATTICE_ALLOW_STASH:-\${LASSO_ALLOW_STASH:-0}}}" != "1" ]; then
         if ! is_zero_oid "$new_oid"; then
             current=$(git rev-parse --verify --quiet refs/stash 2>/dev/null || true)
             if [ "$current" != "$new_oid" ]; then
-                printf 'lattice git-guard: refusing git stash (refs/stash is shared across all worktrees).\\n' >&2
-                printf 'Use a commit on your isolated branch, or set LATTICE_ALLOW_STASH=1 to override.\\n' >&2
+                printf 'vasco git-guard: refusing git stash (refs/stash is shared across all worktrees).\\n' >&2
+                printf 'Use a commit on your isolated branch, or set VASCO_ALLOW_STASH=1 to override.\\n' >&2
                 exit 1
             fi
         fi
         continue
     fi
 
-    if [ "$refname" = "$protected_ref" ] && [ "\${LATTICE_ALLOW_NON_FF:-\${LASSO_ALLOW_NON_FF:-0}}" != "1" ]; then
+    if [ "$refname" = "$protected_ref" ] && [ "\${VASCO_ALLOW_NON_FF:-\${LATTICE_ALLOW_NON_FF:-\${LASSO_ALLOW_NON_FF:-0}}}" != "1" ]; then
         if is_zero_oid "$new_oid"; then
             if is_pack_refs_loose_prune "$old_oid" "$refname"; then
                 continue
             fi
-            printf 'lattice git-guard: refusing deletion of default branch %s.\\n' "$refname" >&2
-            printf 'Set LATTICE_ALLOW_NON_FF=1 only for intentional branch maintenance.\\n' >&2
+            printf 'vasco git-guard: refusing deletion of default branch %s.\\n' "$refname" >&2
+            printf 'Set VASCO_ALLOW_NON_FF=1 only for intentional branch maintenance.\\n' >&2
             exit 1
         fi
         if ! is_zero_oid "$old_oid" && [ "$old_oid" != "$new_oid" ]; then
             if ! git merge-base --is-ancestor "$old_oid" "$new_oid" 2>/dev/null; then
-                printf 'lattice git-guard: refusing non-fast-forward update to %s (%.12s -> %.12s).\\n' \
+                printf 'vasco git-guard: refusing non-fast-forward update to %s (%.12s -> %.12s).\\n' \
                     "$refname" "$old_oid" "$new_oid" >&2
-                printf 'Create a new commit instead of resetting/amending %s, or set LATTICE_ALLOW_NON_FF=1.\\n' \
+                printf 'Create a new commit instead of resetting/amending %s, or set VASCO_ALLOW_NON_FF=1.\\n' \
                     "$default_branch" >&2
                 exit 1
             fi
@@ -159,7 +163,7 @@ ${GUARD_MARKER} v1
 # default branch across every agent runtime and shell.
 set -eu
 ${HOOK_PATH_PRELUDE}
-if [ "\${LATTICE_ALLOW_FORCE_PUSH:-\${LASSO_ALLOW_FORCE_PUSH:-0}}" = "1" ]; then
+if [ "\${VASCO_ALLOW_FORCE_PUSH:-\${LATTICE_ALLOW_FORCE_PUSH:-\${LASSO_ALLOW_FORCE_PUSH:-0}}}" = "1" ]; then
     exit 0
 fi
 
@@ -178,15 +182,15 @@ while read -r _local_ref local_oid remote_ref remote_oid; do
     [ "$remote_ref" = "$protected_ref" ] || continue
 
     if is_zero_oid "$local_oid"; then
-        printf 'lattice git-guard: refusing deletion of remote default branch %s.\\n' "$remote_ref" >&2
-        printf 'Set LATTICE_ALLOW_FORCE_PUSH=1 only with explicit approval.\\n' >&2
+        printf 'vasco git-guard: refusing deletion of remote default branch %s.\\n' "$remote_ref" >&2
+        printf 'Set VASCO_ALLOW_FORCE_PUSH=1 only with explicit approval.\\n' >&2
         exit 1
     fi
     if ! is_zero_oid "$remote_oid" && [ "$remote_oid" != "$local_oid" ]; then
         if ! git merge-base --is-ancestor "$remote_oid" "$local_oid" 2>/dev/null; then
-            printf 'lattice git-guard: refusing non-fast-forward push to %s (%.12s -> %.12s).\\n' \
+            printf 'vasco git-guard: refusing non-fast-forward push to %s (%.12s -> %.12s).\\n' \
                 "$remote_ref" "$remote_oid" "$local_oid" >&2
-            printf 'Fetch and integrate upstream first, or set LATTICE_ALLOW_FORCE_PUSH=1 with explicit approval.\\n' >&2
+            printf 'Fetch and integrate upstream first, or set VASCO_ALLOW_FORCE_PUSH=1 with explicit approval.\\n' >&2
             exit 1
         fi
     fi
@@ -234,7 +238,7 @@ function isExecutableFile(path: string): boolean {
 }
 
 function writeHookAtomically(path: string, content: string): void {
-  const tmp = `${path}.lattice-tmp-${randomUUID()}`;
+  const tmp = `${path}.vasco-tmp-${randomUUID()}`;
   let fd: number | undefined;
   try {
     fd = openSync(
@@ -273,7 +277,7 @@ function renderAllHooks(branch: string): Record<ManagedHookName, string> {
   };
 }
 
-/** Install or update Lattice-managed Git guards in `repo`'s shared common Git hooks dir. */
+/** Install or update Vasco-managed Git guards in `repo`'s shared common Git hooks dir. */
 export async function installGuards(repo: string, defaultBranch: string): Promise<GuardStatus> {
   const branch = await resolveDefaultBranch(repo, defaultBranch);
   const hooks: Record<string, string> = {};
@@ -338,7 +342,7 @@ export async function installGuards(repo: string, defaultBranch: string): Promis
       common_git_dir: info.commonDir,
       default_branch: branch,
       state: "partial",
-      detail: "one or more non-Lattice hooks were preserved",
+      detail: "one or more non-Vasco hooks were preserved",
       hooks,
     };
   }
@@ -348,7 +352,7 @@ export async function installGuards(repo: string, defaultBranch: string): Promis
       common_git_dir: info.commonDir,
       default_branch: branch,
       state: "partial",
-      detail: "installed missing guards; preserved non-Lattice hooks",
+      detail: "installed missing guards; preserved non-Vasco hooks",
       hooks,
     };
   }
@@ -372,7 +376,7 @@ export async function installGuards(repo: string, defaultBranch: string): Promis
   };
 }
 
-/** Inspect current Lattice guard state without modifying files. */
+/** Inspect current Vasco guard state without modifying files. */
 export async function inspectGuards(repo: string, defaultBranch: string): Promise<GuardStatus> {
   const branch = await resolveDefaultBranch(repo, defaultBranch);
   const hooks: Record<string, string> = {};
@@ -442,7 +446,7 @@ export async function inspectGuards(repo: string, defaultBranch: string): Promis
       common_git_dir: info.commonDir,
       default_branch: branch,
       state: "missing",
-      detail: "no Lattice guards installed",
+      detail: "no Vasco guards installed",
       hooks,
     };
   }
@@ -452,7 +456,7 @@ export async function inspectGuards(repo: string, defaultBranch: string): Promis
       common_git_dir: info.commonDir,
       default_branch: branch,
       state: "outdated",
-      detail: `${outdatedCount} guard(s) need update via \`lattice guard install\``,
+      detail: `${outdatedCount} guard(s) need update via \`vasco guard install\``,
       hooks,
     };
   }
@@ -466,7 +470,7 @@ export async function inspectGuards(repo: string, defaultBranch: string): Promis
   };
 }
 
-/** Remove ONLY Lattice-managed Git guards, preserving any custom operator hooks. */
+/** Remove ONLY Vasco-managed Git guards, preserving any custom operator hooks. */
 export async function removeGuards(repo: string): Promise<GuardStatus> {
   const hooks: Record<string, string> = {};
   const info = await inspectRepoHooks(repo);
@@ -520,8 +524,8 @@ export async function removeGuards(repo: string): Promise<GuardStatus> {
     state: skipped > 0 ? "partial" : removed > 0 ? "removed" : "unchanged",
     detail:
       removed > 0
-        ? `removed ${removed} Lattice guard(s)${skipped > 0 ? `, preserved ${skipped} custom hook(s)` : ""}`
-        : "no Lattice guards to remove",
+        ? `removed ${removed} Vasco guard(s)${skipped > 0 ? `, preserved ${skipped} custom hook(s)` : ""}`
+        : "no Vasco guards to remove",
     hooks,
   };
 }

@@ -1,6 +1,6 @@
 ---
 name: work-item
-description: Decide whether engineering work needs a repository-auditable Lattice work item, then create, resume, block, or close its minimal metadata and recipe artifact. Use only when another runtime/person needs a durable Git handoff, external blocker record, migration plan, or formal decision.
+description: Decide whether engineering work needs a repository-auditable Vasco work item, then create, resume, block, or close its minimal metadata and recipe artifact. Use only when another runtime/person needs a durable Git handoff, external blocker record, migration plan, or formal decision.
 disable-model-invocation: true
 ---
 
@@ -21,12 +21,12 @@ Create an item only when the durable Git artifact itself has value:
 
 ## Create / Resume / Close
 
-- Inspect: `lattice work-item list --current --format=json`
-- Create: `lattice work-item new --id=<id> --title=<outcome> --project=<project> --recipe=<recipe>`
-- Validate: `lattice work-item validate`
-- Resume: `lattice work-item show <id>` and `lattice work-item path <id>`, then read
+- Inspect: `vasco work-item list --current --format=json`
+- Create: `vasco work-item new --id=<id> --title=<outcome> --project=<project> --recipe=<recipe>`
+- Validate: `vasco work-item validate`
+- Resume: `vasco work-item show <id>` and `vasco work-item path <id>`, then read
   only the relevant durable artifact (`brief.md`, `investigation.md`,
   `findings.md`, `decision.md`, `migration.md`, or `runbook.md`).
 - Close: promote lasting decisions into the owning project's docs, verify
-  completion with deterministic gates, then run `lattice work-item rm <id> --yes`
+  completion with deterministic gates, then run `vasco work-item rm <id> --yes`
   (Git history preserves the prior record; never create `work-items/archive`).

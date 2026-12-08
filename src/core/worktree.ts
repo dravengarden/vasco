@@ -27,10 +27,12 @@ import {
 import process from "node:process";
 import { decodeStrictUtf8, gitOut, gitRefExists, runGit, streamGitNulRecords } from "./git.ts";
 
-export const WORKTREE_ROOT_ENV = "LATTICE_WORKTREE_ROOT";
+export const WORKTREE_ROOT_ENV = "VASCO_WORKTREE_ROOT";
+export const LEGACY_LATTICE_WORKTREE_ROOT_ENV = "LATTICE_WORKTREE_ROOT";
 export const LEGACY_LASSO_WORKTREE_ROOT_ENV = "LASSO_WORKTREE_ROOT";
 export const LEGACY_WORKTREE_ROOT_ENV = "COLUMBUS_WORKTREE_ROOT";
-export const SESSION_ROOT_ENV = "LATTICE_SESSION_WORKTREE_ROOT";
+export const SESSION_ROOT_ENV = "VASCO_SESSION_WORKTREE_ROOT";
+export const LEGACY_LATTICE_SESSION_ROOT_ENV = "LATTICE_SESSION_WORKTREE_ROOT";
 export const LEGACY_LASSO_SESSION_ROOT_ENV = "LASSO_SESSION_WORKTREE_ROOT";
 export const MATRIX_SESSION_ROOT_ENV = "MATRIX_MACHINE_WORKTREE_ROOT";
 export const LEGACY_SESSION_ROOT_ENV = "COWBOY_MACHINE_WORKTREE_ROOT";
@@ -153,10 +155,12 @@ export function parseDurationMs(raw: string): number {
   return total;
 }
 
-/** Resolve canonical task worktree root (`LATTICE_WORKTREE_ROOT` -> `LASSO_WORKTREE_ROOT` -> `COLUMBUS_WORKTREE_ROOT` -> `$HOME/worktrees`). */
+/** Resolve canonical task worktree root (`VASCO_WORKTREE_ROOT` -> `LASSO_WORKTREE_ROOT` -> `COLUMBUS_WORKTREE_ROOT` -> `$HOME/worktrees`). */
 export function resolveWorktreeRoot(): string {
-  const envLattice = process.env[WORKTREE_ROOT_ENV]?.trim();
-  if (envLattice !== undefined && envLattice.length > 0) return resolve(envLattice);
+  const envVasco = process.env[WORKTREE_ROOT_ENV]?.trim();
+  if (envVasco !== undefined && envVasco.length > 0) return resolve(envVasco);
+  const envLattice = process.env[LEGACY_LATTICE_WORKTREE_ROOT_ENV]?.trim();
+  if (envLattice) return resolve(envLattice);
   const envLasso = process.env[LEGACY_LASSO_WORKTREE_ROOT_ENV]?.trim();
   if (envLasso !== undefined && envLasso.length > 0) return resolve(envLasso);
   const envColumbus = process.env[LEGACY_WORKTREE_ROOT_ENV]?.trim();
@@ -174,10 +178,11 @@ function allTaskRoots(primaryRoot: string): readonly string[] {
   return roots;
 }
 
-/** Resolve session worktree roots from `LATTICE_SESSION_WORKTREE_ROOT` (with legacy fallbacks). */
+/** Resolve session worktree roots from `VASCO_SESSION_WORKTREE_ROOT` (with legacy fallbacks). */
 export function resolveSessionRoots(): readonly string[] {
   const raw =
     process.env[SESSION_ROOT_ENV]?.trim() ||
+    process.env[LEGACY_LATTICE_SESSION_ROOT_ENV]?.trim() ||
     process.env[LEGACY_LASSO_SESSION_ROOT_ENV]?.trim() ||
     process.env[MATRIX_SESSION_ROOT_ENV]?.trim() ||
     process.env[LEGACY_SESSION_ROOT_ENV]?.trim() ||

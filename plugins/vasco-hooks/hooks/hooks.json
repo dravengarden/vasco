@@ -1,0 +1,32 @@
+{
+  "description": "Stateless multi-machine Git context and safety guardrails for Vasco hosts.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${GROK_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}}/hooks/session-start-context.sh\"",
+            "timeout": 10,
+            "statusMessage": "Checking machine and Git workspace context",
+            "additionalContextLimit": 1200
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|Edit|Write|NotebookEdit)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "PATH=\"$PATH:/run/current-system/sw/bin:/usr/local/bin:/usr/bin\" sh -c 'if command -v vasco >/dev/null 2>&1; then exec vasco hook pre-tool-use; elif command -v lattice >/dev/null 2>&1; then exec lattice hook pre-tool-use; elif command -v lasso >/dev/null 2>&1; then exec lasso hook pre-tool-use; elif command -v bun >/dev/null 2>&1; then exec env -u BUN_OPTIONS bun --config=\"${1%/*}/bunfig.toml\" --no-env-file \"$1\"; else exit 2; fi' _ \"${GROK_PLUGIN_ROOT:-${CLAUDE_PLUGIN_ROOT:-$PLUGIN_ROOT}}/hooks/pre-tool-use.ts\" || exit 2",
+            "timeout": 10,
+            "statusMessage": "Checking Vasco workspace safety"
+          }
+        ]
+      }
+    ]
+  }
+}

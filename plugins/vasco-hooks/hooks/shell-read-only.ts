@@ -1,4 +1,4 @@
-// Classify shell commands that cannot mutate a Lattice checkout, plus shared
+// Classify shell commands that cannot mutate a Vasco checkout, plus shared
 // POSIX shell comment/continuation stripping and lexing helpers.
 
 import { basename } from "node:path";

@@ -23,7 +23,7 @@
     "src/**/*.ts",
     "src/**/*.d.ts",
     "tests/**/*.ts",
-    "plugins/lattice-hooks/hooks/*.ts"
+    "plugins/vasco-hooks/hooks/*.ts"
   ],
   "exclude": [
     "dist/**",

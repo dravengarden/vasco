@@ -1,17 +1,17 @@
-# Getting Started with Lattice
+# Getting Started with Vasco
 
-New to Lattice? This guide explains what Lattice does, when to use it, and how to
+New to Vasco? This guide explains what Vasco does, when to use it, and how to
 set up a multi-repo workspace in a few minutes—with no prior background
 required.
 
-## What Lattice is (in plain English)
+## What Vasco is (in plain English)
 
 If you develop across multiple Git repositories—especially with AI coding
 agents like Claude Code, Codex, Antigravity, Cursor, or OpenCode—your machine
 quickly turns into a tangle of cloned folders, stale branches, leftover
 worktrees, and agent-specific rules.
 
-**Lattice** gives that multi-repo folder a clean, predictable structure:
+**Vasco** gives that multi-repo folder a clean, predictable structure:
 
 - **One typed directory of your repos**: list every repository in small
   TypeScript files (`project-defs/<name>/project.ts`) instead of ad-hoc scripts
@@ -28,33 +28,33 @@ worktrees, and agent-specific rules.
 
 ## Prerequisites (Nix-first)
 
-Lattice is designed **Nix-first**. With Nix and Flakes enabled, you do not need
+Vasco is designed **Nix-first**. With Nix and Flakes enabled, you do not need
 to install Node, npm packages, Python, or Go.
 
 ```bash
-# Try Lattice immediately without installing globally
-nix run github:dravengarden/lattice -- version
+# Try Vasco immediately without installing globally
+nix run github:dravengarden/vasco -- version
 
-# Or build it into ./result/bin/lattice
-nix build github:dravengarden/lattice#default
+# Or build it into ./result/bin/vasco
+nix build github:dravengarden/vasco#default
 ```
 
 On minimal Linux hosts where Nix is not installed, build the standalone binary
 once on a Nix machine and copy it over:
 
 ```bash
-nix build github:dravengarden/lattice#standalone
-# Produces ./result/bin/lattice (x86_64-linux glibc binary, no /nix/store links)
+nix build github:dravengarden/vasco#standalone
+# Produces ./result/bin/vasco (x86_64-linux glibc binary, no /nix/store links)
 ```
 
-## Anatomy of a Lattice workspace
+## Anatomy of a Vasco workspace
 
-A Lattice workspace is just a Git repository containing typed definitions for all
+A Vasco workspace is just a Git repository containing typed definitions for all
 the projects you work on together:
 
 ```text
 workspace/
-├── lattice.config.ts                 # Workspace name and active agent runtimes
+├── vasco.config.ts                 # Workspace name and active agent runtimes
 ├── project-defs/
 │   ├── index.ts                    # Generated ProjectId union type
 │   ├── api/project.ts              # External repo cloned into projects/api/
@@ -65,13 +65,13 @@ workspace/
 ├── work-items/
 │   ├── dsl.ts                      # Typed WorkItem<ProjectId> helper
 │   └── active/<id>/item.ts         # Optional durable cross-session handoffs
-└── schema/lattice-dsl/               # Mirrored copy of Lattice's src/dsl/
+└── schema/vasco-dsl/               # Mirrored copy of Vasco's src/dsl/
 ```
 
-### 1. Define the workspace (`lattice.config.ts`)
+### 1. Define the workspace (`vasco.config.ts`)
 
 ```ts
-import { defineConfig } from "./schema/lattice-dsl/contracts.ts";
+import { defineConfig } from "./schema/vasco-dsl/contracts.ts";
 
 export const config = defineConfig({
   workspace: {
@@ -86,7 +86,7 @@ export const config = defineConfig({
 External repositories are cloned independently into `projects/<name>/`:
 
 ```ts
-import { defineProject } from "../../schema/lattice-dsl/contracts.ts";
+import { defineProject } from "../../schema/vasco-dsl/contracts.ts";
 
 export const project = defineProject({
   kind: "external",
@@ -98,7 +98,7 @@ export const project = defineProject({
 Subdirectory projects live directly inside your workspace repository:
 
 ```ts
-import { defineProject } from "../../schema/lattice-dsl/contracts.ts";
+import { defineProject } from "../../schema/vasco-dsl/contracts.ts";
 
 export const project = defineProject({
   kind: "subdir",
@@ -110,19 +110,19 @@ export const project = defineProject({
 
 ```bash
 # Check workspace discovery and toolchain
-lattice doctor
+vasco doctor
 
 # Validate all TypeScript contracts statically (no code is executed)
-lattice validate --format=json
+vasco validate --format=json
 
 # Sync project-defs/index.ts so ProjectId matches every registered project
-lattice project sync-index
+vasco project sync-index
 
 # Clone missing external repos and install pure POSIX /bin/sh Git safety guards
-lattice setup
+vasco setup
 ```
 
-After `lattice setup`, every registered primary checkout under `projects/` is
+After `vasco setup`, every registered primary checkout under `projects/` is
 protected by Git hooks (`pre-commit`, `reference-transaction`, `pre-push`). If
 any agent or shell tries to commit directly on a stable checkout or push a
 stash, Git blocks it immediately with a clear message telling it to use a task
@@ -135,23 +135,23 @@ agent session:
 
 ```bash
 # Create an isolated worktree for project "api"
-lattice worktree create fix-rate-limit --project api
+vasco worktree create fix-rate-limit --project api
 
 # See every active worktree across every registered repository
-lattice worktree list
+vasco worktree list
 
 # Preview stale worktree cleanup safely
-lattice worktree gc --dry-run
+vasco worktree gc --dry-run
 
 # Apply conservative cleanup (never deletes dirty, unmerged, or active-process worktrees)
-lattice worktree gc
+vasco worktree gc
 ```
 
 ## Next steps
 
-- Understand the [TypeScript DSL](ai-ts-dsl-spec.md) and why Lattice parses `.ts`
+- Understand the [TypeScript DSL](ai-ts-dsl-spec.md) and why Vasco parses `.ts`
   files without executing user code.
 - Explore [Plugins & Ecosystem](plugins-and-ecosystem.md) to connect
-  `lattice-core` skills and `lattice-hooks` guardrails to your preferred AI agents.
-- Review [Agent Runtimes](contracts/agent-runtimes.md) to see how Lattice stays
+  `vasco-core` skills and `vasco-hooks` guardrails to your preferred AI agents.
+- Review [Agent Runtimes](contracts/agent-runtimes.md) to see how Vasco stays
   vendor-neutral across coding tools.

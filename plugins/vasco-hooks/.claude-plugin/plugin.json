@@ -1,0 +1,9 @@
+{
+  "name": "vasco-hooks",
+  "version": "0.1.0",
+  "description": "Stateless Git and stable-checkout safety hooks for Vasco workspaces.",
+  "author": { "name": "dravengarden" },
+  "homepage": "https://github.com/dravengarden/vasco",
+  "repository": "https://github.com/dravengarden/vasco",
+  "keywords": ["codex", "claude-code", "grok", "git", "hooks", "workspace"]
+}

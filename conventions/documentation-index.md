@@ -1,6 +1,6 @@
 # Documentation index convention
 
-Every Lattice-owned documentation tree has one canonical navigation entry:
+Every Vasco-owned documentation tree has one canonical navigation entry:
 `docs/INDEX.md`. The index is a review surface for both people and agents; it
 is not a second copy of the documentation.
 
@@ -8,17 +8,17 @@ is not a second copy of the documentation.
 
 This convention applies to:
 
-- the Lattice product `docs/` tree;
-- a workspace's owned `docs/` tree after `lattice init`;
+- the Vasco product `docs/` tree;
+- a workspace's owned `docs/` tree after `vasco init`;
 - a registered project's `projects/<name>/docs/` tree when that checkout is
   present;
 - optional instance docs trees (for example host or machine docs) when a
   workspace opts into the same INDEX contract.
 
 Generated build output, dependency/vendor documentation, caches, and arbitrary
-documentation directories nested inside a dependency are not Lattice-owned
+documentation directories nested inside a dependency are not Vasco-owned
 documentation roots. Project documentation remains owned by the project; the
-Lattice checker only enforces the shared shape and link coverage.
+Vasco checker only enforces the shared shape and link coverage.
 
 ## Canonical shape
 
@@ -65,12 +65,12 @@ placing it earlier in the reading order.
 `just docs-index-check` is the deterministic gate. It checks the canonical
 filename and metadata, validates local links, and fails on an unindexed
 Markdown page. `just architecture-check` includes the same gate, so every
-Lattice core verification also checks documentation navigation.
+Vasco core verification also checks documentation navigation.
 
 ## Codex and Claude boundary
 
 Codex already reads repository guidance and can follow links in ordinary
-Markdown. Lattice owns the residual cross-project contract: a stable index
+Markdown. Vasco owns the residual cross-project contract: a stable index
 shape and deterministic coverage check across registered checkouts. The
 canonical artifact is the repository's `docs/INDEX.md`, and the checker is the
 narrowest mechanical extension surface; it does not persist task, transcript,
@@ -78,5 +78,5 @@ memory, review, or worktree state.
 
 Claude Code follows the same shared index files and `just docs-index-check`
 command. No Claude-specific policy copy is permitted. If Codex later provides
-the same cross-project index discovery and coverage guarantee, this Lattice
+the same cross-project index discovery and coverage guarantee, this Vasco
 checker can be removed while retaining the project-owned `INDEX.md` files.

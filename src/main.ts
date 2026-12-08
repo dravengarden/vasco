@@ -1,4 +1,4 @@
-// Lattice v1 (TypeScript / Bun 1.4.5) — multi-repo Git workspace, Git-guard,
+// Vasco v1 (TypeScript / Bun 1.4.5) — multi-repo Git workspace, Git-guard,
 // state-free worktree hygiene, and inert TS contract CLI.
 
 import { existsSync } from "node:fs";
@@ -13,9 +13,9 @@ import {
   type Diagnostic,
   type WorkItemRecipe,
 } from "./dsl/index.ts";
-import { runGitHookMain } from "../plugins/lattice-hooks/hooks/pre-tool-use-git.ts";
-import { runWorktreeHookMain } from "../plugins/lattice-hooks/hooks/pre-tool-use-worktree.ts";
-import { runPreToolUseHookMain } from "../plugins/lattice-hooks/hooks/pre-tool-use.ts";
+import { runGitHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-git.ts";
+import { runWorktreeHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-worktree.ts";
+import { runPreToolUseHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use.ts";
 import { parseFlags, type FlagSpec } from "./cli/parser.ts";
 import { parseOutputFormat, printDiagnostics, printJson, printTable } from "./cli/output.ts";
 import { gitOut } from "./core/git.ts";
@@ -31,6 +31,7 @@ import {
   updateOneProject,
 } from "./core/projects.ts";
 import {
+  LEGACY_LATTICE_ROOT_ENV,
   LEGACY_LASSO_ROOT_ENV,
   LEGACY_ROOT_ENV,
   loadWorkspace,
@@ -52,7 +53,9 @@ import {
 } from "./core/work-items.ts";
 import {
   createWorktree,
+  LEGACY_LATTICE_SESSION_ROOT_ENV,
   LEGACY_LASSO_SESSION_ROOT_ENV,
+  LEGACY_LATTICE_WORKTREE_ROOT_ENV,
   LEGACY_LASSO_WORKTREE_ROOT_ENV,
   LEGACY_SESSION_ROOT_ENV,
   LEGACY_WORKTREE_ROOT_ENV,
@@ -71,12 +74,11 @@ import {
 import { renderLegacyWorkItemYaml } from "./legacy/yaml.ts";
 
 // Injected via `bun build --define` in Nix packages; defaults identify local dev runs.
-declare const LATTICE_BUILD_VERSION: string | undefined;
-declare const LATTICE_BUILD_REVISION: string | undefined;
+declare const VASCO_BUILD_VERSION: string | undefined;
+declare const VASCO_BUILD_REVISION: string | undefined;
 
-const VERSION = typeof LATTICE_BUILD_VERSION === "string" ? LATTICE_BUILD_VERSION : "1.0.0-dev";
-const BUILD_REVISION =
-  typeof LATTICE_BUILD_REVISION === "string" ? LATTICE_BUILD_REVISION : "unknown";
+const VERSION = typeof VASCO_BUILD_VERSION === "string" ? VASCO_BUILD_VERSION : "1.0.0-dev";
+const BUILD_REVISION = typeof VASCO_BUILD_REVISION === "string" ? VASCO_BUILD_REVISION : "unknown";
 const API_VERSION = 2;
 const FEATURES = [
   "bun-ts",
@@ -101,11 +103,10 @@ const ROOT_COMMANDS = [
 ] as const;
 
 function printRootHelp(): void {
-  process.stdout
-    .write(`lattice ${VERSION} — multi-repo Git workspace & worktree hygiene CLI (Bun/TS)
+  process.stdout.write(`vasco ${VERSION} — multi-repo Git workspace & worktree hygiene CLI (Bun/TS)
 
 Usage:
-  lattice [--root <path>] <command> [subcommand] [flags]
+  vasco [--root <path>] <command> [subcommand] [flags]
 
 Commands:
   version       Print CLI, API, runtime, and source revision versions
@@ -119,7 +120,7 @@ Commands:
   hook          Run built-in agent safety hooks (pre-tool-use)
 
 Global flags:
-  --root <dir>  Workspace root (overrides LATTICE_ROOT / LASSO_ROOT / COLUMBUS_ROOT and cwd discovery)
+  --root <dir>  Workspace root (overrides VASCO_ROOT / LASSO_ROOT / COLUMBUS_ROOT and cwd discovery)
   -h, --help    Show help
 `);
 }
@@ -209,7 +210,7 @@ async function resolveWorktreeRepo(
     const stable = await resolveStableDir(loaded, mainRoot, projectName);
     if (!isNormalCheckout(stable)) {
       throw new Error(
-        `${projectName} has no stable checkout; run \`lattice setup --only=${projectName}\``,
+        `${projectName} has no stable checkout; run \`vasco setup --only=${projectName}\``,
       );
     }
     return { project: projectName, repo: stable, stable, defaultBranch: p.defaultBranch };
@@ -252,13 +253,13 @@ async function handleVersion(argv: readonly string[]): Promise<number> {
   const specs: readonly FlagSpec[] = [
     { name: "format", type: "string", default: "table", description: "table|json|yaml" },
   ];
-  const parsed = parseFlags(argv, specs, "lattice version");
+  const parsed = parseFlags(argv, specs, "vasco version");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lattice version [--format=table|json]\n");
+    process.stdout.write("Usage: vasco version [--format=table|json]\n");
     return 0;
   }
   const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -273,7 +274,7 @@ async function handleVersion(argv: readonly string[]): Promise<number> {
     printJson(info);
   } else {
     process.stdout.write(
-      `lattice ${info.version} (API ${info.api_version}, revision ${info.build_revision}, ${info.runtime})\n`,
+      `vasco ${info.version} (API ${info.api_version}, revision ${info.build_revision}, ${info.runtime})\n`,
     );
   }
   return 0;
@@ -286,13 +287,13 @@ async function handleDoctor(
   const specs: readonly FlagSpec[] = [
     { name: "format", type: "string", default: "table", description: "table|json" },
   ];
-  const parsed = parseFlags(argv, specs, "lattice doctor");
+  const parsed = parseFlags(argv, specs, "vasco doctor");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lattice doctor [--format=table|json]\n");
+    process.stdout.write("Usage: vasco doctor [--format=table|json]\n");
     return 0;
   }
   const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -320,12 +321,15 @@ async function handleDoctor(
     session_roots: [...resolveSessionRoots()],
     env: {
       [ROOT_ENV]: process.env[ROOT_ENV] ?? "",
+      [LEGACY_LATTICE_ROOT_ENV]: process.env[LEGACY_LATTICE_ROOT_ENV] ?? "",
       [LEGACY_LASSO_ROOT_ENV]: process.env[LEGACY_LASSO_ROOT_ENV] ?? "",
       [LEGACY_ROOT_ENV]: process.env[LEGACY_ROOT_ENV] ?? "",
       [WORKTREE_ROOT_ENV]: process.env[WORKTREE_ROOT_ENV] ?? "",
+      [LEGACY_LATTICE_WORKTREE_ROOT_ENV]: process.env[LEGACY_LATTICE_WORKTREE_ROOT_ENV] ?? "",
       [LEGACY_LASSO_WORKTREE_ROOT_ENV]: process.env[LEGACY_LASSO_WORKTREE_ROOT_ENV] ?? "",
       [LEGACY_WORKTREE_ROOT_ENV]: process.env[LEGACY_WORKTREE_ROOT_ENV] ?? "",
       [SESSION_ROOT_ENV]: process.env[SESSION_ROOT_ENV] ?? "",
+      [LEGACY_LATTICE_SESSION_ROOT_ENV]: process.env[LEGACY_LATTICE_SESSION_ROOT_ENV] ?? "",
       [LEGACY_LASSO_SESSION_ROOT_ENV]: process.env[LEGACY_LASSO_SESSION_ROOT_ENV] ?? "",
       [MATRIX_SESSION_ROOT_ENV]: process.env[MATRIX_SESSION_ROOT_ENV] ?? "",
       [LEGACY_SESSION_ROOT_ENV]: process.env[LEGACY_SESSION_ROOT_ENV] ?? "",
@@ -341,7 +345,7 @@ async function handleDoctor(
     printJson(report);
   } else {
     printTable(
-      "Lattice doctor",
+      "Vasco doctor",
       ["check", "value"],
       [
         ["version", `${report.version} (API ${report.api_version}, rev ${report.build_revision})`],
@@ -376,13 +380,13 @@ async function handleValidate(
       description: "also run tsgo --noEmit when available",
     },
   ];
-  const parsed = parseFlags(argv, specs, "lattice validate");
+  const parsed = parseFlags(argv, specs, "vasco validate");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lattice validate [--format=table|json] [--typecheck]\n");
+    process.stdout.write("Usage: vasco validate [--format=table|json] [--typecheck]\n");
     return 0;
   }
   const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -399,7 +403,7 @@ async function handleValidate(
         file: ".",
         message:
           "Skipped dependent index parity and work-item reference checks due to workspace parse errors.",
-        fix: "Fix the reported workspace/project manifest errors above and re-run `lattice validate`.",
+        fix: "Fix the reported workspace/project manifest errors above and re-run `vasco validate`.",
       }),
     );
   }
@@ -459,13 +463,13 @@ async function handleSetup(
       description: "skip installing Git safety guards",
     },
   ];
-  const parsed = parseFlags(argv, specs, "lattice setup");
+  const parsed = parseFlags(argv, specs, "vasco setup");
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: lattice setup [--only=a,b] [--no-guards]\n");
+    process.stdout.write("Usage: vasco setup [--only=a,b] [--no-guards]\n");
     return 0;
   }
   const loaded = requireValidWorkspace(explicitRoot);
@@ -490,12 +494,12 @@ async function handleGuard(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lattice guard <install|status|remove> [flags]
+    process.stdout.write(`Usage: vasco guard <install|status|remove> [flags]
 
 Subcommands:
-  install   Install or update Lattice Git guards in stable checkouts
-  status    Inspect Lattice Git guard status across stable checkouts
-  remove    Remove only Lattice-managed Git guards (requires --yes)
+  install   Install or update Vasco Git guards in stable checkouts
+  status    Inspect Vasco Git guard status across stable checkouts
+  remove    Remove only Vasco-managed Git guards (requires --yes)
 `);
     return 0;
   }
@@ -508,14 +512,14 @@ Subcommands:
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lattice guard` subcommand.",
+          message: "Unknown `vasco guard` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lattice guard ${suggestion}\`?`
-              : "Run `lattice guard --help`.",
+              ? `Did you mean \`vasco guard ${suggestion}\`?`
+              : "Run `vasco guard --help`.",
         }),
       ],
       "table",
@@ -534,14 +538,14 @@ Subcommands:
     { name: "format", type: "string", default: "table", description: "table|json" },
     { name: "yes", type: "boolean", default: false, description: "confirm removal" },
   ];
-  const parsed = parseFlags(argv.slice(1), specs, `lattice guard ${sub}`);
+  const parsed = parseFlags(argv.slice(1), specs, `vasco guard ${sub}`);
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
   if (parsed.parsed.helpRequested) {
     process.stdout.write(
-      `Usage: lattice guard ${sub} [--only=a,b] [--include-workspace=true|false] [--format=table|json]${sub === "remove" ? " --yes" : ""}\n`,
+      `Usage: vasco guard ${sub} [--only=a,b] [--include-workspace=true|false] [--format=table|json]${sub === "remove" ? " --yes" : ""}\n`,
     );
     return 0;
   }
@@ -607,7 +611,7 @@ async function handleProject(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lattice project <list|path|add|update|rm|sync-index> [flags]
+    process.stdout.write(`Usage: vasco project <list|path|add|update|rm|sync-index> [flags]
 `);
     return 0;
   }
@@ -620,14 +624,14 @@ async function handleProject(
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lattice project` subcommand.",
+          message: "Unknown `vasco project` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lattice project ${suggestion}\`?`
-              : "Run `lattice project --help`.",
+              ? `Did you mean \`vasco project ${suggestion}\`?`
+              : "Run `vasco project --help`.",
         }),
       ],
       "table",
@@ -640,7 +644,7 @@ async function handleProject(
     const parsed = parseFlags(
       rest,
       [{ name: "format", type: "string", default: "table", description: "table|json" }],
-      "lattice project list",
+      "vasco project list",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -673,15 +677,13 @@ async function handleProject(
   }
 
   if (sub === "path") {
-    const parsed = parseFlags(rest, [], "lattice project path");
+    const parsed = parseFlags(rest, [], "vasco project path");
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
       return 2;
     }
     if (parsed.parsed.positionals.length !== 1) {
-      process.stderr.write(
-        "error: `lattice project path <name>` requires exactly 1 project name\n",
-      );
+      process.stderr.write("error: `vasco project path <name>` requires exactly 1 project name\n");
       return 2;
     }
     const loaded = requireValidWorkspace(explicitRoot);
@@ -699,7 +701,7 @@ async function handleProject(
         { name: "repo-url", type: "string", description: "Git repository URL" },
         { name: "default-branch", type: "string", description: "default branch override" },
       ],
-      "lattice project add",
+      "vasco project add",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -734,7 +736,7 @@ async function handleProject(
         { name: "force", type: "boolean", default: false, description: "ignore active work items" },
         { name: "yes", type: "boolean", default: false, description: "confirm permanent removal" },
       ],
-      "lattice project rm",
+      "vasco project rm",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -808,7 +810,7 @@ async function handleProject(
       },
       { name: "format", type: "string", default: "table", description: "table|json" },
     ],
-    "lattice project update",
+    "vasco project update",
   );
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
@@ -871,7 +873,7 @@ async function handleWorktree(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lattice worktree <create|list|remove|gc> [flags]
+    process.stdout.write(`Usage: vasco worktree <create|list|remove|gc> [flags]
 `);
     return 0;
   }
@@ -884,14 +886,14 @@ async function handleWorktree(
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lattice worktree` subcommand.",
+          message: "Unknown `vasco worktree` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lattice worktree ${suggestion}\`?`
-              : "Run `lattice worktree --help`.",
+              ? `Did you mean \`vasco worktree ${suggestion}\`?`
+              : "Run `vasco worktree --help`.",
         }),
       ],
       "table",
@@ -933,7 +935,7 @@ async function handleWorktree(
         },
         { name: "format", type: "string", default: "table", description: "table|json" },
       ],
-      "lattice worktree create",
+      "vasco worktree create",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -959,11 +961,11 @@ async function handleWorktree(
             code: "INVALID_POSITIONAL_ARGS",
             file: "<argv>",
             field: "positionals",
-            message: `\`lattice worktree create\` accepts exactly 1 positional argument (<name>) and requires \`--project <project>\`.`,
+            message: `\`vasco worktree create\` accepts exactly 1 positional argument (<name>) and requires \`--project <project>\`.`,
             got: `${parsed.parsed.positionals.length} positional arg(s)`,
-            expected: "lattice worktree create <name> --project <project>",
+            expected: "vasco worktree create <name> --project <project>",
             fix: unambiguousSwap
-              ? `Pass project via flag: \`lattice worktree create ${p1} --project ${p0}\`.`
+              ? `Pass project via flag: \`vasco worktree create ${p1} --project ${p0}\`.`
               : "Specify a single `<name>` positional argument and pass `--project <registered-project>`.",
           }),
         ],
@@ -981,8 +983,8 @@ async function handleWorktree(
             code: "MISSING_REQUIRED_FLAG",
             file: "<argv>",
             field: "--project",
-            message: "`--project` is required for `lattice worktree create`.",
-            fix: `Pass \`--project <project>\`, e.g. \`lattice worktree create ${name} --project ${wsName}\`.`,
+            message: "`--project` is required for `vasco worktree create`.",
+            fix: `Pass \`--project <project>\`, e.g. \`vasco worktree create ${name} --project ${wsName}\`.`,
           }),
         ],
         "table",
@@ -1032,7 +1034,7 @@ async function handleWorktree(
         { name: "format", type: "string", default: "table", description: "table|json" },
         { name: "project", type: "string", description: "filter by registered project" },
       ],
-      "lattice worktree list",
+      "vasco worktree list",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1088,7 +1090,7 @@ async function handleWorktree(
         },
         { name: "yes", type: "boolean", default: false, description: "confirm removal" },
       ],
-      "lattice worktree remove",
+      "vasco worktree remove",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1096,7 +1098,7 @@ async function handleWorktree(
     }
     if (parsed.parsed.positionals.length !== 1 || !parsed.parsed.strings.project) {
       process.stderr.write(
-        "error: usage: lattice worktree remove <name> --project <project> --yes\n",
+        "error: usage: vasco worktree remove <name> --project <project> --yes\n",
       );
       return 2;
     }
@@ -1164,7 +1166,7 @@ async function handleWorktree(
       },
       { name: "format", type: "string", default: "table", description: "table|json" },
     ],
-    "lattice worktree gc",
+    "vasco worktree gc",
   );
   if (!parsed.ok) {
     printDiagnostics(parsed.diagnostics, "table");
@@ -1254,7 +1256,7 @@ async function handleWorkItem(
 ): Promise<number> {
   const sub = argv[0];
   if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: lattice work-item <list|new|show|path|validate|rm> [flags]
+    process.stdout.write(`Usage: vasco work-item <list|new|show|path|validate|rm> [flags]
 `);
     return 0;
   }
@@ -1267,14 +1269,14 @@ async function handleWorkItem(
           code: "UNKNOWN_SUBCOMMAND",
           file: "<argv>",
           field: "argv[0]",
-          message: "Unknown `lattice work-item` subcommand.",
+          message: "Unknown `vasco work-item` subcommand.",
           got: sub,
           expected: validSubs.join(" | "),
           ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
           fix:
             suggestion !== undefined
-              ? `Did you mean \`lattice work-item ${suggestion}\`?`
-              : "Run `lattice work-item --help`.",
+              ? `Did you mean \`vasco work-item ${suggestion}\`?`
+              : "Run `vasco work-item --help`.",
         }),
       ],
       "table",
@@ -1295,7 +1297,7 @@ async function handleWorkItem(
           description: "filter to current registered project",
         },
       ],
-      "lattice work-item list",
+      "vasco work-item list",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1313,7 +1315,7 @@ async function handleWorkItem(
       const cur = await inferCurrentProject(loaded);
       if (cur.length === 0) {
         process.stderr.write(
-          "error: current directory is the Lattice workspace, not a registered project\n",
+          "error: current directory is the Vasco workspace, not a registered project\n",
         );
         return 1;
       }
@@ -1358,7 +1360,7 @@ async function handleWorkItem(
         { name: "recipe", type: "string", description: WORK_ITEM_RECIPES.values.join("|") },
         { name: "blocked-reason", type: "string", description: "concrete external blocker" },
       ],
-      "lattice work-item new",
+      "vasco work-item new",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1366,7 +1368,7 @@ async function handleWorkItem(
     }
     if (parsed.parsed.positionals.length !== 1 || !parsed.parsed.strings.title) {
       process.stderr.write(
-        "error: usage: lattice work-item new <id> --title=<title> [--projects=a,b] [--recipe=design]\n",
+        "error: usage: vasco work-item new <id> --title=<title> [--projects=a,b] [--recipe=design]\n",
       );
       return 2;
     }
@@ -1403,10 +1405,10 @@ async function handleWorkItem(
     const parsed = parseFlags(
       rest,
       [{ name: "format", type: "string", default: "yaml", description: "yaml|json" }],
-      "lattice work-item show",
+      "vasco work-item show",
     );
     if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: usage: lattice work-item show <id> [--format=yaml|json]\n");
+      process.stderr.write("error: usage: vasco work-item show <id> [--format=yaml|json]\n");
       return 2;
     }
     const format = parseOutputFormat(parsed.parsed.strings.format);
@@ -1425,9 +1427,9 @@ async function handleWorkItem(
   }
 
   if (sub === "path") {
-    const parsed = parseFlags(rest, [], "lattice work-item path");
+    const parsed = parseFlags(rest, [], "vasco work-item path");
     if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: usage: lattice work-item path <id>\n");
+      process.stderr.write("error: usage: vasco work-item path <id>\n");
       return 2;
     }
     const loaded = requireValidWorkspace(explicitRoot);
@@ -1445,7 +1447,7 @@ async function handleWorkItem(
     const parsed = parseFlags(
       rest,
       [{ name: "format", type: "string", default: "table", description: "table|json" }],
-      "lattice work-item validate",
+      "vasco work-item validate",
     );
     if (!parsed.ok) {
       printDiagnostics(parsed.diagnostics, "table");
@@ -1470,10 +1472,10 @@ async function handleWorkItem(
   const parsed = parseFlags(
     rest,
     [{ name: "yes", type: "boolean", default: false, description: "confirm permanent deletion" }],
-    "lattice work-item rm",
+    "vasco work-item rm",
   );
   if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-    process.stderr.write("error: usage: lattice work-item rm <id> --yes\n");
+    process.stderr.write("error: usage: vasco work-item rm <id> --yes\n");
     return 2;
   }
   if (!parsed.parsed.booleans.yes) {
@@ -1495,7 +1497,7 @@ function handleHook(argv: readonly string[]): number {
   const sub = argv[0];
   if (sub === undefined || sub === "-h" || sub === "--help") {
     process.stdout.write(`Usage:
-  lattice hook pre-tool-use [--policy=combined|git|worktree]
+  vasco hook pre-tool-use [--policy=combined|git|worktree]
 
 Runs the built-in TypeScript/Bun PreToolUse safety guardrail reading JSON from stdin.
 `);
@@ -1509,7 +1511,7 @@ Runs the built-in TypeScript/Bun PreToolUse safety guardrail reading JSON from s
   }
   const rest = argv.slice(1);
   if (rest.includes("-h") || rest.includes("--help")) {
-    process.stdout.write("Usage: lattice hook pre-tool-use [--policy=combined|git|worktree]\n");
+    process.stdout.write("Usage: vasco hook pre-tool-use [--policy=combined|git|worktree]\n");
     return 0;
   }
   let policy = "combined";
@@ -1573,14 +1575,14 @@ export async function runCli(argv: readonly string[]): Promise<number> {
             code: "UNKNOWN_COMMAND",
             file: "<argv>",
             field: "argv[0]",
-            message: "Unknown `lattice` command.",
+            message: "Unknown `vasco` command.",
             got: cmd,
             expected: ROOT_COMMANDS.join(" | "),
             ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
             fix:
               suggestion !== undefined
-                ? `Did you mean \`lattice ${suggestion}\`? Run \`lattice --help\` for all commands.`
-                : "Run `lattice --help` to list valid commands.",
+                ? `Did you mean \`vasco ${suggestion}\`? Run \`vasco --help\` for all commands.`
+                : "Run `vasco --help` to list valid commands.",
           }),
         ],
         "table",

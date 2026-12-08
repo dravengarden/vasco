@@ -1,4 +1,4 @@
-// Core workspace contracts owned by Lattice (`lattice.config.ts`, `project-defs/`,
+// Core workspace contracts owned by Vasco (`vasco.config.ts`, `project-defs/`,
 // and `work-items/`). Every interface and field carries structured JSDoc so
 // AI agents can author valid manifests in one shot.
 
@@ -14,10 +14,10 @@ import {
   type JsonValue,
 } from "./schema.ts";
 
-/** Supported agent runtime identifiers declared in `lattice.config.ts`. */
+/** Supported agent runtime identifiers declared in `vasco.config.ts`. */
 export const WORKSPACE_RUNTIMES = defineEnum(["antigravity", "claude", "codex", "grok"] as const);
 
-/** Agent runtime identifier recognized by Lattice workspaces. */
+/** Agent runtime identifier recognized by Vasco workspaces. */
 export type WorkspaceRuntime = (typeof WORKSPACE_RUNTIMES.values)[number];
 
 /** Project kind discriminator for `project-defs/<name>/project.ts`. */
@@ -40,13 +40,13 @@ export const WORK_ITEM_RECIPES = defineEnum([
 export type WorkItemRecipe = (typeof WORK_ITEM_RECIPES.values)[number];
 
 /**
- * Root workspace identity contract (`lattice.config.ts`).
+ * Root workspace identity contract (`vasco.config.ts`).
  * - Constraint: `name` must never collide with any registered `project-defs/<id>`.
  * - Never store secrets, machine IPs, or live task state here.
  */
 export interface WorkspaceConfig {
   /**
-   * Schema version of `lattice.config.ts`.
+   * Schema version of `vasco.config.ts`.
    * - Constraint: must be `1`.
    */
   readonly version: 1;
@@ -65,7 +65,7 @@ export interface WorkspaceConfig {
 
 /**
  * External Git repository registered under `project-defs/<name>/project.ts`.
- * Cloned into `projects/<name>/` by `lattice setup`. Never declares GC deletion
+ * Cloned into `projects/<name>/` by `vasco setup`. Never declares GC deletion
  * authority—ignored-content GC policy lives strictly in host configuration.
  */
 export interface ExternalProject {
@@ -144,11 +144,11 @@ export interface WorkItem<ProjectId extends string = string> {
 }
 
 /**
- * Declare the root workspace identity in `lattice.config.ts`.
+ * Declare the root workspace identity in `vasco.config.ts`.
  *
  * @example
  * ```ts
- * import { defineWorkspace } from "./schema/lattice-dsl/contracts.ts";
+ * import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";
  *
  * export default defineWorkspace({
  *     version: 1,
@@ -163,15 +163,15 @@ export function defineWorkspace(config: WorkspaceConfig): WorkspaceConfig {
 
 /**
  * Declare a registered project manifest in `project-defs/<name>/project.ts`.
- * Run `lattice project sync-index` (or `lattice project add`) to update `project-defs/index.ts`.
+ * Run `vasco project sync-index` (or `vasco project add`) to update `project-defs/index.ts`.
  *
  * @example
  * ```ts
- * import { defineProject } from "../../schema/lattice-dsl/contracts.ts";
+ * import { defineProject } from "../../schema/vasco-dsl/contracts.ts";
  *
  * export const project = defineProject({
  *     kind: "external",
- *     repo: "git@github.com:dravengarden/lattice.git",
+ *     repo: "git@github.com:dravengarden/vasco.git",
  *     defaultBranch: "main",
  * });
  * ```
@@ -186,13 +186,13 @@ export function defineProject(project: Project): Project {
  *
  * @example
  * ```ts
- * import { defineWorkItem } from "../../schema/lattice-dsl/contracts.ts";
+ * import { defineWorkItem } from "../../schema/vasco-dsl/contracts.ts";
  *
  * export const item = defineWorkItem({
  *     version: 3,
- *     id: "lattice-ts-rewrite",
- *     title: "Rewrite Lattice in TypeScript on Bun 1.4.5",
- *     projects: ["lattice"],
+ *     id: "vasco-ts-rewrite",
+ *     title: "Rewrite Vasco in TypeScript on Bun 1.4.5",
+ *     projects: ["vasco"],
  *     recipe: "design",
  *     created: "2026-12-02T03:00:00Z",
  * });
@@ -242,7 +242,7 @@ export function validateWorkspaceConfig(
         message: "Workspace config version must be 1.",
         got: String(value.version),
         expected: "1",
-        fix: "Set `version: 1` in `lattice.config.ts`.",
+        fix: "Set `version: 1` in `vasco.config.ts`.",
       }),
     );
   }
@@ -489,7 +489,7 @@ export function validateWorkItem(
           file,
           field: "projects",
           message: "`projects` must be an array of registered project IDs.",
-          fix: 'Use a string array such as `projects: ["lattice"]`.',
+          fix: 'Use a string array such as `projects: ["vasco"]`.',
         }),
       );
     } else {
@@ -536,8 +536,8 @@ export function validateWorkItem(
               ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
               fix:
                 suggestion !== undefined
-                  ? `Did you mean ${JSON.stringify(suggestion)}? Update the project reference or register it via \`lattice project add\`.`
-                  : `Replace ${JSON.stringify(proj)} with a registered project ID or register it via \`lattice project add\`.`,
+                  ? `Did you mean ${JSON.stringify(suggestion)}? Update the project reference or register it via \`vasco project add\`.`
+                  : `Replace ${JSON.stringify(proj)} with a registered project ID or register it via \`vasco project add\`.`,
             }),
           );
         }

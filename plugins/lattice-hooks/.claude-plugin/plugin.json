@@ -1,9 +1,0 @@
-{
-  "name": "lattice-hooks",
-  "version": "0.1.0",
-  "description": "Stateless Git and stable-checkout safety hooks for Lattice workspaces.",
-  "author": { "name": "dravengarden" },
-  "homepage": "https://github.com/dravengarden/lattice",
-  "repository": "https://github.com/dravengarden/lattice",
-  "keywords": ["codex", "claude-code", "grok", "git", "hooks", "workspace"]
-}

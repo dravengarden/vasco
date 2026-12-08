@@ -1,14 +1,14 @@
 {
-  "name": "lattice",
+  "name": "vasco",
   "interface": {
-    "displayName": "Lattice"
+    "displayName": "Vasco"
   },
   "plugins": [
     {
-      "name": "lattice-core",
+      "name": "vasco-core",
       "source": {
         "source": "local",
-        "path": "./plugins/lattice-core"
+        "path": "./plugins/vasco-core"
       },
       "policy": {
         "installation": "AVAILABLE",
@@ -17,10 +17,10 @@
       "category": "Developer Tools"
     },
     {
-      "name": "lattice-hooks",
+      "name": "vasco-hooks",
       "source": {
         "source": "local",
-        "path": "./plugins/lattice-hooks"
+        "path": "./plugins/vasco-hooks"
       },
       "policy": {
         "installation": "AVAILABLE",

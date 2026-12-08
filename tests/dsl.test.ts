@@ -22,7 +22,7 @@ import {
   type JsonValue,
 } from "../src/dsl/index.ts";
 
-describe("lattice/dsl diagnostics & redaction", () => {
+describe("vasco/dsl diagnostics & redaction", () => {
   test("redacts sensitive fields, URL userinfo, bearer tokens, and control chars in text & JSON", () => {
     const d1 = createDiagnostic({
       code: "INVALID_CRED",
@@ -59,7 +59,7 @@ describe("lattice/dsl diagnostics & redaction", () => {
   });
 });
 
-describe("lattice/dsl closed-schema, plain-JSON, deepFreeze & JSDoc", () => {
+describe("vasco/dsl closed-schema, plain-JSON, deepFreeze & JSDoc", () => {
   test("rejects undeclared spread keys, __proto__, toJSON, and sparse arrays", () => {
     const extra = { kind: "subdir", extra_field: true } as unknown as Record<string, JsonValue>;
     const errs = validateClosedObject(extra, ["kind"], "project-defs/a/project.ts");
@@ -113,30 +113,30 @@ describe("lattice/dsl closed-schema, plain-JSON, deepFreeze & JSDoc", () => {
   });
 });
 
-describe("lattice/dsl inert TS parser (zero execution)", () => {
+describe("vasco/dsl inert TS parser (zero execution)", () => {
   const allowed = [
-    { modulePath: "../../schema/lattice-dsl/contracts.ts", helperName: "defineProject" },
+    { modulePath: "../../schema/vasco-dsl/contracts.ts", helperName: "defineProject" },
   ];
 
   test("parses valid declarative TS contract and freezes result", () => {
     const src = `
-import type { Project } from "../../schema/lattice-dsl/contracts.ts";
-import { defineProject } from "../../schema/lattice-dsl/contracts.ts";
+import type { Project } from "../../schema/vasco-dsl/contracts.ts";
+import { defineProject } from "../../schema/vasco-dsl/contracts.ts";
 
 export const project = defineProject({
     kind: "external",
-    repo: "git@github.com:dravengarden/lattice.git",
+    repo: "git@github.com:dravengarden/vasco.git",
     defaultBranch: "main",
 });
 `;
     const res = parseInertTsContract(src, {
-      file: "project-defs/lattice/project.ts",
+      file: "project-defs/vasco/project.ts",
       allowedHelpers: allowed,
       expectedExportName: "project",
     });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(validateProject(res.value, "project-defs/lattice/project.ts")).toEqual([]);
+      expect(validateProject(res.value, "project-defs/vasco/project.ts")).toEqual([]);
       expect(Object.isFrozen(res.value)).toBe(true);
     }
   });
@@ -159,12 +159,12 @@ export const project = defineProject({ kind: "subdir" });
 
   test("rejects @ts-nocheck, @ts-ignore, @ts-expect-error, spreads, duplicate keys, and runtime expressions", () => {
     const cases = [
-      `// @ts-nocheck\nimport { defineProject } from "../../schema/lattice-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
-      `/* @ts-ignore */\nimport { defineProject } from "../../schema/lattice-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
-      `// @ts-expect-error\nimport { defineProject } from "../../schema/lattice-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
-      `import { defineProject } from "../../schema/lattice-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir", ...evil });`,
-      `import { defineProject } from "../../schema/lattice-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir", kind: "subdir" });`,
-      `import { defineProject } from "../../schema/lattice-dsl/contracts.ts";\nexport const project = defineProject({ kind: process.env.X });`,
+      `// @ts-nocheck\nimport { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
+      `/* @ts-ignore */\nimport { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
+      `// @ts-expect-error\nimport { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
+      `import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir", ...evil });`,
+      `import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir", kind: "subdir" });`,
+      `import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: process.env.X });`,
     ];
     for (const c of cases) {
       const res = parseInertTsContract(c, {
@@ -178,7 +178,7 @@ export const project = defineProject({ kind: "subdir" });
 
   test("validates canonical work-items/dsl.ts adapter and rejects tampered adapters", () => {
     const good = `import type { ProjectId } from "../project-defs/index.ts";
-import { defineWorkItem, type WorkItem } from "../schema/lattice-dsl/contracts.ts";
+import { defineWorkItem, type WorkItem } from "../schema/vasco-dsl/contracts.ts";
 
 /** Typed adapter */
 export function defineWorkspaceWorkItem(item: WorkItem<ProjectId>): WorkItem<ProjectId> {
@@ -186,30 +186,30 @@ export function defineWorkspaceWorkItem(item: WorkItem<ProjectId>): WorkItem<Pro
 }
 `;
     expect(
-      validateWorkItemAdapter(good, "work-items/dsl.ts", "../schema/lattice-dsl/contracts.ts"),
+      validateWorkItemAdapter(good, "work-items/dsl.ts", "../schema/vasco-dsl/contracts.ts"),
     ).toEqual([]);
 
     const tampered = `${good}\nconsole.log("pwn");\n`;
     expect(
-      validateWorkItemAdapter(tampered, "work-items/dsl.ts", "../schema/lattice-dsl/contracts.ts")
+      validateWorkItemAdapter(tampered, "work-items/dsl.ts", "../schema/vasco-dsl/contracts.ts")
         .length,
     ).toBeGreaterThan(0);
   });
 
   test("validateWorkspaceConfig rejects collision with registered project IDs", () => {
     const errs = validateWorkspaceConfig(
-      { version: 1, name: "lattice", runtimes: ["codex"] },
-      "lattice.config.ts",
-      ["matrix", "lattice"],
+      { version: 1, name: "vasco", runtimes: ["codex"] },
+      "vasco.config.ts",
+      ["matrix", "vasco"],
     );
     expect(errs.some((e) => e.code === "WORKSPACE_NAME_COLLISION")).toBe(true);
   });
 });
 
-describe("lattice/dsl fs-guard, registry parity & allowlisted emitter", () => {
+describe("vasco/dsl fs-guard, registry parity & allowlisted emitter", () => {
   test("rejects bounce-back symlink chains and external symlinks", () => {
-    const root = mkdtempSync(join(tmpdir(), "lattice-fsguard-"));
-    const outside = mkdtempSync(join(tmpdir(), "lattice-outside-"));
+    const root = mkdtempSync(join(tmpdir(), "vasco-fsguard-"));
+    const outside = mkdtempSync(join(tmpdir(), "vasco-outside-"));
     try {
       mkdirSync(join(root, "docs"));
       writeFileSync(join(root, "docs", "real.md"), "ok\n", "utf8");
@@ -228,7 +228,7 @@ describe("lattice/dsl fs-guard, registry parity & allowlisted emitter", () => {
   });
 
   test("emitArtifacts enforces allowlist, pure read-only --check, and atomic write", () => {
-    const root = mkdtempSync(join(tmpdir(), "lattice-emit-"));
+    const root = mkdtempSync(join(tmpdir(), "vasco-emit-"));
     try {
       // Disallowed destination
       const denied = emitArtifacts({
@@ -236,7 +236,7 @@ describe("lattice/dsl fs-guard, registry parity & allowlisted emitter", () => {
         allowlist: ["project-defs/index.ts"],
         artifacts: [{ path: ".git/HEAD", content: "bad\n" }],
         check: false,
-        repairCommand: "lattice project sync-index",
+        repairCommand: "vasco project sync-index",
       });
       expect(denied.ok).toBe(false);
 
@@ -246,7 +246,7 @@ describe("lattice/dsl fs-guard, registry parity & allowlisted emitter", () => {
         allowlist: ["project-defs/index.ts"],
         artifacts: [{ path: "project-defs/index.ts", content: "export const X = 1;\n" }],
         check: true,
-        repairCommand: "lattice project sync-index",
+        repairCommand: "vasco project sync-index",
       });
       expect(checkMissing.ok).toBe(false);
       expect(checkMissing.drifted).toEqual(["project-defs/index.ts"]);
@@ -257,7 +257,7 @@ describe("lattice/dsl fs-guard, registry parity & allowlisted emitter", () => {
         allowlist: ["project-defs/index.ts"],
         artifacts: [{ path: "project-defs/index.ts", content: "export const X = 1;\n" }],
         check: false,
-        repairCommand: "lattice project sync-index",
+        repairCommand: "vasco project sync-index",
       });
       expect(writeRes.ok).toBe(true);
       expect(writeRes.written).toEqual(["project-defs/index.ts"]);
@@ -268,7 +268,7 @@ describe("lattice/dsl fs-guard, registry parity & allowlisted emitter", () => {
         allowlist: ["project-defs/index.ts"],
         artifacts: [{ path: "project-defs/index.ts", content: "export const X = 1;\n" }],
         check: true,
-        repairCommand: "lattice project sync-index",
+        repairCommand: "vasco project sync-index",
       });
       expect(checkOk.ok).toBe(true);
       expect(checkOk.unchanged).toEqual(["project-defs/index.ts"]);

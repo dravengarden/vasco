@@ -1,9 +1,11 @@
 # Changelog
 
-All notable changes to Lattice (formerly Lasso) are documented in this file. The format follows
+All notable changes to Vasco (formerly Lattice and Lasso) are documented in this file. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
 ## [Unreleased]
+
+- Renamed Lattice to Vasco, retaining Lattice and Lasso compatibility for CLI aliases, manifests, DSL imports, environment variables and managed Git guards.
 
 ### Changed
 - **Renamed product from Lasso to Lattice** (`dravengarden/lattice`, primary CLI `lattice`, root manifest `lattice.config.ts`, kit manifest `lattice-kit.json`, plugins `plugins/lattice-core` and `plugins/lattice-hooks`, environment variables `LATTICE_*`).

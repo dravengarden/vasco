@@ -1,10 +1,10 @@
-# Lattice product task runner (TypeScript / Bun 1.4.5)
+# Vasco product task runner (TypeScript / Bun 1.4.5)
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 default:
     @just --list
 
-# Bundle local ./bin/lattice wrapper for development (with ./bin/lasso alias)
+# Bundle local ./bin/vasco wrapper for development (with ./bin/lasso alias)
 build:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -12,24 +12,25 @@ build:
     mkdir -p bin dist
     bun build ./src/main.ts \
         --target=bun \
-        --outfile=./dist/lattice.js \
-        --define 'LATTICE_BUILD_VERSION="1.0.0"' \
-        --define "LATTICE_BUILD_REVISION=\"${rev}\""
+        --outfile=./dist/vasco.js \
+        --define 'VASCO_BUILD_VERSION="1.0.0"' \
+        --define "VASCO_BUILD_REVISION=\"${rev}\""
     bun_bin=$(command -v bun)
-    cat > bin/lattice <<WRAPPER
+    cat > bin/vasco <<WRAPPER
     #!/bin/sh
-    exec env -u BUN_OPTIONS "${bun_bin}" --config="$PWD/bunfig.toml" --no-env-file run "$PWD/dist/lattice.js" "\$@"
+    exec env -u BUN_OPTIONS "${bun_bin}" --config="$PWD/bunfig.toml" --no-env-file run "$PWD/dist/vasco.js" "\$@"
     WRAPPER
-    chmod 0755 bin/lattice
-    ln -sfn lattice bin/lasso
+    chmod 0755 bin/vasco
+    ln -sfn vasco bin/lattice
+    ln -sfn vasco bin/lasso
 
 alias install := build
 
 fmt:
-    oxfmt src tests plugins/lattice-hooks/hooks
+    oxfmt src tests plugins/vasco-hooks/hooks
 
 format-check:
-    oxfmt --check src tests plugins/lattice-hooks/hooks
+    oxfmt --check src tests plugins/vasco-hooks/hooks
 
 lint:
     oxlint
@@ -56,5 +57,5 @@ doctor:
     command -v oxlint
     command -v oxfmt
     command -v git
-    test -x bin/lattice || just build
-    ./bin/lattice version --format=json
+    test -x bin/vasco || just build
+    ./bin/vasco version --format=json

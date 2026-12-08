@@ -151,7 +151,7 @@ export function parseLegacyToml(source: string, file: string): TomlParseResult {
           code: "LEGACY_TOML_UNSUPPORTED_TABLE",
           file,
           field: `line ${lineNo}`,
-          message: "Nested TOML tables are not allowed in legacy Lattice manifests.",
+          message: "Nested TOML tables are not allowed in legacy Vasco manifests.",
           fix: "Use flat top-level `key = value` entries.",
         }),
       );

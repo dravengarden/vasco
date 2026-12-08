@@ -35,7 +35,7 @@ export const badWorkspaceRuntime = defineWorkspace({
 // Valid external and subdir projects
 export const validExternal: Project = defineProject({
   kind: "external",
-  repo: "git@github.com:dravengarden/lattice.git",
+  repo: "git@github.com:dravengarden/vasco.git",
   defaultBranch: "main",
 });
 
@@ -47,7 +47,7 @@ export const validSubdir: Project = defineProject({
 // @ts-expect-error subdir project cannot declare repo
 export const badSubdirWithRepo = defineProject({
   kind: "subdir",
-  repo: "git@github.com:dravengarden/lattice.git",
+  repo: "git@github.com:dravengarden/vasco.git",
 });
 
 // External project requires `repo` and `defaultBranch`
@@ -57,13 +57,13 @@ export const badExternalMissingFields = defineProject({
 });
 
 // Compile-time ProjectId binding for WorkItem
-type SampleProjectId = "matrix" | "lattice";
+type SampleProjectId = "matrix" | "vasco";
 
 export const validWorkItem: WorkItem<SampleProjectId> = defineWorkItem<SampleProjectId>({
   version: 3,
-  id: "lattice-ts-rewrite",
-  title: "Rewrite Lattice in TypeScript",
-  projects: ["lattice", "matrix"],
+  id: "vasco-ts-rewrite",
+  title: "Rewrite Vasco in TypeScript",
+  projects: ["vasco", "matrix"],
   recipe: "design",
   created: "2026-12-02T03:00:00Z",
 });

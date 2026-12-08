@@ -1,16 +1,16 @@
 {
-  "name": "lattice",
+  "name": "vasco",
   "owner": {
     "name": "dravengarden"
   },
   "plugins": [
     {
-      "name": "lattice-core",
-      "source": "./plugins/lattice-core"
+      "name": "vasco-core",
+      "source": "./plugins/vasco-core"
     },
     {
-      "name": "lattice-hooks",
-      "source": "./plugins/lattice-hooks"
+      "name": "vasco-hooks",
+      "source": "./plugins/vasco-hooks"
     }
   ]
 }

@@ -1,21 +1,23 @@
 #!/usr/bin/env bash
-# Stateless SessionStart facts for a Lattice workspace. No fetch; no task state.
+# Stateless SessionStart facts for a Vasco workspace. No fetch; no task state.
 set -euo pipefail
 
 PATH="$PATH:/run/current-system/sw/bin:/usr/bin"
 
-# Prefer Lattice env; accept legacy Lasso and Columbus names during migration.
-config_path=${LATTICE_CONFIG:-${LASSO_CONFIG:-${COLUMBUS_CONFIG:-}}}
-machine_id=${LATTICE_MACHINE_ID:-${LASSO_MACHINE_ID:-${COLUMBUS_MACHINE_ID:-}}}
+# Prefer Vasco env; accept legacy Lasso and Columbus names during migration.
+config_path=${VASCO_CONFIG:-${LATTICE_CONFIG:-${LASSO_CONFIG:-${COLUMBUS_CONFIG:-}}}}
+machine_id=${VASCO_MACHINE_ID:-${LATTICE_MACHINE_ID:-${LASSO_MACHINE_ID:-${COLUMBUS_MACHINE_ID:-}}}}
 if [[ -z $config_path ]]; then
     if [[ -r /etc/columbus/config.json ]]; then
         config_path=/etc/columbus/config.json
+    elif [[ -r /etc/vasco/config.json ]]; then
+        config_path=/etc/vasco/config.json
     elif [[ -r /etc/lattice/config.json ]]; then
         config_path=/etc/lattice/config.json
     elif [[ -r /etc/lasso/config.json ]]; then
         config_path=/etc/lasso/config.json
     else
-        config_path=/etc/lattice/config.json
+        config_path=/etc/vasco/config.json
     fi
 fi
 host=${HOSTNAME:-$(uname -n 2>/dev/null || printf 'unknown')}
@@ -24,7 +26,7 @@ if [[ -z $machine_id && -r $config_path ]] && command -v jq >/dev/null 2>&1; the
     machine_id=$(jq -r '.machine.id // empty' "$config_path" 2>/dev/null || true)
 fi
 
-printf 'Lattice workspace startup facts (read-only; no fetch was performed):\n'
+printf 'Vasco workspace startup facts (read-only; no fetch was performed):\n'
 if [[ -n $machine_id ]]; then
     if [[ $machine_id == "$host" ]]; then
         printf -- '- machine: %s (hostname verified)\n' "$machine_id"
@@ -71,17 +73,19 @@ printf -- '- remote freshness: unknown until a successful fetch in the current t
 printf -- '- coordination: use Codex Handoff to move one live task; Claude moves only committed Git into a fresh target-host worktree; parallel tasks use separate worktrees and branches; never pull, reset, clean, or auto-stash a dirty checkout\n'
 
 # Optional instance deployment revision (path configurable). Prefer explicit
-# env, then Columbus's live etc path, then the Lattice default.
-deployment_revision_file=${LATTICE_DEPLOYMENT_REVISION_FILE:-${LASSO_DEPLOYMENT_REVISION_FILE:-${COLUMBUS_DEPLOYMENT_REVISION_FILE:-}}}
+# env, then Columbus's live etc path, then the Vasco default.
+deployment_revision_file=${VASCO_DEPLOYMENT_REVISION_FILE:-${LATTICE_DEPLOYMENT_REVISION_FILE:-${LASSO_DEPLOYMENT_REVISION_FILE:-${COLUMBUS_DEPLOYMENT_REVISION_FILE:-}}}}
 if [[ -z $deployment_revision_file ]]; then
     if [[ -r /run/current-system/etc/columbus-deployment/revision ]]; then
         deployment_revision_file=/run/current-system/etc/columbus-deployment/revision
+    elif [[ -r /run/current-system/etc/vasco-deployment/revision ]]; then
+        deployment_revision_file=/run/current-system/etc/vasco-deployment/revision
     elif [[ -r /run/current-system/etc/lattice-deployment/revision ]]; then
         deployment_revision_file=/run/current-system/etc/lattice-deployment/revision
     elif [[ -r /run/current-system/etc/lasso-deployment/revision ]]; then
         deployment_revision_file=/run/current-system/etc/lasso-deployment/revision
     else
-        deployment_revision_file=/run/current-system/etc/lattice-deployment/revision
+        deployment_revision_file=/run/current-system/etc/vasco-deployment/revision
     fi
 fi
 if [[ -n $machine_id && -r $deployment_revision_file ]]; then
@@ -109,7 +113,7 @@ if [[ $nixos_hint == true ]]; then
 fi
 
 resolve_workspace_root() {
-    # Explicit config wins over ambient LATTICE_ROOT/LASSO_ROOT/COLUMBUS_ROOT so tests and
+    # Explicit config wins over ambient VASCO_ROOT/LASSO_ROOT/COLUMBUS_ROOT so tests and
     # host config.json can pin the stable checkout without env leakage.
     if [[ -r $config_path ]] && command -v jq >/dev/null 2>&1; then
         configured_root=$(jq -r '.paths.root // empty' "$config_path" 2>/dev/null || true)
@@ -117,6 +121,10 @@ resolve_workspace_root() {
             printf '%s\n' "$configured_root"
             return
         fi
+    fi
+    if [[ -n ${VASCO_ROOT:-} ]]; then
+        printf '%s\n' "$VASCO_ROOT"
+        return
     fi
     if [[ -n ${LATTICE_ROOT:-} ]]; then
         printf '%s\n' "$LATTICE_ROOT"
@@ -130,10 +138,10 @@ resolve_workspace_root() {
         printf '%s\n' "$COLUMBUS_ROOT"
         return
     fi
-    # Walk up from the current repo for a Lattice workspace root (TS or legacy TOML).
+    # Walk up from the current repo for a Vasco workspace root (TS or legacy TOML).
     dir=$repo
     while [[ -n $dir && $dir != / ]]; do
-        if [[ -f $dir/lattice.config.ts || -f $dir/lasso.config.ts || -f $dir/project-defs/index.ts || -f $dir/project-defs/registry.toml ]]; then
+        if [[ -f $dir/vasco.config.ts || -f $dir/lattice.config.ts || -f $dir/lasso.config.ts || -f $dir/project-defs/index.ts || -f $dir/project-defs/registry.toml ]]; then
             printf '%s\n' "$dir"
             return
         fi

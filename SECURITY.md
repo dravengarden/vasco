@@ -1,12 +1,12 @@
 # Security Policy
 
-Lattice operates at the host-state and multi-repository boundary for AI coding
+Vasco operates at the host-state and multi-repository boundary for AI coding
 agents. Its security model is fail-closed by default.
 
 ## Threat model and guarantees
 
 ### 1. Zero-eval contract parsing (`src/dsl/inert-parser.ts`)
-Reading a repository's `lattice.config.ts`, `project-defs/*/project.ts`, or
+Reading a repository's `vasco.config.ts`, `project-defs/*/project.ts`, or
 `work-items/active/*/item.ts` never executes JavaScript or TypeScript. The
 inert lexer/parser accepts only an allowlisted `define*` helper import and a
 pure literal object tree, rejecting function calls, template interpolations,
@@ -14,7 +14,7 @@ spread operators, duplicate keys, and `@ts-nocheck` / `@ts-ignore` /
 `@ts-expect-error` directives.
 
 ### 2. Startup isolation against untrusted directories
-When `lattice` runs inside an untrusted repository, ambient `.env`,
+When `vasco` runs inside an untrusted repository, ambient `.env`,
 `bunfig.toml` (`preload`), and `BUN_OPTIONS` must never hijack execution:
 - `packages.default` strips `BUN_OPTIONS` and passes an immutable Nix-store
   `bunfig.toml` (`preload = []`, `[install] auto = "disable"`) plus
@@ -29,7 +29,7 @@ When `lattice` runs inside an untrusted repository, ambient `.env`,
   bytes.
 - `resolveInRepoNoBounce` resolves symlinks hop-by-hop so bounce-back chains
   (`/repo/a -> /etc -> /repo/b`) are rejected.
-- `plugins/lattice-hooks/hooks/pre-tool-use-worktree.ts` follows dangling
+- `plugins/vasco-hooks/hooks/pre-tool-use-worktree.ts` follows dangling
   symlinks so an external symlink targeting a not-yet-created file inside a
   stable checkout cannot bypass the fence.
 
@@ -39,11 +39,11 @@ Validation diagnostics automatically redact sensitive field names (`token`,
 PEM blocks, and terminal control sequences before printing text or JSON.
 
 ### 5. Defense in depth for Git mutations
-- **Git layer (`lattice guard install`)**: Pure POSIX `/bin/sh` `pre-commit`,
+- **Git layer (`vasco guard install`)**: Pure POSIX `/bin/sh` `pre-commit`,
   `reference-transaction`, and `pre-push` hooks enforce primary-checkout
   protection, block `refs/stash`, and guard default branches regardless of
   which agent or shell invokes Git.
-- **Agent hook layer (`lattice hook pre-tool-use`)**: Fail-closed `PreToolUse`
+- **Agent hook layer (`vasco hook pre-tool-use`)**: Fail-closed `PreToolUse`
   guardrail (`|| exit 2`) blocks destructive Git commands, inline Git aliases,
   direct managed-NixOS switches, and edits targeting stable primaries.
 
@@ -51,5 +51,5 @@ PEM blocks, and terminal control sequences before printing text or JSON.
 
 Please do **not** open a public GitHub issue for security vulnerabilities.
 Report privately via GitHub Security Advisories on
-`https://github.com/dravengarden/lattice/security/advisories/new` or contact the
+`https://github.com/dravengarden/vasco/security/advisories/new` or contact the
 maintainer directly.

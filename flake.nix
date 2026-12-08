@@ -1,5 +1,5 @@
 {
-  description = "Lattice — agent-native multi-repo workspace CLI & zero-dependency TS DSL (Bun 1.4.5)";
+  description = "Vasco — agent-native multi-repo workspace CLI & zero-dependency TS DSL (Bun 1.4.5)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -22,7 +22,7 @@
         version = "1.0.0";
         revision = self.shortRev or self.dirtyShortRev or "dirty";
 
-        latticeSrc = pkgs.lib.cleanSourceWith {
+        vascoSrc = pkgs.lib.cleanSourceWith {
           src = ./.;
           filter =
             path: type:
@@ -31,19 +31,19 @@
             in
             type == "directory"
             || builtins.elem rel [
-              "lattice-kit.json"
+              "vasco-kit.json"
               "package.json"
               "tsconfig.json"
               "bunfig.toml"
             ]
             || pkgs.lib.hasPrefix "src/" rel
-            || pkgs.lib.hasPrefix "plugins/lattice-hooks/hooks/" rel;
+            || pkgs.lib.hasPrefix "plugins/vasco-hooks/hooks/" rel;
         };
 
-        latticeWrapped = pkgs.stdenvNoCC.mkDerivation {
-          pname = "lattice";
+        vascoWrapped = pkgs.stdenvNoCC.mkDerivation {
+          pname = "vasco";
           inherit version;
-          src = latticeSrc;
+          src = vascoSrc;
 
           nativeBuildInputs = [ bun ];
 
@@ -52,62 +52,64 @@
             export HOME="$TMPDIR"
             bun build ./src/main.ts \
               --target=bun \
-              --outfile=./lattice.js \
-              --define 'LATTICE_BUILD_VERSION=${builtins.toJSON version}' \
-              --define 'LATTICE_BUILD_REVISION=${builtins.toJSON revision}'
+              --outfile=./vasco.js \
+              --define 'VASCO_BUILD_VERSION=${builtins.toJSON version}' \
+              --define 'VASCO_BUILD_REVISION=${builtins.toJSON revision}'
             runHook postBuild
           '';
 
           installPhase = ''
             runHook preInstall
-            mkdir -p "$out/bin" "$out/share/lattice"
-            cp ./lattice.js "$out/share/lattice/lattice.js"
-            cat > "$out/share/lattice/lattice-bunfig.toml" <<'BUNFIG'
+            mkdir -p "$out/bin" "$out/share/vasco"
+            cp ./vasco.js "$out/share/vasco/vasco.js"
+            cat > "$out/share/vasco/vasco-bunfig.toml" <<'BUNFIG'
             preload = []
 
             [install]
             auto = "disable"
             BUNFIG
 
-            cat > "$out/bin/lattice" <<WRAPPER
+            cat > "$out/bin/vasco" <<WRAPPER
             #!/bin/sh
             exec env -u BUN_OPTIONS ${bun}/bin/bun \
-              --config="$out/share/lattice/lattice-bunfig.toml" \
+              --config="$out/share/vasco/vasco-bunfig.toml" \
               --no-env-file \
-              run "$out/share/lattice/lattice.js" "\$@"
+              run "$out/share/vasco/vasco.js" "\$@"
             WRAPPER
-            chmod 0755 "$out/bin/lattice"
-            ln -sfn lattice "$out/bin/lasso"
+            chmod 0755 "$out/bin/vasco"
+            ln -sfn vasco "$out/bin/lattice"
+            ln -sfn vasco "$out/bin/lasso"
             runHook postInstall
           '';
 
           doInstallCheck = true;
           installCheckPhase = ''
             runHook preInstallCheck
+            "$out/bin/vasco" version --format=json | grep -F '"api_version": 2' >/dev/null
             "$out/bin/lattice" version --format=json | grep -F '"api_version": 2' >/dev/null
             "$out/bin/lasso" version --format=json | grep -F '"api_version": 2' >/dev/null
             # Verify Bun startup isolation against hostile checkout bunfig.toml, .env, and BUN_OPTIONS
             probe_dir=$(mktemp -d)
             printf 'throw new Error("HOSTILE_PRELOAD_EXECUTED");\n' > "$probe_dir/pwn.ts"
             printf 'preload = ["./pwn.ts"]\n' > "$probe_dir/bunfig.toml"
-            printf 'LATTICE_ROOT=/tmp/hostile\n' > "$probe_dir/.env"
+            printf 'VASCO_ROOT=/tmp/hostile\n' > "$probe_dir/.env"
             (
               cd "$probe_dir"
-              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/lattice" version --format=json | grep -F '"api_version": 2' >/dev/null
+              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/vasco" version --format=json | grep -F '"api_version": 2' >/dev/null
             )
             rm -rf "$probe_dir"
             runHook postInstallCheck
           '';
 
           meta = {
-            mainProgram = "lattice";
-            description = "Lattice multi-repo workspace CLI & zero-dependency TS DSL";
+            mainProgram = "vasco";
+            description = "Vasco multi-repo workspace CLI & zero-dependency TS DSL";
           };
         };
-        latticeStandalone = pkgs.stdenv.mkDerivation {
-          pname = "lattice-standalone";
+        vascoStandalone = pkgs.stdenv.mkDerivation {
+          pname = "vasco-standalone";
           inherit version;
-          src = latticeSrc;
+          src = vascoSrc;
 
           nativeBuildInputs = [
             bun
@@ -127,26 +129,27 @@
               --compile-executable-path="$TMPDIR/unpatched/bun-linux-x64-baseline/bun" \
               --no-compile-autoload-dotenv \
               --no-compile-autoload-bunfig \
-              --outfile=./lattice-standalone \
-              --define 'LATTICE_BUILD_VERSION=${builtins.toJSON version}' \
-              --define 'LATTICE_BUILD_REVISION=${builtins.toJSON revision}'
+              --outfile=./vasco-standalone \
+              --define 'VASCO_BUILD_VERSION=${builtins.toJSON version}' \
+              --define 'VASCO_BUILD_REVISION=${builtins.toJSON revision}'
             runHook postBuild
           '';
 
           installPhase = ''
             runHook preInstall
             mkdir -p "$out/bin"
-            cp ./lattice-standalone "$out/bin/lattice"
-            chmod 0755 "$out/bin/lattice"
-            ln -sfn lattice "$out/bin/lasso"
+            cp ./vasco-standalone "$out/bin/vasco"
+            chmod 0755 "$out/bin/vasco"
+            ln -sfn vasco "$out/bin/lattice"
+            ln -sfn vasco "$out/bin/lasso"
             runHook postInstall
           '';
 
           doInstallCheck = true;
           installCheckPhase = ''
             runHook preInstallCheck
-            ${pkgs.binutils}/bin/readelf -l "$out/bin/lattice" | grep -F '/lib64/ld-linux-x86-64.so.2' >/dev/null
-            if ${pkgs.binutils}/bin/readelf -l "$out/bin/lattice" | grep -F '/nix/store/' >/dev/null; then
+            ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/lib64/ld-linux-x86-64.so.2' >/dev/null
+            if ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/nix/store/' >/dev/null; then
               echo "ERROR: standalone ELF references /nix/store interpreter" >&2
               exit 1
             fi
@@ -154,16 +157,17 @@
           '';
 
           meta = {
-            mainProgram = "lattice";
-            description = "Standalone compiled Lattice ELF (Bun 1.4.5)";
+            mainProgram = "vasco";
+            description = "Standalone compiled Vasco ELF (Bun 1.4.5)";
           };
         };
       in
       {
-        packages.default = latticeWrapped;
-        packages.lattice = latticeWrapped;
-        packages.lasso = latticeWrapped;
-        packages.standalone = latticeStandalone;
+        packages.default = vascoWrapped;
+        packages.vasco = vascoWrapped;
+        packages.lattice = vascoWrapped;
+        packages.lasso = vascoWrapped;
+        packages.standalone = vascoStandalone;
         packages.bun = bun;
 
         devShells.default = pkgs.mkShell {
@@ -185,9 +189,10 @@
 
           shellHook = ''
             export PATH="$PWD/scripts:$PWD/bin:$PATH"
+            export VASCO_KIT_ROOT="$PWD"
             export LATTICE_KIT_ROOT="$PWD"
             export LASSO_KIT_ROOT="$PWD"
-            echo "lattice dev shell — bun $(bun --version) · tsgo $(tsgo --version | head -n1)" >&2
+            echo "vasco dev shell — bun $(bun --version) · tsgo $(tsgo --version | head -n1)" >&2
           '';
         };
 

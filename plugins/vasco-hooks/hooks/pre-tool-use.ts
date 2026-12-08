@@ -1,4 +1,4 @@
-// Run Lattice PreToolUse policies in one Bun/Lattice process.
+// Run Vasco PreToolUse policies in one Bun/Vasco process.
 
 import { readFileSync } from "node:fs";
 import process from "node:process";

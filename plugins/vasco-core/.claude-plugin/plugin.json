@@ -1,0 +1,19 @@
+{
+  "name": "vasco-core",
+  "version": "0.2.0",
+  "description": "Operate Vasco projects, durable work items, and cross-project verification.",
+  "author": {
+    "name": "dravengarden"
+  },
+  "homepage": "https://github.com/dravengarden/vasco",
+  "repository": "https://github.com/dravengarden/vasco",
+  "keywords": [
+    "antigravity",
+    "claude-code",
+    "codex",
+    "grok",
+    "monorepo",
+    "agent",
+    "workspace"
+  ]
+}

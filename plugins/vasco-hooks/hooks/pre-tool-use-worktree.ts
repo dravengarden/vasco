@@ -1,4 +1,4 @@
-// Keep agent mutations out of Lattice stable integration checkouts.
+// Keep agent mutations out of Vasco stable integration checkouts.
 // Narrow last-line guardrail for stable checkouts that headless tools must
 // retain; not a worktree manager or shell sandbox.
 
@@ -124,20 +124,24 @@ function gitRun(cwd: string, args: readonly string[]): string | null {
 }
 
 function resolveConfigPath(): string {
+  const envVasco = process.env["VASCO_CONFIG"];
   const envLattice = process.env["LATTICE_CONFIG"];
   const envLasso = process.env["LASSO_CONFIG"];
   const envColumbus = process.env["COLUMBUS_CONFIG"];
   for (const candidate of [
+    envVasco,
     envLattice,
     envLasso,
     envColumbus,
     "/etc/columbus/config.json",
+    "/etc/vasco/config.json",
     "/etc/lattice/config.json",
     "/etc/lasso/config.json",
   ]) {
     if (candidate === undefined || candidate.length === 0) continue;
     if (
       isFileSafe(candidate) ||
+      candidate === envVasco ||
       candidate === envLattice ||
       candidate === envLasso ||
       candidate === envColumbus
@@ -145,7 +149,7 @@ function resolveConfigPath(): string {
       return candidate;
     }
   }
-  return "/etc/lattice/config.json";
+  return "/etc/vasco/config.json";
 }
 
 function readHostConfig(): JsonMap | null {
@@ -166,7 +170,7 @@ class WorktreeGuardContext {
     | undefined;
   private readonly linkedCache = new Map<string, ReadonlySet<string>>();
 
-  latticeRoot(): string | null {
+  vascoRoot(): string | null {
     if (this.cachedRoot !== undefined) return this.cachedRoot;
     const cfg = readHostConfig();
     if (cfg !== null) {
@@ -180,7 +184,7 @@ class WorktreeGuardContext {
         return this.cachedRoot;
       }
     }
-    for (const key of ["LATTICE_ROOT", "LASSO_ROOT", "COLUMBUS_ROOT"] as const) {
+    for (const key of ["VASCO_ROOT", "LATTICE_ROOT", "LASSO_ROOT", "COLUMBUS_ROOT"] as const) {
       const val = (process.env[key] ?? "").trim();
       if (val.length > 0) {
         this.cachedRoot = resolveLenient(val);
@@ -191,6 +195,7 @@ class WorktreeGuardContext {
     while (true) {
       if (
         isFileSafe(join(dir, "project-defs", "registry.toml")) ||
+        isFileSafe(join(dir, "vasco.config.ts")) ||
         isFileSafe(join(dir, "lattice.config.ts")) ||
         isFileSafe(join(dir, "lasso.config.ts")) ||
         isFileSafe(join(dir, "project-defs", "index.ts"))
@@ -230,7 +235,7 @@ class WorktreeGuardContext {
   registryDiscovery(): { readonly primaries: ReadonlySet<string>; readonly error: string | null } {
     if (this.cachedDiscovery !== undefined) return this.cachedDiscovery;
 
-    const central = this.latticeRoot();
+    const central = this.vascoRoot();
     const primaries = new Set<string>(this.hostProtectedPrimaries());
     if (central === null) {
       this.cachedDiscovery = { primaries, error: null };
@@ -260,6 +265,7 @@ class WorktreeGuardContext {
       isFileSafe(join(defsDir, "registry.toml")) || isFileSafe(join(central, "lasso.toml"));
     let sawTs =
       isFileSafe(join(defsDir, "index.ts")) ||
+      isFileSafe(join(central, "vasco.config.ts")) ||
       isFileSafe(join(central, "lattice.config.ts")) ||
       isFileSafe(join(central, "lasso.config.ts"));
 
@@ -379,7 +385,7 @@ class WorktreeGuardContext {
   }
 
   private inLinkedWorktree(candidate: string): boolean {
-    const central = this.latticeRoot();
+    const central = this.vascoRoot();
     if (central !== null) {
       for (const root of this.linkedWorktreesFor(central)) {
         if (isSameOrInside(root, candidate)) {
@@ -452,13 +458,13 @@ class WorktreeGuardContext {
         targets.push(join(resolveLenient(dirname(candidate)), name));
       }
     } catch {
-      return this.latticeRoot();
+      return this.vascoRoot();
     }
 
     try {
       targets.push(resolveLenient(candidate));
     } catch {
-      return this.latticeRoot();
+      return this.vascoRoot();
     }
 
     for (const target of targets) {
@@ -539,7 +545,7 @@ export function inspectWorktreePayload(
   const ctx = new WorktreeGuardContext();
   const { error: discoveryError } = ctx.registryDiscovery();
   if (discoveryError !== null) {
-    return `Refusing mutation while Lattice registry discovery is incomplete (${discoveryError}). Repair the workspace registry before editing.`;
+    return `Refusing mutation while Vasco registry discovery is incomplete (${discoveryError}). Repair the workspace registry before editing.`;
   }
 
   const stable = ctx.protectedPrimary(cwd);
@@ -550,14 +556,14 @@ export function inspectWorktreePayload(
         ? toolInput["notebook_path"] || toolInput["file_path"]
         : toolInput["file_path"];
     if (typeof filePath !== "string" || filePath.length === 0) {
-      return `Could not determine the ${tool} target path. Refusing to bypass the Lattice stable-checkout guardrail.`;
+      return `Could not determine the ${tool} target path. Refusing to bypass the Vasco stable-checkout guardrail.`;
     }
     const target = ctx.protectedPath(filePath, cwd);
     if (target !== null) {
-      return `${tool} targets Lattice stable integration checkout ${target}. Create or resume an isolated task worktree from freshly fetched origin/main, then edit there.`;
+      return `${tool} targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from freshly fetched origin/main, then edit there.`;
     }
     if (stable !== null) {
-      return `${stable} is a Lattice stable integration checkout. Resume or create an isolated task worktree from freshly fetched origin/main, then edit there.`;
+      return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from freshly fetched origin/main, then edit there.`;
     }
     return null;
   }
@@ -572,18 +578,18 @@ export function inspectWorktreePayload(
       for (const p of paths) {
         const target = ctx.protectedPath(p, cwd);
         if (target !== null) {
-          return `Patch targets Lattice stable integration checkout ${target}. Create or resume an isolated task worktree from freshly fetched origin/main, then edit there.`;
+          return `Patch targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from freshly fetched origin/main, then edit there.`;
         }
       }
       if (paths.length > 0) {
         if (stable !== null) {
-          return `${stable} is a Lattice stable integration checkout. Set the tool working directory to the isolated task worktree before patching it.`;
+          return `${stable} is a Vasco stable integration checkout. Set the tool working directory to the isolated task worktree before patching it.`;
         }
         return null;
       }
     }
     if (stable === null) return null;
-    return `${stable} is a Lattice stable integration checkout. Resume or create an isolated task worktree from freshly fetched origin/main, then edit there.`;
+    return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from freshly fetched origin/main, then edit there.`;
   }
 
   if (typeof command !== "string") return null;

@@ -1,4 +1,4 @@
-// Repository-safe filesystem invariants for `lattice/dsl`:
+// Repository-safe filesystem invariants for `vasco/dsl`:
 // - Reject path traversal (`..`), backslashes, symlink registry roots,
 //   external symlinks, and bounce-back symlink chains via hop-by-hop resolution.
 // - Enforce 1:1 disk-manifest to index-registry parity.
