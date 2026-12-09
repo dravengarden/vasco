@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import type { DocOutline, DocShow, DocRefsResult } from "../src/doc/graph.ts";
 import type { CheckSpecResult, SpecQueryResult } from "../src/spec/index.ts";
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -243,6 +244,15 @@ test("spec-lifecycle: current draft, legacy alias and inline delta verification"
     expect(change?.deltas[0]?.anchors.length).toBeGreaterThan(0);
     const query = cliJson<SpecQueryResult>(root, "spec", "query", "RFC-001");
     expect(query.matches.some((match) => match.legacyAlias === "RFC-001")).toBe(true);
+    const outline = cliJson<DocOutline>(root, "doc", "outline", "specs/architecture/transport.md");
+    expect(outline.requirements.map((req) => req.legacyAlias)).toEqual(["RFC-001"]);
+    const show = cliJson<DocShow>(root, "doc", "show", "RFC-001", "--span-only");
+    expect(show.id).toBe(outline.requirements[0]?.id);
+    expect(show.startLine).toBe(outline.requirements[0]!.startLine);
+    expect(Object.hasOwn(show, "text")).toBe(false);
+    const refs = cliJson<DocRefsResult>(root, "doc", "refs", "adr-a1b2c3");
+    expect(refs.markdownLinks.some((link) => link.file === "README.md")).toBe(true);
+    expect(ok(root, "git", "status", "--porcelain")).toBe("");
     ok(root, "bun", "test", "tests");
   });
 });
@@ -275,6 +285,7 @@ test("API v3 discovers source examples independently of cwd and rejects the reti
     const version = cliJson<VersionInfo>(root, "version");
     expect(version.api_version).toBe(3);
     expect(version.features).toContain("spec-v1");
+    expect(version.features).toContain("doc-graph-v1");
     expect(version.features).toContain("examples-v1");
     expect(version.features).toContain("legacy-toml");
     expect(version.features).not.toContain("legacy-toml-yaml");

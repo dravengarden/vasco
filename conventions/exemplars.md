@@ -53,3 +53,35 @@ target.
 Prefer the built-in examples over private sources. Review the target diff
 and run its own [project commands](project-commands.md), not the reference
 repository's gates.
+
+## Pin the reader and adopt governance incrementally
+
+When a target already uses Nix, add the wrapped Vasco package to its
+existing dev shell. For example, these are the relevant additions to a
+`flake.nix` whose outputs bind `vasco` and `system`:
+
+```nix
+inputs.vasco.url = "github:OWNER/vasco/REVISION";
+# In the existing mkShell package list:
+packages = [ vasco.packages.${system}.default ];
+```
+
+Substitute the trusted public upstream owner and a reviewed full Git SHA,
+merge the package into the existing list, and commit the updated
+`flake.lock`. A complete minimal wrapper is in the installed
+`examples/README.md`. Check the pinned CLI's API and features before use.
+
+Use the documentation reader to audit a brownfield repo before changing
+it. With `doc-graph-v1`, `vasco doc find --scope=docs` inventories
+ordinary Markdown, and `doc outline`, `doc show`, and `doc refs` give
+source locations and reference context without requiring `spec init`.
+Obtain approval of the migration plan before scaffolding or moving docs.
+
+Use `requireSpec: false` (and initially `specs: []` for unmigrated areas)
+when declaring code boundaries. Add real Living Spec paths with their
+evidence-backed requirements in small batches. Only enable
+`requireSpec: true` for stabilized areas; it warns on multi-file or
+contract changes without matching change packages. Start with
+`vasco spec check`, resolve warnings and unverified requirements, and
+then use `--strict` in the owning verification gate. Keep other areas
+opted out until their contracts are ready.

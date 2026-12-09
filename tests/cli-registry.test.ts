@@ -70,6 +70,11 @@ const EXPECTED = [
   ["hook", false, "none", "", ""],
   ["hook pre-tool-use", false, "none", "", "policy"],
   ["schema", false, "none", "?cmd ?sub", "format"],
+  ["doc", false, "none", "", ""],
+  ["doc outline", false, "none", "file", "format"],
+  ["doc show", false, "none", "target", "span-only format"],
+  ["doc find", false, "none", "", "text scope area status kind unverified in format"],
+  ["doc refs", false, "none", "target", "format"],
 ] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];
 
 interface Entry {
@@ -438,12 +443,12 @@ describe("vasco schema CLI", () => {
         [
           ["versoin"],
           "version",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc",
         ],
         [
           ["schmea"],
           "schema",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc",
         ],
         [
           ["spec", "indx"],

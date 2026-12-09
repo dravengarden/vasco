@@ -22,6 +22,7 @@ import {
   type CommandRoute,
 } from "./cli/registry.ts";
 import { runSchema } from "./cli/schema.ts";
+import { runDoc } from "./cli/doc.ts";
 import {
   isBrokenPipe,
   parseOutputFormat,
@@ -90,6 +91,7 @@ const FEATURES = [
   "worktree-print-path",
   "spec-v1",
   "cli-schema-v1",
+  "doc-graph-v1",
 ] as const;
 
 // Diagnostics were already emitted; unwind to the stdio drain instead of
@@ -1195,6 +1197,10 @@ const COMMAND_HANDLERS = {
   "hook pre-tool-use": handleHook,
   schema: (invocation) =>
     runSchema(invocation, API_VERSION, availableFeatures(knowledgeBasePaths())),
+  "doc outline": runDoc,
+  "doc show": runDoc,
+  "doc find": runDoc,
+  "doc refs": runDoc,
 } satisfies Readonly<Record<CommandRoute, CliHandler>>;
 
 export async function runCli(argv: readonly string[]): Promise<number> {

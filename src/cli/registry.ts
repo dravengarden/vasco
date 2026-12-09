@@ -142,6 +142,14 @@ const changeId = {
   required: true,
   description: "Change package ID",
 } as const satisfies ArgumentSpec;
+const docFormat = {
+  name: "format",
+  type: "string",
+  default: "human",
+  description: "Output format: human or json",
+  choices: ["human", "json"],
+  usage: "[--format=human|json]",
+} as const satisfies CommandFlagSpec;
 
 export const COMMANDS = [
   {
@@ -772,6 +780,128 @@ export const COMMANDS = [
     ],
     exitCodes: EXIT_CODES,
     help: "usage",
+  },
+  {
+    name: "doc",
+    summary: "Explore repository Markdown and specification references",
+    mutates: false,
+    confirmation: "none",
+    args: [],
+    flags: [],
+    exitCodes: EXIT_CODES,
+    help: "subcommands",
+    subcommands: [
+      {
+        name: "outline",
+        summary: "List heading sections and normative requirement spans",
+        mutates: false,
+        confirmation: "none",
+        args: [{ name: "file", required: true, description: "Repository-relative Markdown file" }],
+        flags: [docFormat],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "show",
+        summary: "Resolve a document, section, or specification symbol",
+        mutates: false,
+        confirmation: "none",
+        args: [
+          {
+            name: "target",
+            required: true,
+            description: "Path, path#anchor, requirement ID/alias, ADR or change ID",
+          },
+        ],
+        flags: [
+          {
+            name: "span-only",
+            type: "boolean",
+            default: false,
+            description: "Omit the Markdown source slice",
+          },
+          docFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes:
+          "Missing targets and ambiguous symbols exit 1; use a specific file or fragment to disambiguate.",
+      },
+      {
+        name: "find",
+        summary: "Search document regions and filter by specification metadata",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [
+          {
+            name: "text",
+            type: "string",
+            description: "Case-insensitive substring (exact symbols rank first)",
+          },
+          {
+            name: "scope",
+            type: "string",
+            default: "all",
+            choices: ["all", "specs", "docs"],
+            description: "Search all Markdown, the Spec Set, or other docs",
+            usage: "[--scope=all|specs|docs]",
+          },
+          {
+            name: "area",
+            type: "string-list",
+            description: "Match any named area (comma-separated or repeatable)",
+            usage: "[--area=a,b]",
+          },
+          {
+            name: "status",
+            type: "string",
+            choices: ["draft", "current", "deprecated", "historical"],
+            description: "Document status",
+            usage: "[--status=draft|current|deprecated|historical]",
+          },
+          {
+            name: "kind",
+            type: "string",
+            choices: ["living", "adr", "change", "doc"],
+            description: "Document kind",
+            usage: "[--kind=living|adr|change|doc]",
+          },
+          {
+            name: "unverified",
+            type: "boolean",
+            default: false,
+            description: "Only normative blocks without Verified-by anchors",
+          },
+          {
+            name: "in",
+            type: "string",
+            choices: ["headings", "requirements", "frontmatter", "body"],
+            description: "Restrict search to one document region",
+            usage: "[--in=headings|requirements|frontmatter|body]",
+          },
+          docFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "refs",
+        summary: "Find incoming Markdown and specification references",
+        mutates: false,
+        confirmation: "none",
+        args: [
+          {
+            name: "target",
+            required: true,
+            description: "Specification symbol, document path/fragment, or code/test path",
+          },
+        ],
+        flags: [docFormat],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+    ],
   },
 ] as const satisfies readonly CommandSpec[];
 

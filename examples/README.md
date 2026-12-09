@@ -39,3 +39,55 @@ credentials, or machine-specific settings. Adapt the contracts to your
 actual requirements and make every verification anchor point to a real test
 or check. Preserve approvals only for the exact reviewed change, never by
 copying an approval from an example.
+
+## Optional Vasco pin in an existing Nix dev shell
+
+Keep the owning repository's language tools and native gate; add Vasco as
+one more dev-shell package. For example, a minimal `flake.nix` is:
+
+```nix
+{
+  inputs = {
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    vasco.url = "github:OWNER/vasco/REVISION";
+  };
+
+  outputs = { nixpkgs, vasco, ... }: {
+    devShells = nixpkgs.lib.genAttrs
+      [ "x86_64-linux" "aarch64-linux" "x86_64-darwin" "aarch64-darwin" ]
+      (system: {
+        default = nixpkgs.legacyPackages.${system}.mkShell {
+          packages = [ vasco.packages.${system}.default ];
+        };
+      });
+  };
+}
+```
+
+Replace `OWNER` and `REVISION` with the trusted public Vasco source owner
+and reviewed full Git commit SHA. Keep the existing nixpkgs pin, add the
+package to the existing shell rather than creating a parallel shell, and
+commit the updated `flake.lock` from `nix flake lock`. Check
+`nix develop -c vasco version --format=json` for API 3 and the features
+you need. The wrapped package includes the examples and conventions; the
+standalone executable may not. The fixture shell wrappers above remain
+independent of this optional input.
+
+## Progressive adoption of specs
+
+Before creating specs in a brownfield repository, inventory the current
+docs with `vasco doc find --scope=docs` (feature `doc-graph-v1`), then use
+`doc outline`, `doc show` and `doc refs` to locate and preserve references.
+Keep runbooks, tutorials and setup guides in docs. Migrate only contracts
+and enduring decisions, checked against the code and actual tests.
+
+Start with `requireSpec: false` for each area, using `specs: []` for areas
+without Living Specs yet. Register the real spec paths as each approved
+batch lands. The [single Git monorepo configuration](single-git-monorepo/specs/vasco-spec.ts)
+demonstrates a stabilized service with `requireSpec: true` and an
+unmigrated tool with enforcement still off. Enable it gradually as evidence
+and the owning gate become reliable: it warns about multi-file or contract
+changes without a matching active change, and `vasco spec check --strict`
+turns warnings into failures. Run `vasco spec audit` for outstanding gaps.
+Do not invent anchors, or enable strict enforcement repo-wide merely
+because the scaffold exists.

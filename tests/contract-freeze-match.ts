@@ -1,11 +1,14 @@
-// Only Wave 1a's explicitly declared additions are allowed. Adjust the expected
+// Only Waves 1a/1b's explicitly declared additions are allowed. Adjust the expected
 // observation, not the actual output: missing/reordered baseline entries,
 // duplicate additions, unexpected new fields, and all other drift still fail.
 import { record, type CliContract, type FrozenScenario } from "./contract-freeze-support.ts";
 
-const ADDITIVE_FEATURE = "cli-schema-v1";
-const ADDITIVE_COMMAND = "schema";
-const ADDITIVE_HELP_LINE = "  schema        Inspect the machine-readable CLI command registry";
+const ADDITIVE_FEATURES = ["cli-schema-v1", "doc-graph-v1"];
+const ADDITIVE_COMMANDS = ["schema", "doc"];
+const ADDITIVE_HELP_LINES = [
+  "  schema        Inspect the machine-readable CLI command registry",
+  "  doc           Explore repository Markdown and specification references",
+];
 
 export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliContract {
   const { argv, expected } = step;
@@ -18,7 +21,7 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
     const features = info.features.toSpliced(
       optional === -1 ? info.features.length : optional,
       0,
-      ADDITIVE_FEATURE,
+      ...ADDITIVE_FEATURES,
     );
     return { ...expected, stdout: { json: { ...info, features } } };
   }
@@ -31,7 +34,7 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
       stdout: {
         text: expected.stdout.text.replace(
           "\n\nGlobal flags:",
-          `\n${ADDITIVE_HELP_LINE}\n\nGlobal flags:`,
+          `\n${ADDITIVE_HELP_LINES.join("\n")}\n\nGlobal flags:`,
         ),
       },
     };
@@ -46,7 +49,7 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
       ...expected,
       stderr: expected.stderr.replace(
         /^  expected: .+$/m,
-        (line) => `${line} | ${ADDITIVE_COMMAND}`,
+        (line) => `${line} | ${ADDITIVE_COMMANDS.join(" | ")}`,
       ),
     };
   }
