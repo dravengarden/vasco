@@ -20,6 +20,8 @@ export interface GitRunOptions {
   readonly env?: Readonly<Record<string, string | undefined>>;
   readonly timeoutMs?: number;
   readonly maxStdoutBytes?: number;
+  /** Optional exact bytes to pipe to the child (e.g. hash-object --stdin). */
+  readonly stdin?: Uint8Array;
 }
 
 export interface GitResult {
@@ -28,6 +30,10 @@ export interface GitResult {
   readonly stderr: string;
   readonly stdoutTruncated: boolean;
   readonly timedOut: boolean;
+}
+
+export interface GitBytesResult extends Omit<GitResult, "stdout"> {
+  readonly stdout: Uint8Array;
 }
 
 export interface GitNulStreamResult {
@@ -86,8 +92,11 @@ function buildGitEnv(
   return env;
 }
 
-/** Run `git` with explicit arguments and return bounded stdout/stderr. */
-export async function runGit(args: readonly string[], options?: GitRunOptions): Promise<GitResult> {
+/** Run `git` with explicit arguments and preserve exact stdout bytes. May mutate the repository. */
+export async function runGitBytes(
+  args: readonly string[],
+  options?: GitRunOptions,
+): Promise<GitBytesResult> {
   const cmd =
     options?.cwd !== undefined && options.cwd.length > 0
       ? ["git", "-C", options.cwd, ...args]
@@ -95,7 +104,7 @@ export async function runGit(args: readonly string[], options?: GitRunOptions): 
 
   const proc = Bun.spawn(cmd, {
     env: buildGitEnv(options?.env),
-    stdin: "ignore",
+    stdin: options?.stdin ?? "ignore",
     stdout: "pipe",
     stderr: "pipe",
   });
@@ -119,7 +128,7 @@ export async function runGit(args: readonly string[], options?: GitRunOptions): 
     ]);
     return {
       exitCode,
-      stdout: UTF8_LOSSY.decode(outRes.bytes),
+      stdout: outRes.bytes,
       stderr: UTF8_LOSSY.decode(errRes.bytes),
       stdoutTruncated: outRes.truncated,
       timedOut,
@@ -127,6 +136,163 @@ export async function runGit(args: readonly string[], options?: GitRunOptions): 
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** Run `git` with explicit arguments and return bounded stdout/stderr. May mutate. */
+export async function runGit(args: readonly string[], options?: GitRunOptions): Promise<GitResult> {
+  const result = await runGitBytes(args, options);
+  return { ...result, stdout: UTF8_LOSSY.decode(result.stdout) };
+}
+
+const READ_ONLY_ENV = {
+  GIT_OPTIONAL_LOCKS: "0",
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_NO_LAZY_FETCH: "1",
+  GIT_NO_REPLACE_OBJECTS: "1",
+  GIT_ALLOW_PROTOCOL: "",
+  GIT_PAGER: "cat",
+  GIT_EXTERNAL_DIFF: undefined,
+};
+
+const READ_ONLY_CONFIG = [
+  "--no-pager",
+  "-c",
+  "core.fsmonitor=false",
+  "-c",
+  "core.hookspath=/dev/null",
+  "-c",
+  "core.pager=cat",
+  "-c",
+  "log.showsignature=false",
+];
+
+const READ_ONLY_COMMANDS = new Set([
+  "status",
+  "diff",
+  "diff-tree",
+  "hash-object",
+  "ls-tree",
+  "ls-files",
+  "cat-file",
+  "show",
+  "log",
+  "rev-parse",
+  "rev-list",
+  "merge-base",
+  "config",
+  "symbolic-ref",
+  "show-ref",
+  "for-each-ref",
+  "check-ignore",
+]);
+
+const WORKTREE_READS = new Set(["status", "diff", "hash-object"]);
+const DIFF_READS = new Set(["diff", "diff-tree", "log", "show"]);
+
+/**
+ * Read-only runner for trusted, explicit query arguments (not a general command
+ * sandbox). No optional index locks, prompts, lazy fetches, hooks, external diff
+ * or textconv. Neutralize configured filters before worktree inspection, including
+ * required filters which would otherwise make inspection fail after disabling them.
+ * Do not use this for write commands, including hash-object -w.
+ */
+export async function runReadOnlyGitBytes(
+  args: readonly string[],
+  options?: GitRunOptions,
+): Promise<GitBytesResult> {
+  const command = args[0] ?? "";
+  const separator = args.indexOf("--");
+  const query = args.slice(1, separator < 0 ? undefined : separator);
+  const pathspecs = separator < 0 ? [] : args.slice(separator);
+  if (!READ_ONLY_COMMANDS.has(command)) throw new Error("Expected a read-only Git query command.");
+  if (command === "hash-object" && query.includes("-w")) {
+    throw new Error("Use runGit for mutating hash-object -w.");
+  }
+  if (
+    command === "config" &&
+    !query.some((arg) =>
+      ["--get", "--get-all", "--get-regexp", "--get-urlmatch", "--list", "-l"].includes(arg),
+    )
+  ) {
+    throw new Error("Read-only Git config requires a query operation.");
+  }
+  if (
+    command === "symbolic-ref" &&
+    (query.includes("--delete") ||
+      query.includes("-d") ||
+      query.filter((arg) => !arg.startsWith("-")).length !== 1)
+  ) {
+    throw new Error("Read-only symbolic-ref requires a single ref query.");
+  }
+  if (
+    query.some(
+      (arg) =>
+        ["--filters", "--textconv", "--ext-diff", "--output"].includes(arg) ||
+        arg.startsWith("--output="),
+    )
+  ) {
+    throw new Error("Read-only Git queries cannot enable external conversion or file output.");
+  }
+  const hardened = {
+    ...options,
+    env: { ...options?.env, ...READ_ONLY_ENV },
+  };
+  const prefix = [...READ_ONLY_CONFIG];
+  if (WORKTREE_READS.has(command)) {
+    const filters = await runGitBytes(
+      [
+        ...prefix,
+        "config",
+        "--null",
+        "--name-only",
+        "--get-regexp",
+        "^filter\\..*\\.(clean|smudge|process|required)$",
+      ],
+      { ...hardened, maxStdoutBytes: DEFAULT_MAX_STDOUT_BYTES },
+    );
+    const keys = decodeStrictUtf8(filters.stdout);
+    if (
+      filters.timedOut ||
+      filters.stdoutTruncated ||
+      keys === null ||
+      (filters.exitCode !== 0 &&
+        !(filters.exitCode === 1 && keys.length === 0 && filters.stderr.length === 0))
+    ) {
+      throw new Error("Could not inspect Git filter configuration for read-only invocation.");
+    }
+    for (const key of new Set(keys.split("\0").filter(Boolean))) {
+      // `-c` uses key=value syntax. Fail closed on keys it cannot represent.
+      if (key.includes("=") || !/^filter\..*\.(clean|smudge|process|required)$/i.test(key)) {
+        throw new Error("Unsupported Git filter key in read-only invocation.");
+      }
+      prefix.push("-c", `${key}=${key.toLowerCase().endsWith(".required") ? "false" : ""}`);
+    }
+  }
+
+  const flags: string[] = [];
+  if (DIFF_READS.has(command)) flags.push("--no-ext-diff", "--no-textconv");
+  if (command === "status" || command === "diff") flags.push("--ignore-submodules=all");
+  return runGitBytes([...prefix, command, ...query, ...flags, ...pathspecs], hardened);
+}
+
+/** String-output variant for read-only Git queries. Use bytes for hashing/archival reads. */
+export async function runReadOnlyGit(
+  args: readonly string[],
+  options?: GitRunOptions,
+): Promise<GitResult> {
+  const result = await runReadOnlyGitBytes(args, options);
+  return { ...result, stdout: UTF8_LOSSY.decode(result.stdout) };
+}
+
+/** Run a read-only query, returning trimmed strict UTF-8 stdout or null on failure. */
+export async function gitReadOut(
+  cwd: string,
+  args: readonly string[],
+  options?: Omit<GitRunOptions, "cwd">,
+): Promise<string | null> {
+  const res = await runReadOnlyGitBytes(args, { ...options, cwd });
+  if (res.exitCode !== 0 || res.timedOut || res.stdoutTruncated) return null;
+  return decodeStrictUtf8(res.stdout)?.trim() ?? null;
 }
 
 /** Run `git` and return trimmed stdout or `null` on failure. */

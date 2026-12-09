@@ -5,6 +5,11 @@ import { join } from "node:path";
 import {
   assertPlainJson,
   createDiagnostic,
+  BUILTIN_SPEC_KINDS,
+  defineSpecChange,
+  defineSpecConfig,
+  validateSpecConfig,
+  validateSpecChange,
   deepFreeze,
   defineEnum,
   didYouMean,
@@ -293,5 +298,173 @@ describe("vasco/dsl fs-guard, registry parity & allowlisted emitter", () => {
     expect(errs.some((e) => e.code === "MISSING_REGISTRATION")).toBe(true);
     expect(errs.some((e) => e.code === "ORPHAN_REGISTRATION")).toBe(true);
     expect(errs.some((e) => e.code === "IDENTITY_MISMATCH")).toBe(true);
+  });
+});
+
+describe("static SDD contracts (separate from WorkspaceConfig)", () => {
+  const file = "specs/vasco-spec.ts";
+  const changeFile = "specs/changes/chg-ab12cd-example/spec.ts";
+  const meta = {
+    version: 1,
+    id: "chg-ab12cd",
+    title: "Example",
+    kind: "feature",
+    areas: ["ui"],
+    targets: ["specs/ui/settings.md"],
+    created: "2026-12-09T03:00:00Z",
+  } as const;
+  const config = {
+    version: 1,
+    visibility: "private",
+    areas: {
+      ui: { paths: ["src/ui/**"], specs: ["specs/ui/", "docs/requirements.md"], requireSpec: true },
+    },
+    kinds: { experiment: { template: "docs/experiment.md", requireApproval: false } },
+    bloatLimits: { maxLines: 300, maxReqs: 25 },
+  } as const;
+
+  test("built-ins, custom kinds, frozen factories, and documented contracts", () => {
+    expect(BUILTIN_SPEC_KINDS.values).toEqual(["feature", "bug", "architecture", "ops", "other"]);
+    expect(BUILTIN_SPEC_KINDS.is("ui")).toBe(false);
+    expect(validateSpecConfig(config, file)).toEqual([]);
+    const defined = defineSpecConfig(config);
+    expect(Object.isFrozen(defined.areas?.ui?.specs)).toBe(true);
+    const draft = defineSpecChange(meta);
+    expect(Object.isFrozen(draft.targets)).toBe(true);
+    expect(validateSpecChange(meta, changeFile, meta.id)).toEqual([]);
+    expect(
+      validateSpecChange({ ...meta, kind: "experiment" }, changeFile, meta.id, defined),
+    ).toEqual([]);
+    expect(
+      validateSpecChange({ ...meta, kind: "ui" }, changeFile).some(
+        (d) => d.code === "INVALID_ENUM",
+      ),
+    ).toBe(true);
+    expect(
+      lintContractJsdoc(
+        readFileSync(
+          join(import.meta.url.replace("file://", ""), "../../src/dsl/spec-contracts.ts"),
+          "utf8",
+        ),
+        file,
+      ),
+    ).toEqual([]);
+  });
+
+  test("nested objects are closed and path, ID, timestamp, receipt and array invariants hold", () => {
+    const bad = validateSpecConfig(
+      {
+        version: 2,
+        visibility: "internal",
+        areas: {
+          bad: { paths: ["../secret"], specs: ["specs/changes/"], requireSpec: "yes", extra: true },
+        },
+        kinds: { bad: { template: "/tmp/template.md", requireApproval: 1, state: "active" } },
+        bloatLimits: { maxLines: 0, maxReqs: 1.5, extra: 1 },
+        rootExtra: true,
+      },
+      file,
+    );
+    for (const field of [
+      "version",
+      "visibility",
+      "areas.bad.paths[0]",
+      "areas.bad.specs[0]",
+      "areas.bad.requireSpec",
+      "areas.bad.extra",
+      "kinds.bad.template",
+      "kinds.bad.requireApproval",
+      "kinds.bad.state",
+      "bloatLimits.maxLines",
+      "bloatLimits.maxReqs",
+      "bloatLimits.extra",
+      "rootExtra",
+    ]) {
+      expect(bad.some((d) => d.field === field)).toBe(true);
+    }
+    const errors = validateSpecChange(
+      {
+        ...meta,
+        id: "chg-io12lu",
+        title: " ",
+        created: "2026-02-30T03:00:00Z",
+        areas: ["ui", "ui"],
+        targets: ["../outside.md", "specs/a.md", "specs/a.md"],
+        refs: ["columbus:chg-invalid!", "invalid"],
+        status: "Approved",
+        approved: { digest: "sha256:1234", blob: "x", at: "yesterday", by: "", extra: 1 },
+        amendments: [{ reason: "", at: "", priorDigest: "foo", status: "Approved" }],
+      },
+      changeFile,
+      meta.id,
+    );
+    for (const field of [
+      "id",
+      "title",
+      "created",
+      "areas[1]",
+      "targets[0]",
+      "targets[2]",
+      "refs[0]",
+      "refs[1]",
+      "status",
+      "approved.digest",
+      "approved.blob",
+      "approved.at",
+      "approved.by",
+      "approved.extra",
+      "amendments[0].reason",
+      "amendments[0].at",
+      "amendments[0].priorDigest",
+      "amendments[0].status",
+    ]) {
+      expect(errors.some((d) => d.field === field)).toBe(true);
+    }
+    expect(
+      validateSpecChange(meta, changeFile, "chg-123456").some((d) => d.code === "SPEC_ID_MISMATCH"),
+    ).toBe(true);
+    expect(
+      validateSpecChange(
+        {
+          ...meta,
+          approved: {
+            digest: "sha256:" + "a".repeat(64),
+            blob: "b".repeat(64),
+            at: meta.created,
+            by: "Reviewer",
+          },
+        },
+        changeFile,
+      ),
+    ).toEqual([]);
+    expect(
+      validateWorkspaceConfig(
+        { version: 1, name: "columbus", runtimes: ["codex"], spec: { version: 1 } },
+        "vasco.config.ts",
+      ).some((d) => d.code === "UNKNOWN_KEY"),
+    ).toBe(true);
+  });
+
+  test("new shapes use exactly the same inert helper allowlist and pure literal rules", () => {
+    for (const [helperName, modulePath, value] of [
+      ["defineSpecConfig", "../schema/vasco-dsl/spec-contracts.ts", config],
+      ["defineSpecChange", "../../../schema/vasco-dsl/spec-contracts.ts", meta],
+    ] as const) {
+      const prefix = `import { ${helperName} } from "${modulePath}";\nexport default ${helperName}(`;
+      const allowedHelpers = [{ helperName, modulePath }];
+      const source = prefix + JSON.stringify(value) + ");";
+      const parsed = parseInertTsContract(source, { file, allowedHelpers });
+      expect(parsed.ok).toBe(true);
+      if (parsed.ok) expect(Object.isFrozen(parsed.value)).toBe(true);
+      for (const invalid of [
+        source.replace(modulePath, "./untrusted.ts"),
+        source + "\nconsole.log(1);",
+        "// @ts-nocheck\n" + source,
+        prefix + "{ ...value });",
+        prefix + "{ version: 1, version: 1 });",
+        prefix + "{ version: Date.now() });",
+      ])
+        expect(parseInertTsContract(invalid, { file, allowedHelpers }).ok).toBe(false);
+    }
   });
 });

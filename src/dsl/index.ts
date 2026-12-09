@@ -79,3 +79,26 @@ export {
   type WorkspaceConfig,
   type WorkspaceRuntime,
 } from "./contracts.ts";
+
+export {
+  BUILTIN_SPEC_KINDS,
+  SPEC_CHANGE_ID_PATTERN,
+  SPEC_REQUIREMENT_ID_PATTERN,
+  SPEC_DIGEST_PATTERN,
+  SPEC_BLOB_PATTERN,
+  defineSpecConfig,
+  defineSpecChange,
+  isSpecTimestamp,
+  isSpecRepoPath,
+  isSpecChangePath,
+  validateSpecConfig,
+  validateSpecChange,
+  type BuiltinSpecKind,
+  type SpecAreaConfig,
+  type SpecKindConfig,
+  type SpecBloatLimits,
+  type SpecConfig,
+  type SpecApproval,
+  type SpecAmendment,
+  type SpecChange,
+} from "./spec-contracts.ts";
