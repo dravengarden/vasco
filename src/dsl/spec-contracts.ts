@@ -1,4 +1,4 @@
-// Static SDD contracts. Kept separate from WorkspaceConfig for API v2 consumers.
+// Static SDD contracts. Kept separate from WorkspaceConfig.
 
 import { createDiagnostic, didYouMean, type Diagnostic } from "./diagnostics.ts";
 import {
@@ -125,7 +125,7 @@ export interface SpecChange {
   readonly targets: readonly string[];
   /** Creation timestamp in RFC 3339 UTC. */
   readonly created: string;
-  /** Unique local change/ADR IDs or project-prefixed references (e.g. "columbus:chg-ab12cd"). */
+  /** Unique local change/ADR IDs or project-prefixed references (e.g. "core:chg-ab12cd"). */
   readonly refs?: readonly string[];
   /** Optional human approval receipt; absent until the user approves a particular digest. */
   readonly approved?: SpecApproval;

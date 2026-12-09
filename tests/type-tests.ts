@@ -1,13 +1,7 @@
 // Compile-time negative tests verified by `tsgo --noEmit`.
 // Every `@ts-expect-error` proves invalid contract shapes fail at typecheck time.
 
-import {
-  defineProject,
-  defineWorkItem,
-  defineWorkspace,
-  type Project,
-  type WorkItem,
-} from "../src/dsl/contracts.ts";
+import { defineProject, defineWorkspace, type Project } from "../src/dsl/contracts.ts";
 
 import { defineSpecConfig, defineSpecChange, type SpecChange } from "../src/dsl/index.ts";
 
@@ -58,28 +52,7 @@ export const badExternalMissingFields = defineProject({
   kind: "external",
 });
 
-// Compile-time ProjectId binding for WorkItem
-type SampleProjectId = "matrix" | "vasco";
-
-export const validWorkItem: WorkItem<SampleProjectId> = defineWorkItem<SampleProjectId>({
-  version: 3,
-  id: "vasco-ts-rewrite",
-  title: "Rewrite Vasco in TypeScript",
-  projects: ["vasco", "matrix"],
-  recipe: "design",
-  created: "2026-12-02T03:00:00Z",
-});
-
-export const badWorkItemProject = defineWorkItem<SampleProjectId>({
-  version: 3,
-  id: "bad-project-ref",
-  title: "Unknown project ref must fail tsgo",
-  // @ts-expect-error "unknown-repo" is not assignable to SampleProjectId
-  projects: ["unknown-repo"],
-  created: "2026-12-02T03:00:00Z",
-});
-
-// Spec contracts are separate from the root API v2 workspace manifest.
+// Spec contracts are separate from the root workspace manifest.
 
 export const validSpecConfig = defineSpecConfig({
   version: 1,
@@ -144,6 +117,6 @@ export const invalidWorkspaceSpecField = defineWorkspace({
   version: 1,
   name: "columbus",
   runtimes: ["codex"],
-  // @ts-expect-error API v2 WorkspaceConfig stays closed and has no spec field
+  // @ts-expect-error WorkspaceConfig stays closed and has no spec field
   spec: validSpecConfig,
 });

@@ -1,0 +1,5 @@
+{
+  "name": "single-git-monorepo",
+  "private": true,
+  "type": "module"
+}

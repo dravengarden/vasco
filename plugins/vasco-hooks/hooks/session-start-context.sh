@@ -4,22 +4,9 @@ set -euo pipefail
 
 PATH="$PATH:/run/current-system/sw/bin:/usr/bin"
 
-# Prefer Vasco env; accept legacy Lasso and Columbus names during migration.
-config_path=${VASCO_CONFIG:-${LATTICE_CONFIG:-${LASSO_CONFIG:-${COLUMBUS_CONFIG:-}}}}
-machine_id=${VASCO_MACHINE_ID:-${LATTICE_MACHINE_ID:-${LASSO_MACHINE_ID:-${COLUMBUS_MACHINE_ID:-}}}}
-if [[ -z $config_path ]]; then
-    if [[ -r /etc/columbus/config.json ]]; then
-        config_path=/etc/columbus/config.json
-    elif [[ -r /etc/vasco/config.json ]]; then
-        config_path=/etc/vasco/config.json
-    elif [[ -r /etc/lattice/config.json ]]; then
-        config_path=/etc/lattice/config.json
-    elif [[ -r /etc/lasso/config.json ]]; then
-        config_path=/etc/lasso/config.json
-    else
-        config_path=/etc/vasco/config.json
-    fi
-fi
+# Instance configuration is optional and uses the public Vasco environment.
+config_path=${VASCO_CONFIG:-/etc/vasco/config.json}
+machine_id=${VASCO_MACHINE_ID:-}
 host=${HOSTNAME:-$(uname -n 2>/dev/null || printf 'unknown')}
 
 if [[ -z $machine_id && -r $config_path ]] && command -v jq >/dev/null 2>&1; then
@@ -70,24 +57,10 @@ printf -- '- repository: %s\n' "$repo"
 printf -- '- worktree: %s; branch: %s; status: %s\n' "$worktree_kind" "$branch" "$dirty"
 printf -- '- upstream: %s; cached divergence: %s\n' "${upstream:-none}" "$divergence"
 printf -- '- remote freshness: unknown until a successful fetch in the current task\n'
-printf -- '- coordination: use Codex Handoff to move one live task; Claude moves only committed Git into a fresh target-host worktree; parallel tasks use separate worktrees and branches; never pull, reset, clean, or auto-stash a dirty checkout\n'
+printf -- '- coordination: parallel tasks use separate worktrees and branches; never pull, reset, clean, or auto-stash a dirty checkout\n'
 
-# Optional instance deployment revision (path configurable). Prefer explicit
-# env, then Columbus's live etc path, then the Vasco default.
-deployment_revision_file=${VASCO_DEPLOYMENT_REVISION_FILE:-${LATTICE_DEPLOYMENT_REVISION_FILE:-${LASSO_DEPLOYMENT_REVISION_FILE:-${COLUMBUS_DEPLOYMENT_REVISION_FILE:-}}}}
-if [[ -z $deployment_revision_file ]]; then
-    if [[ -r /run/current-system/etc/columbus-deployment/revision ]]; then
-        deployment_revision_file=/run/current-system/etc/columbus-deployment/revision
-    elif [[ -r /run/current-system/etc/vasco-deployment/revision ]]; then
-        deployment_revision_file=/run/current-system/etc/vasco-deployment/revision
-    elif [[ -r /run/current-system/etc/lattice-deployment/revision ]]; then
-        deployment_revision_file=/run/current-system/etc/lattice-deployment/revision
-    elif [[ -r /run/current-system/etc/lasso-deployment/revision ]]; then
-        deployment_revision_file=/run/current-system/etc/lasso-deployment/revision
-    else
-        deployment_revision_file=/run/current-system/etc/vasco-deployment/revision
-    fi
-fi
+# Optional deployment revision from the owning host.
+deployment_revision_file=${VASCO_DEPLOYMENT_REVISION_FILE:-/run/current-system/etc/vasco-deployment/revision}
 if [[ -n $machine_id && -r $deployment_revision_file ]]; then
     IFS= read -r deployment_revision <"$deployment_revision_file" || true
     if [[ -n ${deployment_revision:-} ]]; then
@@ -113,8 +86,8 @@ if [[ $nixos_hint == true ]]; then
 fi
 
 resolve_workspace_root() {
-    # Explicit config wins over ambient VASCO_ROOT/LASSO_ROOT/COLUMBUS_ROOT so tests and
-    # host config.json can pin the stable checkout without env leakage.
+    # Explicit config wins over ambient VASCO_ROOT so the host can pin the
+    # stable checkout without env leakage.
     if [[ -r $config_path ]] && command -v jq >/dev/null 2>&1; then
         configured_root=$(jq -r '.paths.root // empty' "$config_path" 2>/dev/null || true)
         if [[ -n $configured_root ]]; then
@@ -124,18 +97,6 @@ resolve_workspace_root() {
     fi
     if [[ -n ${VASCO_ROOT:-} ]]; then
         printf '%s\n' "$VASCO_ROOT"
-        return
-    fi
-    if [[ -n ${LATTICE_ROOT:-} ]]; then
-        printf '%s\n' "$LATTICE_ROOT"
-        return
-    fi
-    if [[ -n ${LASSO_ROOT:-} ]]; then
-        printf '%s\n' "$LASSO_ROOT"
-        return
-    fi
-    if [[ -n ${COLUMBUS_ROOT:-} ]]; then
-        printf '%s\n' "$COLUMBUS_ROOT"
         return
     fi
     # Walk up from the current repo for a Vasco workspace root (TS or legacy TOML).
@@ -162,7 +123,7 @@ if [[ $worktree_kind == primary ]]; then
         fi
     fi
     if [[ $protected == true ]]; then
-        printf -- '- MUTATION FENCE: this is a stable integration checkout. Keep it available to headless tools; create or resume an isolated task worktree from freshly fetched origin/main before editing, committing, or deploying.\n'
+        printf -- '- MUTATION FENCE: this is a stable integration checkout. Keep it available to headless tools; create or resume an isolated task worktree from the freshly fetched default branch before editing, committing, or deploying.\n'
     fi
 fi
 

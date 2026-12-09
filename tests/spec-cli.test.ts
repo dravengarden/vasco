@@ -142,10 +142,9 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
   const root = mkdtempSync(join(tmpdir(), "vasco-spec-cli-"));
   try {
     const version = invoke(root, ["version", "--format=json"]);
-    expect(JSON.parse(version.out).api_version).toBe(2);
+    expect(JSON.parse(version.out).api_version).toBe(3);
     expect(JSON.parse(version.out).features).toContain("spec-v1");
     expect(invoke(root, ["--help"]).out).toContain("spec");
-    expect(invoke(root, ["work-item", "--help"]).out).toContain("<list|new|show|path|validate|rm>");
     for (const sub of [
       "init",
       "new",
@@ -190,48 +189,6 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
     expect(typo.err).toContain("--strict");
     expect(invoke(root, ["spec", "index", "--format=yaml"]).code).toBe(2);
     expect(invoke(root, ["spec", "index"]).code).toBe(1);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("all six work-item CLI commands retain API v2 behavior with drained output", () => {
-  const root = mkdtempSync(join(tmpdir(), "vasco-cli-work-item-"));
-  try {
-    const missing = invoke(root, ["work-item", "list"]);
-    expect(missing.code).toBe(1);
-    expect(missing.err).toBeTruthy();
-    write(root, "lasso.toml", 'name = "fixture"\nruntimes = ["codex"]\n');
-    write(root, "project-defs/registry.toml", "version = 1\n");
-    const path = join(root, "work-items/active/fixture-item");
-    const created = invoke(root, [
-      "work-item",
-      "new",
-      "fixture-item",
-      "--title=Fixture item",
-      "--recipe=bug",
-    ]);
-    expect(created.code).toBe(0);
-    expect(created.out).toBe(path + "\n");
-    const listed = invoke(root, ["work-item", "list", "--format=json"]);
-    expect(listed.code).toBe(0);
-    expect(JSON.parse(listed.out)).toEqual([
-      { id: "fixture-item", title: "Fixture item", recipe: "bug", blocked: false },
-    ]);
-    const shown = invoke(root, ["work-item", "show", "fixture-item", "--format=json"]);
-    expect(shown.code).toBe(0);
-    expect(JSON.parse(shown.out).id).toBe("fixture-item");
-    expect(invoke(root, ["work-item", "path", "fixture-item"])).toEqual({
-      code: 0,
-      out: path + "\n",
-      err: "",
-    });
-    expect(JSON.parse(invoke(root, ["work-item", "validate", "--format=json"]).out)).toEqual({
-      ok: true,
-      diagnostics: [],
-    });
-    expect(invoke(root, ["work-item", "rm", "fixture-item", "--yes"]).code).toBe(0);
-    expect(JSON.parse(invoke(root, ["work-item", "list", "--format=json"]).out)).toEqual([]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

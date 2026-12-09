@@ -1,4 +1,4 @@
-// Pure SDD validation shared by check, close and Machine bundle evaluation.
+// Pure SDD validation shared by check, close and pure bundle evaluation.
 import { createDiagnostic, type Diagnostic } from "../dsl/diagnostics.ts";
 import type {
   SpecBundle,
@@ -182,7 +182,7 @@ function validateRefs(
           ? `Cross-repo reference ${ref} cannot be checked from a standalone worktree.`
           : `Unresolved spec reference ${ref}.`,
         fix: standalone
-          ? "Run spec check at the workspace root to resolve cross-repo references."
+          ? "Run spec check in the registered workspace checkout to resolve cross-repo references."
           : "Reference an active change, a closed change in Git history, or an existing ADR.",
       }),
     );

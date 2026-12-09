@@ -1,4 +1,4 @@
-// Public SDD core for the CLI adapter and Matrix's pure bundle entrypoint.
+// Public SDD core for the CLI adapter and the pure bundle entrypoint.
 export * from "./model.ts";
 export {
   canonicalSpecDigest,

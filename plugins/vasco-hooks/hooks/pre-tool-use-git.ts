@@ -3,7 +3,7 @@
 // wrapper invocations, and common nested `sh -c` forms without running or
 // rewriting the requested command.
 
-import { readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import process from "node:process";
 import { stripShellCommentsAndContinuations, tokenizeForSafety } from "./shell-read-only.ts";
@@ -466,38 +466,7 @@ function gitRisk(subcommand: string, args: readonly string[]): string | null {
 }
 
 function resolveConfigPath(): string {
-  const envVasco = process.env["VASCO_CONFIG"];
-  const envLattice = process.env["LATTICE_CONFIG"];
-  const envLasso = process.env["LASSO_CONFIG"];
-  const envColumbus = process.env["COLUMBUS_CONFIG"];
-  for (const candidate of [
-    envVasco,
-    envLattice,
-    envLasso,
-    envColumbus,
-    "/etc/columbus/config.json",
-    "/etc/vasco/config.json",
-    "/etc/lattice/config.json",
-    "/etc/lasso/config.json",
-  ]) {
-    if (candidate === undefined || candidate.length === 0) continue;
-    let isFile = false;
-    try {
-      isFile = statSync(candidate).isFile();
-    } catch {
-      isFile = false;
-    }
-    if (
-      isFile ||
-      candidate === envVasco ||
-      candidate === envLattice ||
-      candidate === envLasso ||
-      candidate === envColumbus
-    ) {
-      return candidate;
-    }
-  }
-  return "/etc/vasco/config.json";
+  return process.env["VASCO_CONFIG"] || "/etc/vasco/config.json";
 }
 
 function readHostConfig(): JsonMap | null {
@@ -532,12 +501,7 @@ function nixosHosts(): Set<string> {
 }
 
 function nixosRisk(command: string, args: readonly string[]): string | null {
-  let machine =
-    process.env["VASCO_MACHINE_ID"] ||
-    process.env["LATTICE_MACHINE_ID"] ||
-    process.env["LASSO_MACHINE_ID"] ||
-    process.env["COLUMBUS_MACHINE_ID"] ||
-    "";
+  let machine = process.env["VASCO_MACHINE_ID"] || "";
   if (machine.length === 0) {
     const cfg = readHostConfig();
     const machineObj = cfg !== null ? cfg["machine"] : undefined;

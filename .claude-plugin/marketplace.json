@@ -6,7 +6,8 @@
   "plugins": [
     {
       "name": "vasco-core",
-      "source": "./plugins/vasco-core"
+      "source": "./plugins/vasco-core",
+      "description": "Portable project registry and repository engineering skills: project, repo-bootstrap, repo-toolchain-migrate, verify-change."
     },
     {
       "name": "vasco-hooks",

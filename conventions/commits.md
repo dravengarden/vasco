@@ -11,11 +11,11 @@ Otherwise, fall back to the rules below.
 - Subject line ≤ 72 chars, imperative mood ("add foo", not "added foo")
 - Body explains _why_, not _what_. Diff shows what.
 
-## Harness commits
+## Workspace registry commits
 
-Commits to the harness git itself (this outer repo) follow a `<area>: <verb>` form:
+Workspace registry commits can follow a `<area>: <verb>` form:
 
-- `registry: decode strict per-project TOML entries`
+- `registry: validate per-project manifests`
 - `checkout: create ordinary clone during setup`
-- `docs: clarify Codex worktree ownership`
+- `docs: clarify worktree ownership`
 - `projects: register new-service`

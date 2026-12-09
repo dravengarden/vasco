@@ -7,7 +7,7 @@ agents. Its security model is fail-closed by default.
 
 ### 1. Zero-eval contract parsing (`src/dsl/inert-parser.ts`)
 Reading a repository's `vasco.config.ts`, `project-defs/*/project.ts`, or
-`work-items/active/*/item.ts` never executes JavaScript or TypeScript. The
+`specs/vasco-spec.ts` or change metadata `specs/changes/*/spec.ts` never executes JavaScript or TypeScript. The
 inert lexer/parser accepts only an allowlisted `define*` helper import and a
 pure literal object tree, rejecting function calls, template interpolations,
 spread operators, duplicate keys, and `@ts-nocheck` / `@ts-ignore` /
@@ -23,6 +23,8 @@ When `vasco` runs inside an untrusted repository, ambient `.env`,
   `--no-compile-autoload-bunfig`.
 - `installCheckPhase` runs a live hostile-preload regression test on every Nix
   build.
+- Optional knowledge-base paths are discovered only beside the bundle or
+  source checkout, never via checkout configuration or an environment fallback.
 
 ### 3. Filesystem containment (`src/dsl/fs-guard.ts`)
 - Paths must be clean relative POSIX paths without `..`, backslashes, or NUL

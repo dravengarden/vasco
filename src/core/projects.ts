@@ -21,7 +21,6 @@ import {
   withWorkspaceLock,
   type LoadedWorkspace,
 } from "./root.ts";
-import { listActiveWorkItems } from "./work-items.ts";
 
 /** Determine the helper module path for `project-defs/<name>/project.ts`. */
 export function resolveProjectContractsModule(root: string): string {
@@ -309,8 +308,7 @@ export async function addProject(
 export async function removeProject(
   root: string,
   name: string,
-  options: { readonly force: boolean },
-): Promise<{ readonly activeWorkItems: readonly string[]; readonly indexUpdated: boolean }> {
+): Promise<{ readonly indexUpdated: boolean }> {
   if (!isProjectName(name)) {
     throw new Error(`invalid project name ${JSON.stringify(name)}`);
   }
@@ -323,22 +321,6 @@ export async function removeProject(
     const defDir = join(loaded.root, PROJECT_DEFS_DIR, name);
     if (!existsSync(defDir)) {
       throw new Error(`project ${JSON.stringify(name)} not found`);
-    }
-
-    // Fail closed on corrupt active work items so references are never silently orphaned.
-    const wi = listActiveWorkItems(loaded.root, loaded.format);
-    if (wi.diagnostics.length > 0) {
-      throw new Error(
-        `refusing project rm while active work items have errors: ${wi.diagnostics[0]?.message ?? "invalid work item"}`,
-      );
-    }
-    const matching = wi.items
-      .filter((item) => item.projects !== undefined && item.projects.includes(name))
-      .map((item) => item.id);
-    if (matching.length > 0 && !options.force) {
-      throw new Error(
-        `${matching.length} active work item(s) reference project ${JSON.stringify(name)}: [${matching.join(", ")}]. Remove/reassign them first or pass --force.`,
-      );
     }
 
     rmSync(defDir, { recursive: true, force: false });
@@ -368,7 +350,7 @@ export async function removeProject(
       indexUpdated = emitRes.written.length > 0;
     }
 
-    return { activeWorkItems: matching, indexUpdated };
+    return { indexUpdated };
   });
 }
 

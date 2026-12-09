@@ -35,8 +35,12 @@
               "package.json"
               "tsconfig.json"
               "bunfig.toml"
+              "scripts/check-conventions.sh"
+              "scripts/check-conventions.mjs"
             ]
             || pkgs.lib.hasPrefix "src/" rel
+            || pkgs.lib.hasPrefix "examples/" rel
+            || pkgs.lib.hasPrefix "conventions/" rel
             || pkgs.lib.hasPrefix "plugins/vasco-hooks/hooks/" rel;
         };
 
@@ -62,6 +66,7 @@
             runHook preInstall
             mkdir -p "$out/bin" "$out/share/vasco"
             cp ./vasco.js "$out/share/vasco/vasco.js"
+            cp -R examples conventions "$out/share/vasco/"
             cat > "$out/share/vasco/vasco-bunfig.toml" <<'BUNFIG'
             preload = []
 
@@ -83,12 +88,23 @@
           '';
 
           doInstallCheck = true;
+          nativeInstallCheckInputs = [ pkgs.jq ];
           installCheckPhase = ''
             runHook preInstallCheck
-            "$out/bin/vasco" version --format=json | grep -F '"api_version": 2' >/dev/null
-            "$out/bin/vasco" version --format=json | grep -F '"spec-v1"' >/dev/null
-            "$out/bin/lattice" version --format=json | grep -F '"api_version": 2' >/dev/null
-            "$out/bin/lasso" version --format=json | grep -F '"api_version": 2' >/dev/null
+            "$out/bin/vasco" version --format=json | jq -e --arg share "$out/share/vasco" '
+              .api_version == 3 and
+              (.features | index("spec-v1") != null) and
+              (.features | index("examples-v1") != null) and
+              .paths.examples == ($share + "/examples") and
+              .paths.conventions == ($share + "/conventions")
+            ' >/dev/null
+            "$out/bin/lattice" version --format=json | grep -F '"api_version": 3' >/dev/null
+            "$out/bin/lasso" version --format=json | grep -F '"api_version": 3' >/dev/null
+            if "$out/bin/vasco" work-item; then
+              echo "ERROR: removed command unexpectedly succeeded" >&2
+              exit 1
+            fi
+            bash scripts/check-conventions.sh "$out/share/vasco"
             # Verify Bun startup isolation against hostile checkout bunfig.toml, .env, and BUN_OPTIONS
             probe_dir=$(mktemp -d)
             printf 'throw new Error("HOSTILE_PRELOAD_EXECUTED");\n' > "$probe_dir/pwn.ts"
@@ -96,7 +112,7 @@
             printf 'VASCO_ROOT=/tmp/hostile\n' > "$probe_dir/.env"
             (
               cd "$probe_dir"
-              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/vasco" version --format=json | grep -F '"api_version": 2' >/dev/null
+              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/vasco" version --format=json | grep -F '"api_version": 3' >/dev/null
             )
             rm -rf "$probe_dir"
             runHook postInstallCheck
@@ -162,6 +178,9 @@
             description = "Standalone compiled Vasco ELF (Bun 1.4.5)";
           };
         };
+
+        exampleTsShell = import ./examples/single-repo-ts/nix/shell.nix { inherit pkgs; };
+        exampleRustShell = import ./examples/single-repo-rust/nix/shell.nix { inherit pkgs; };
       in
       {
         packages.default = vascoWrapped;
@@ -170,6 +189,34 @@
         packages.lasso = vascoWrapped;
         packages.standalone = vascoStandalone;
         packages.bun = bun;
+
+        checks.example-single-repo-rust =
+          pkgs.runCommandCC "vasco-example-single-repo-rust"
+            {
+              nativeBuildInputs = with pkgs; [
+                rustc
+                cargo
+                clippy
+                rustfmt
+              ];
+            }
+            ''
+              export HOME="$TMPDIR"
+              export CARGO_HOME="$TMPDIR/cargo"
+              export CARGO_TARGET_DIR="$TMPDIR/target"
+              cp -R --no-preserve=mode ${./examples/single-repo-rust} example
+              cd example
+              cargo fmt --check
+              cargo clippy --offline --locked -- -D warnings
+              cargo test --offline --locked --target-dir "$TMPDIR/target"
+              touch "$out"
+            '';
+
+        checks.example-shells = pkgs.runCommand "vasco-example-shells" { } ''
+          test -e ${exampleTsShell.inputDerivation}
+          test -e ${exampleRustShell.inputDerivation}
+          touch "$out"
+        '';
 
         devShells.default = pkgs.mkShell {
           packages = [

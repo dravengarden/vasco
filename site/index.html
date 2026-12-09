@@ -422,7 +422,8 @@ $ vasco worktree create my-task api</code></pre>
               </p>
               <ul class="eco-list">
                 <li><code>project</code> — register, inspect, and sync repos</li>
-                <li><code>work-item</code> — durable cross-session handoffs</li>
+                <li><code>repo-bootstrap</code> — scaffold a new repo</li>
+                <li><code>repo-toolchain-migrate</code> — improve an existing toolchain</li>
                 <li><code>verify-change</code> — delegate to owning repo gates</li>
               </ul>
             </article>
@@ -532,7 +533,7 @@ vasco hook pre-tool-use --policy=combined
 
 <span class="tok-c"># Or install the portable marketplace plugins for Claude / Codex</span>
 <span class="tok-c">#   .claude-plugin/marketplace.json</span>
-<span class="tok-c">#   plugins/vasco-core   (project, work-item, verify-change skills)</span>
+<span class="tok-c">#   plugins/vasco-core   (project, repo-bootstrap, repo-toolchain-migrate, verify-change skills)</span>
 <span class="tok-c">#   plugins/vasco-hooks  (SessionStart + PreToolUse guardrails)</span></code></pre>
             </div>
           </div>
@@ -585,8 +586,8 @@ vasco hook pre-tool-use --policy=combined
                   <td>Create isolated task worktrees and conservatively garbage-collect stale ones across all repos.</td>
                 </tr>
                 <tr>
-                  <td>vasco work-item list|new|show|path|validate|rm</td>
-                  <td>Manage durable Git-tracked handoffs and architectural decisions when work spans sessions.</td>
+                  <td>vasco spec</td>
+                  <td>Author and verify Living Specs and Git-backed change packages.</td>
                 </tr>
                 <tr>
                   <td>vasco hook pre-tool-use</td>

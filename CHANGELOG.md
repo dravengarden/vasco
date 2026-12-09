@@ -7,9 +7,22 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
 
 - Renamed Lattice to Vasco, retaining Lattice and Lasso compatibility for CLI aliases, manifests, DSL imports, environment variables and managed Git guards.
 
+### Added
+- Five CI-verified example repository layouts and self-contained engineering
+  conventions, discoverable via `vasco version --format=json` in source and
+  wrapped distributions.
+- Interactive `repo-bootstrap` and `repo-toolchain-migrate` skills with
+  revisioned plans, explicit approval, and verified toolchain gates.
+- Repository-owned Living Specs and Git-backed change packages through
+  `vasco spec`, including strict checks in registered child repositories.
+
 ### Changed
+- **CLI API v3** makes `vasco spec` the canonical durable change workflow and
+  removes the previous handoff command, YAML metadata, DSL and skill.
+- Optional agent hooks use public `VASCO_*` instance configuration only;
+  configure external session roots with `VASCO_SESSION_WORKTREE_ROOT`.
 - **Renamed product from Lasso to Lattice** (`dravengarden/lattice`, primary CLI `lattice`, root manifest `lattice.config.ts`, kit manifest `lattice-kit.json`, plugins `plugins/lattice-core` and `plugins/lattice-hooks`, environment variables `LATTICE_*`).
-- **Transition compatibility preserved**: Nix outputs ship a `bin/lasso -> lattice` compatibility symlink and `packages.lasso` alias; the CLI and hooks continue recognizing legacy `lasso.config.ts`, `schema/lasso-dsl/`, `LASSO_*` environment variables, and `# lasso-managed-git-guard` hooks (upgrading legacy guards in place on `lattice guard install`).
+- **Transition compatibility preserved**: Nix outputs ship a `bin/lasso -> lattice` compatibility symlink and `packages.lasso` alias; the CLI continues recognizing legacy `lasso.config.ts`, `schema/lasso-dsl/`, `LASSO_*` environment variables, and `# lasso-managed-git-guard` hooks (upgrading legacy guards in place on `lattice guard install`).
 
 ## [1.0.0] — 2026-12-02
 

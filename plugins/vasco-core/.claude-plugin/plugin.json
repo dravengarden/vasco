@@ -1,7 +1,7 @@
 {
   "name": "vasco-core",
-  "version": "0.2.0",
-  "description": "Operate Vasco projects, durable work items, and cross-project verification.",
+  "version": "0.3.0",
+  "description": "Portable project registry and repository engineering skills: project, repo-bootstrap, repo-toolchain-migrate, verify-change.",
   "author": {
     "name": "dravengarden"
   },

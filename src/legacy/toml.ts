@@ -1,4 +1,4 @@
-// Strict minimal TOML reader & writer for API 2 legacy workspaces
+// Strict minimal TOML reader & writer for legacy workspaces
 // (`lasso.toml`, `project-defs/registry.toml`, `project-defs/<name>/project.toml`).
 // Zero third-party dependencies.
 

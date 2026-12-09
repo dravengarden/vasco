@@ -104,7 +104,7 @@ export interface AnchorFix {
  *   Omit only when no baseline evidence is available; an empty map explicitly
  *   represents an empty/unborn HEAD.
  * - closedChanges: IDs discovered through structured Vasco-Closed trailers.
- * - workspaceRefs: when at a workspace root, known reference IDs by project.
+ * - workspaceRefs: when in a workspace or registered child checkout, reference IDs by project.
  *   Omit in standalone worktrees (cross-repo refs then produce warnings).
  * - blobOids: optional exact Markdown blob IDs from the bundle producer.
  * - touchedPaths: changes relative to the requested base and/or working tree.

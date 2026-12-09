@@ -1,5 +1,5 @@
-// Core workspace contracts owned by Vasco (`vasco.config.ts`, `project-defs/`,
-// and `work-items/`). Every interface and field carries structured JSDoc so
+// Core workspace contracts owned by Vasco (`vasco.config.ts`, `project-defs/`).
+// Every interface and field carries structured JSDoc so
 // AI agents can author valid manifests in one shot.
 
 import { createDiagnostic, didYouMean, type Diagnostic } from "./diagnostics.ts";
@@ -26,19 +26,6 @@ export const PROJECT_KINDS = defineEnum(["external", "subdir"] as const);
 /** Project kind discriminator (`"external"` Git clone or `"subdir"` in-repo path). */
 export type ProjectKind = (typeof PROJECT_KINDS.values)[number];
 
-/** Durable work-item recipe categories. */
-export const WORK_ITEM_RECIPES = defineEnum([
-  "bug",
-  "design",
-  "feature",
-  "migration",
-  "ops",
-  "spike",
-] as const);
-
-/** Durable work-item recipe category. */
-export type WorkItemRecipe = (typeof WORK_ITEM_RECIPES.values)[number];
-
 /**
  * Root workspace identity contract (`vasco.config.ts`).
  * - Constraint: `name` must never collide with any registered `project-defs/<id>`.
@@ -51,7 +38,7 @@ export interface WorkspaceConfig {
    */
   readonly version: 1;
   /**
-   * Canonical workspace repository identifier (e.g. `"columbus"`, `"suger"`).
+   * Canonical workspace repository identifier (e.g. `"example-workspace"`).
    * - Format: lowercase kebab-case (`/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/`).
    * - Prohibition: must not match any registered project ID under `project-defs/`.
    */
@@ -104,46 +91,6 @@ export interface SubdirProject {
 export type Project = ExternalProject | SubdirProject;
 
 /**
- * Minimal durable coordination record under `work-items/active/<id>/item.ts`.
- * Exists ONLY for cross-session/cross-repo blockers, migrations, or formal
- * decisions that must outlive an agent session in Git.
- * - Prohibition: never mirror live task status, plans, or progress here.
- */
-export interface WorkItem<ProjectId extends string = string> {
-  /**
-   * Metadata schema version (`2` for legacy YAML or `3` for TS `item.ts`).
-   */
-  readonly version: 2 | 3;
-  /**
-   * Work-item identifier matching its parent directory `work-items/active/<id>/`.
-   * - Format: lowercase kebab-case (`/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/`).
-   */
-  readonly id: string;
-  /**
-   * Concise human-readable title summarizing the durable handoff or decision.
-   * - Format: non-empty single-line string.
-   */
-  readonly title: string;
-  /**
-   * Registered project IDs affected by this work item.
-   * - Constraint: every ID must exist in `project-defs/`.
-   */
-  readonly projects?: readonly ProjectId[];
-  /**
-   * Durable artifact recipe category (`"bug"`, `"design"`, `"feature"`, `"migration"`, `"ops"`, `"spike"`).
-   */
-  readonly recipe?: WorkItemRecipe;
-  /**
-   * Optional concrete external blocker preventing completion.
-   */
-  readonly blockedReason?: string;
-  /**
-   * Creation timestamp in RFC 3339 UTC format (e.g. `"2026-12-02T03:00:00Z"`).
-   */
-  readonly created: string;
-}
-
-/**
  * Declare the root workspace identity in `vasco.config.ts`.
  *
  * @example
@@ -152,7 +99,7 @@ export interface WorkItem<ProjectId extends string = string> {
  *
  * export default defineWorkspace({
  *     version: 1,
- *     name: "columbus",
+ *     name: "example-workspace",
  *     runtimes: ["antigravity", "claude", "codex", "grok"],
  * });
  * ```
@@ -180,44 +127,9 @@ export function defineProject(project: Project): Project {
   return deepFreeze(project);
 }
 
-/**
- * Declare a durable active work item in `work-items/active/<id>/item.ts`
- * (typically invoked via the workspace's typed `work-items/dsl.ts` adapter).
- *
- * @example
- * ```ts
- * import { defineWorkItem } from "../../schema/vasco-dsl/contracts.ts";
- *
- * export const item = defineWorkItem({
- *     version: 3,
- *     id: "vasco-ts-rewrite",
- *     title: "Rewrite Vasco in TypeScript on Bun 1.4.5",
- *     projects: ["vasco"],
- *     recipe: "design",
- *     created: "2026-12-02T03:00:00Z",
- * });
- * ```
- */
-export function defineWorkItem<ProjectId extends string = string>(
-  item: WorkItem<ProjectId>,
-): WorkItem<ProjectId> {
-  return deepFreeze(item);
-}
-
 const WORKSPACE_KEYS = ["version", "name", "runtimes"] as const;
 const EXTERNAL_PROJECT_KEYS = ["kind", "repo", "defaultBranch"] as const;
 const SUBDIR_PROJECT_KEYS = ["kind"] as const;
-const WORK_ITEM_KEYS = [
-  "version",
-  "id",
-  "title",
-  "projects",
-  "recipe",
-  "blockedReason",
-  "created",
-] as const;
-
-const RFC3339_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
 const GIT_REPO_ALLOWED = /^(?:git@[^/\s:@]+:[^\s]+|https:\/\/[^/\s@]+\/[^\s]+|ssh:\/\/[^\s]+)$/;
 const LOCAL_TEST_PATH_REPO = /^(?:\/|\.\.?\/)[^\s]+$/;
 
@@ -256,7 +168,7 @@ export function validateWorkspaceConfig(
         message: "Workspace name must be a valid lowercase kebab-case identifier.",
         got: typeof value.name === "string" ? value.name : typeof value.name,
         expected: "/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/",
-        fix: 'Set `name` to a lowercase kebab-case identifier (e.g. `"columbus"`).',
+        fix: 'Set `name` to a lowercase kebab-case identifier (e.g. `"example-workspace"`).',
       }),
     );
   } else if (registeredProjects !== undefined && registeredProjects.includes(value.name)) {
@@ -407,190 +319,6 @@ export function validateProject(
     }
   } else {
     diagnostics.push(...validateClosedObject(value, SUBDIR_PROJECT_KEYS, file));
-  }
-
-  return diagnostics;
-}
-
-/** Validate a parsed `WorkItem` record, returning all diagnostics. */
-export function validateWorkItem(
-  value: JsonValue,
-  file: string,
-  expectedId: string,
-  registeredProjects?: readonly string[],
-): readonly Diagnostic[] {
-  const diagnostics: Diagnostic[] = [...assertPlainJson(value, file)];
-  diagnostics.push(...validateClosedObject(value, WORK_ITEM_KEYS, file));
-  if (!isPlainObject(value)) {
-    return diagnostics;
-  }
-
-  if (value.version !== 2 && value.version !== 3) {
-    diagnostics.push(
-      createDiagnostic({
-        code: "INVALID_VERSION",
-        file,
-        field: "version",
-        message: "Work-item metadata version must be 2 (YAML) or 3 (TS).",
-        got: String(value.version),
-        expected: "2 | 3",
-        fix: "Set `version: 3` for TS work items (or `2` for legacy YAML).",
-      }),
-    );
-  }
-
-  if (!isProjectName(value.id)) {
-    diagnostics.push(
-      createDiagnostic({
-        code: "INVALID_WORK_ITEM_ID",
-        file,
-        field: "id",
-        message: "Work-item `id` must be lowercase kebab-case.",
-        got: typeof value.id === "string" ? value.id : typeof value.id,
-        expected: "/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/",
-        fix: `Set \`id\` to ${JSON.stringify(expectedId)}.`,
-      }),
-    );
-  } else if (value.id !== expectedId) {
-    diagnostics.push(
-      createDiagnostic({
-        code: "WORK_ITEM_ID_MISMATCH",
-        file,
-        field: "id",
-        message: "Work-item `id` does not match its directory name.",
-        got: value.id,
-        expected: expectedId,
-        fix: `Update \`id\` to ${JSON.stringify(expectedId)} or rename the directory.`,
-      }),
-    );
-  }
-
-  if (
-    !isNonEmptyString(value.title) ||
-    value.title.trim().length === 0 ||
-    value.title.includes("\n")
-  ) {
-    diagnostics.push(
-      createDiagnostic({
-        code: "INVALID_TITLE",
-        file,
-        field: "title",
-        message: "Work-item `title` must be a non-empty single-line string.",
-        fix: "Provide a concise single-line title.",
-      }),
-    );
-  }
-
-  if (value.projects !== undefined) {
-    if (!Array.isArray(value.projects)) {
-      diagnostics.push(
-        createDiagnostic({
-          code: "INVALID_PROJECTS",
-          file,
-          field: "projects",
-          message: "`projects` must be an array of registered project IDs.",
-          fix: 'Use a string array such as `projects: ["vasco"]`.',
-        }),
-      );
-    } else {
-      const seen = new Set<string>();
-      for (let i = 0; i < value.projects.length; i++) {
-        const proj = value.projects[i];
-        if (!isProjectName(proj)) {
-          diagnostics.push(
-            createDiagnostic({
-              code: "INVALID_PROJECT_REF",
-              file,
-              field: `projects[${i}]`,
-              message: "Project reference is not a valid project identifier.",
-              got: typeof proj === "string" ? proj : typeof proj,
-              fix: "Use a registered project ID from `project-defs/`.",
-            }),
-          );
-          continue;
-        }
-        if (seen.has(proj)) {
-          diagnostics.push(
-            createDiagnostic({
-              code: "DUPLICATE_PROJECT_REF",
-              file,
-              field: `projects[${i}]`,
-              message: "Duplicate project reference in `projects`.",
-              got: proj,
-              fix: `Remove the duplicate ${JSON.stringify(proj)} entry.`,
-            }),
-          );
-          continue;
-        }
-        seen.add(proj);
-        if (registeredProjects !== undefined && !registeredProjects.includes(proj)) {
-          const suggestion = didYouMean(proj, registeredProjects);
-          diagnostics.push(
-            createDiagnostic({
-              code: "UNKNOWN_PROJECT_REF",
-              file,
-              field: `projects[${i}]`,
-              message: "Referenced project is not registered under `project-defs/`.",
-              got: proj,
-              expected: `registered project ID in project-defs/`,
-              ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
-              fix:
-                suggestion !== undefined
-                  ? `Did you mean ${JSON.stringify(suggestion)}? Update the project reference or register it via \`vasco project add\`.`
-                  : `Replace ${JSON.stringify(proj)} with a registered project ID or register it via \`vasco project add\`.`,
-            }),
-          );
-        }
-      }
-    }
-  }
-
-  if (value.recipe !== undefined && !WORK_ITEM_RECIPES.is(value.recipe)) {
-    const suggestion =
-      typeof value.recipe === "string"
-        ? didYouMean(value.recipe, WORK_ITEM_RECIPES.values)
-        : undefined;
-    diagnostics.push(
-      createDiagnostic({
-        code: "INVALID_ENUM",
-        file,
-        field: "recipe",
-        message: "Unknown work-item recipe.",
-        got: typeof value.recipe === "string" ? value.recipe : typeof value.recipe,
-        expected: WORK_ITEM_RECIPES.expected,
-        ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
-        fix:
-          suggestion !== undefined
-            ? `Did you mean ${JSON.stringify(suggestion)}? Update \`recipe\`.`
-            : `Set \`recipe\` to one of: ${WORK_ITEM_RECIPES.values.join(", ")}.`,
-      }),
-    );
-  }
-
-  if (value.blockedReason !== undefined && !isNonEmptyString(value.blockedReason)) {
-    diagnostics.push(
-      createDiagnostic({
-        code: "INVALID_BLOCKED_REASON",
-        file,
-        field: "blockedReason",
-        message: "`blockedReason` must be a non-empty string when present.",
-        fix: "Provide a concrete blocker reason or omit `blockedReason`.",
-      }),
-    );
-  }
-
-  if (typeof value.created !== "string" || !RFC3339_PATTERN.test(value.created)) {
-    diagnostics.push(
-      createDiagnostic({
-        code: "INVALID_TIMESTAMP",
-        file,
-        field: "created",
-        message: "`created` must be an RFC 3339 timestamp.",
-        got: typeof value.created === "string" ? value.created : typeof value.created,
-        expected: "RFC 3339 UTC timestamp (e.g. `2026-12-02T03:00:00Z`)",
-        fix: "Set `created` to an RFC 3339 UTC timestamp string.",
-      }),
-    );
   }
 
   return diagnostics;

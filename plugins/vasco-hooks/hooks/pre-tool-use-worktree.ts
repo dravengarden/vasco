@@ -124,32 +124,7 @@ function gitRun(cwd: string, args: readonly string[]): string | null {
 }
 
 function resolveConfigPath(): string {
-  const envVasco = process.env["VASCO_CONFIG"];
-  const envLattice = process.env["LATTICE_CONFIG"];
-  const envLasso = process.env["LASSO_CONFIG"];
-  const envColumbus = process.env["COLUMBUS_CONFIG"];
-  for (const candidate of [
-    envVasco,
-    envLattice,
-    envLasso,
-    envColumbus,
-    "/etc/columbus/config.json",
-    "/etc/vasco/config.json",
-    "/etc/lattice/config.json",
-    "/etc/lasso/config.json",
-  ]) {
-    if (candidate === undefined || candidate.length === 0) continue;
-    if (
-      isFileSafe(candidate) ||
-      candidate === envVasco ||
-      candidate === envLattice ||
-      candidate === envLasso ||
-      candidate === envColumbus
-    ) {
-      return candidate;
-    }
-  }
-  return "/etc/vasco/config.json";
+  return process.env["VASCO_CONFIG"] || "/etc/vasco/config.json";
 }
 
 function readHostConfig(): JsonMap | null {
@@ -184,12 +159,10 @@ class WorktreeGuardContext {
         return this.cachedRoot;
       }
     }
-    for (const key of ["VASCO_ROOT", "LATTICE_ROOT", "LASSO_ROOT", "COLUMBUS_ROOT"] as const) {
-      const val = (process.env[key] ?? "").trim();
-      if (val.length > 0) {
-        this.cachedRoot = resolveLenient(val);
-        return this.cachedRoot;
-      }
+    const root = (process.env["VASCO_ROOT"] ?? "").trim();
+    if (root.length > 0) {
+      this.cachedRoot = resolveLenient(root);
+      return this.cachedRoot;
     }
     let dir = resolveLenient(process.cwd());
     while (true) {
@@ -560,10 +533,10 @@ export function inspectWorktreePayload(
     }
     const target = ctx.protectedPath(filePath, cwd);
     if (target !== null) {
-      return `${tool} targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from freshly fetched origin/main, then edit there.`;
+      return `${tool} targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from the freshly fetched default branch, then edit there.`;
     }
     if (stable !== null) {
-      return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from freshly fetched origin/main, then edit there.`;
+      return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from the freshly fetched default branch, then edit there.`;
     }
     return null;
   }
@@ -578,7 +551,7 @@ export function inspectWorktreePayload(
       for (const p of paths) {
         const target = ctx.protectedPath(p, cwd);
         if (target !== null) {
-          return `Patch targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from freshly fetched origin/main, then edit there.`;
+          return `Patch targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from the freshly fetched default branch, then edit there.`;
         }
       }
       if (paths.length > 0) {
@@ -589,13 +562,13 @@ export function inspectWorktreePayload(
       }
     }
     if (stable === null) return null;
-    return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from freshly fetched origin/main, then edit there.`;
+    return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from the freshly fetched default branch, then edit there.`;
   }
 
   if (typeof command !== "string") return null;
   const target = stable ?? ctx.referencedProtectedPath(command, cwd);
   if (target !== null) {
-    return `Refusing a shell command that is not provably read-only in stable checkout ${target}. Use an isolated task worktree; deploy only a clean commit that contains fresh origin/main and the active machine revision.`;
+    return `Refusing a shell command that is not provably read-only in stable checkout ${target}. Use an isolated task worktree and follow the owning repository's verification and deployment policy.`;
   }
   return null;
 }

@@ -45,7 +45,7 @@ Vasco is not a prototype. It runs daily in production across multi-machine NixOS
 Vasco ships as a self-contained bundle with **zero third-party `node_modules` dependencies** and installs **pure POSIX `/bin/sh` Git hooks** into your repositories. Once installed, your Git safety guards run with zero external runtime overhead.
 
 ### 2. TypeScript DSL — strongly typed, statically parsed
-Instead of brittle YAML or JSON manifests, Vasco lets you declare your workspace, repositories, and durable work items in ordinary TypeScript (`defineConfig`, `defineProject`, `defineWorkItem`):
+Instead of brittle YAML or JSON manifests, Vasco lets you declare your workspace, repositories, and specification metadata in ordinary TypeScript (`defineWorkspace`, `defineProject`, `defineSpecConfig`, `defineSpecChange`):
 
 - **Real IDE & compiler help**: autocomplete, hover JSDoc, refactoring, and an auto-synced `ProjectId` union (`project-defs/index.ts`) that catches invalid project references at compile time.
 - **No arbitrary code execution**: Vasco parses your `.ts` contracts statically from the AST as pure data—never `eval`ing or running user code during `vasco validate`, `vasco setup`, or CI checks.
@@ -96,9 +96,11 @@ Vasco stays intentionally slim so it fits naturally inside larger engineering st
 
 | Component | Role |
 |---|---|
-| `vasco` CLI | Multi-repo registry, Git guards, cross-repo worktrees & GC, durable work items, contract validation |
-| `plugins/vasco-core` | Reusable agent skills (`project`, `work-item`, `verify-change`) packaged for `.claude-plugin/` and `.codex-plugin/` |
+| `vasco` CLI | Multi-repo registry, Git guards, cross-repo worktrees & GC, Git-backed specifications, contract validation |
+| `plugins/vasco-core` | Reusable agent skills (`project`, `repo-bootstrap`, `repo-toolchain-migrate`, `verify-change`) packaged for `.claude-plugin/` and `.codex-plugin/` |
 | `plugins/vasco-hooks` | Early defense-in-depth `PreToolUse` and `SessionStart` hooks that block unsafe commands before they even reach Git |
+| `plugins/vasco-spec` | Portable spec authoring and brownfield migration skills |
+| `examples/`, `conventions/` | CI-verified reference repositories and reusable engineering conventions |
 | `src/dsl/` | Reusable zero-dependency TypeScript DSL & diagnostic toolkit that consuming workspaces can mirror directly with zero package-manager overhead |
 
 Because Vasco never takes over chat history, agent orchestration, cloud provisioning, or build graphs, it pairs cleanly with NixOS host fleets, external orchestrators, and custom repository schemas. See [`docs/plugins-and-ecosystem.md`](docs/plugins-and-ecosystem.md).
@@ -148,9 +150,6 @@ my-workspace/
 │   ├── index.ts                  # Auto-generated ProjectId union (drift-checked)
 │   └── <name>/project.ts         # External repo or subdirectory project definition
 ├── projects/<name>/              # Clean primary checkouts guarded by Git hooks
-├── work-items/
-│   ├── dsl.ts                    # Typed WorkItem<ProjectId> helper
-│   └── active/<id>/item.ts       # Optional Git-tracked cross-session handoffs
 └── schema/vasco-dsl/             # Local mirror of Vasco src/dsl/
 ```
 
@@ -164,15 +163,34 @@ my-workspace/
 | `vasco guard install\|status\|remove [--only=a,b]` | Manage `pre-commit`, `reference-transaction`, and `pre-push` Git guards |
 | `vasco project list\|path\|add\|update\|rm\|sync-index` | Register repositories, resolve paths, and safely fast-forward primary checkouts |
 | `vasco worktree create\|list\|remove\|gc` | Create, inspect, and conservatively garbage-collect worktrees across all repos |
-| `vasco work-item list\|new\|show\|path\|validate\|rm` | Track durable cross-session blockers, handoffs, and decisions in Git |
+| `vasco spec <command>` | Author and verify Living Specs, requirement deltas, approvals, and Git-backed history |
 | `vasco hook pre-tool-use [--policy=combined\|git\|worktree]` | Run fail-closed `PreToolUse` safety checks for hook-capable agent harnesses |
 | `vasco version [--format=json]` | Print CLI version, build revision, and runtime metadata |
+
+## Spec-driven development and examples
+
+Use `vasco spec init` in any Git repository, including a single repository
+outside a Vasco workspace. Living Specs describe current requirements;
+active change packages describe proposed deltas. The canonical workflow is
+`vasco spec` and the [SDD guide](docs/design/spec-driven-development.md).
+
+API v3 reports `"api_version": 3` and `"spec-v1"` in
+`vasco version --format=json`. The wrapped bundle and source checkout also
+report `"examples-v1"` and absolute `paths.examples` / `paths.conventions`
+when both directories are present. Standalone distributions without them omit
+the feature and paths.
+
+Explore the [five verified examples](examples/README.md) and
+[safe exemplar borrowing conventions](conventions/exemplars.md) before
+scaffolding or migrating a repository. Use the interactive `repo-bootstrap`
+or `repo-toolchain-migrate` skill for a scoped, approved engineering plan.
 
 ## Development
 
 ```bash
-nix develop -c just verify      # format, lint, skills, typecheck, tests, docs, site
+nix develop -c just verify      # format, lint, skills, typecheck, tests, docs, examples, site
 nix develop -c just build       # build local ./bin/vasco wrapper
+nix flake check                # example shells and offline Rust gates
 nix build .#default             # Nix package + hostile-environment isolation check
 nix build .#standalone          # standalone x86_64-linux binary
 ```
@@ -183,7 +201,7 @@ nix build .#standalone          # standalone x86_64-linux binary
 - [TypeScript DSL Guide & Spec](docs/ai-ts-dsl-spec.md) — why TypeScript, how static AST parsing works, and diagnostic rules
 - [Plugins & Ecosystem](docs/plugins-and-ecosystem.md) — `vasco-core`, `vasco-hooks`, harness integration, and composing with larger stacks
 - [Architecture](docs/architecture.md) — module boundaries, Nix packaging, and consumer mirror model
-- [Agent Runtimes](docs/contracts/agent-runtimes.md) — vendor-neutral support matrix across coding agents
+- [Agent Runtimes](docs/contracts/agent-runtimes.md) — vendor-neutral support across coding agents
 - [Normative Requirements](docs/contracts/requirements.md) — core scope boundaries and invariants
 - [Documentation Index](docs/INDEX.md) · [Security](SECURITY.md) · [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md)
 
@@ -196,4 +214,5 @@ nix build .#standalone          # standalone x86_64-linux binary
 Vasco ships the legacy `lattice` and `lasso` executable aliases. Existing
 workspaces may use exactly one of `vasco.config.ts`, `lattice.config.ts`, or
 `lasso.config.ts` and their corresponding DSL import paths. Prefer `VASCO_*`
-environment variables; the previous names remain fallbacks.
+environment variables; legacy root fallbacks remain in the workspace CLI.
+Optional agent hooks use the public Vasco configuration and environment.

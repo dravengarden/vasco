@@ -1,6 +1,6 @@
 // State-free task-worktree lifecycle helpers & conservative garbage collection.
-// Git is the only source of truth: no task registry, no branch-to-work-item
-// inference, no deletion authority inside project manifests.
+// Git is the only source of truth: no task registry or deletion authority
+// inside project manifests.
 
 import {
   existsSync,
@@ -34,8 +34,6 @@ export const LEGACY_WORKTREE_ROOT_ENV = "COLUMBUS_WORKTREE_ROOT";
 export const SESSION_ROOT_ENV = "VASCO_SESSION_WORKTREE_ROOT";
 export const LEGACY_LATTICE_SESSION_ROOT_ENV = "LATTICE_SESSION_WORKTREE_ROOT";
 export const LEGACY_LASSO_SESSION_ROOT_ENV = "LASSO_SESSION_WORKTREE_ROOT";
-export const MATRIX_SESSION_ROOT_ENV = "MATRIX_MACHINE_WORKTREE_ROOT";
-export const LEGACY_SESSION_ROOT_ENV = "COWBOY_MACHINE_WORKTREE_ROOT";
 
 const DEFAULT_ROOT_NAME = "worktrees";
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -184,8 +182,6 @@ export function resolveSessionRoots(): readonly string[] {
     process.env[SESSION_ROOT_ENV]?.trim() ||
     process.env[LEGACY_LATTICE_SESSION_ROOT_ENV]?.trim() ||
     process.env[LEGACY_LASSO_SESSION_ROOT_ENV]?.trim() ||
-    process.env[MATRIX_SESSION_ROOT_ENV]?.trim() ||
-    process.env[LEGACY_SESSION_ROOT_ENV]?.trim() ||
     "";
   if (raw.length === 0) return [];
   const out: string[] = [];

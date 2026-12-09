@@ -62,21 +62,17 @@ workspace/
 ├── projects/
 │   ├── api/                        # Primary checkout (guarded by Git hooks)
 │   └── infra/                      # Tracked directly in workspace Git
-├── work-items/
-│   ├── dsl.ts                      # Typed WorkItem<ProjectId> helper
-│   └── active/<id>/item.ts         # Optional durable cross-session handoffs
 └── schema/vasco-dsl/               # Mirrored copy of Vasco's src/dsl/
 ```
 
 ### 1. Define the workspace (`vasco.config.ts`)
 
 ```ts
-import { defineConfig } from "./schema/vasco-dsl/contracts.ts";
+import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";
 
-export const config = defineConfig({
-  workspace: {
-    name: "acme-fleet",
-  },
+export default defineWorkspace({
+  version: 1,
+  name: "example-workspace",
   runtimes: ["claude", "codex", "antigravity"],
 });
 ```
@@ -102,7 +98,6 @@ import { defineProject } from "../../schema/vasco-dsl/contracts.ts";
 
 export const project = defineProject({
   kind: "subdir",
-  path: "projects/infra",
 });
 ```
 
@@ -146,6 +141,19 @@ vasco worktree gc --dry-run
 # Apply conservative cleanup (never deletes dirty, unmerged, or active-process worktrees)
 vasco worktree gc
 ```
+
+## Start with a verified example
+
+`vasco version --format=json` reports API 3, `spec-v1`, and (when bundled)
+the `paths.examples` and `paths.conventions` directories. Use the
+[examples](../examples/README.md) to choose a single repository, monorepo, or
+multi-repo layout. The source checkout examples work without network clones
+of example projects.
+
+Use `repo-bootstrap` for a new repository or `repo-toolchain-migrate` for
+incremental tooling adoption. For specifications, run `vasco spec init`
+inside the owning Git repository and follow the
+[SDD workflow](design/spec-driven-development.md).
 
 ## Next steps
 

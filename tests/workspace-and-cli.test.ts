@@ -22,12 +22,6 @@ import {
 } from "../src/core/projects.ts";
 import { loadWorkspace } from "../src/core/root.ts";
 import {
-  createWorkItem,
-  listActiveWorkItems,
-  renderWorkItemAdapterTs,
-  validateAllWorkItems,
-} from "../src/core/work-items.ts";
-import {
   createWorktree,
   planGC,
   runGC,
@@ -79,7 +73,6 @@ async function initOriginAndClone(
 function scaffoldTsWorkspace(root: string): void {
   mkdirSync(join(root, "schema", "vasco-dsl"), { recursive: true });
   mkdirSync(join(root, "project-defs"), { recursive: true });
-  mkdirSync(join(root, "work-items"), { recursive: true });
   writeFileSync(join(root, "schema", "vasco-dsl", "contracts.ts"), "export {};\n", "utf8");
   writeFileSync(
     join(root, "vasco.config.ts"),
@@ -106,11 +99,6 @@ export type ProjectId = keyof typeof PROJECTS;
 `,
     "utf8",
   );
-  writeFileSync(
-    join(root, "work-items", "dsl.ts"),
-    renderWorkItemAdapterTs("../schema/vasco-dsl/contracts.ts"),
-    "utf8",
-  );
 }
 
 function scaffoldLegacyWorkspace(root: string): void {
@@ -119,8 +107,8 @@ function scaffoldLegacyWorkspace(root: string): void {
   writeFileSync(join(root, "project-defs", "registry.toml"), `version = 1\n`, "utf8");
 }
 
-describe("Dual-format workspaces (TS + legacy TOML/YAML) and mixed-format guard", () => {
-  test("add/rm/sync-index in TS workspace, concurrent adds, read-only drift check, and work-items", async () => {
+describe("Dual-format workspaces (TS + legacy TOML) and mixed-format guard", () => {
+  test("add/rm/sync-index in TS workspace, concurrent adds, and read-only drift check", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-ts-ws-"));
     try {
       scaffoldTsWorkspace(tmp);
@@ -156,22 +144,13 @@ describe("Dual-format workspaces (TS + legacy TOML/YAML) and mixed-format guard"
       expect(synced.written).toEqual(["project-defs/index.ts"]);
       expect(checkProjectIndexParity(loadWorkspace(tmp))).toEqual([]);
 
-      // Work items in TS mode
-      const wiRes = createWorkItem(loaded, {
-        id: "ts-handoff",
-        title: "Test TS work item",
-        projects: ["alpha"],
-        recipe: "design",
-      });
-      expect(wiRes.ok).toBe(true);
-      expect(validateAllWorkItems(loadWorkspace(tmp))).toEqual([]);
-
-      // Removing alpha is blocked while active work item references it
-      await expect(removeProject(tmp, "alpha", { force: false })).rejects.toThrow(
-        /active work item/,
-      );
-      await removeProject(tmp, "alpha", { force: true });
+      // Removing a registration updates the index and leaves the checkout alone.
+      mkdirSync(join(tmp, "projects/alpha"), { recursive: true });
+      writeFileSync(join(tmp, "projects/alpha/README.md"), "keep checkout\n");
+      expect(await removeProject(tmp, "alpha")).toEqual({ indexUpdated: true });
       expect(loadWorkspace(tmp).projectNames).toEqual(["beta"]);
+      expect(checkProjectIndexParity(loadWorkspace(tmp))).toEqual([]);
+      expect(readFileSync(join(tmp, "projects/alpha/README.md"), "utf8")).toBe("keep checkout\n");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -224,7 +203,7 @@ export default defineWorkspace({ version: 1, name: "legacyts", runtimes: ["codex
     });
   }
 
-  test("supports full legacy TOML/YAML read + write parity including escaped YAML titles and blocked_reason", async () => {
+  test("supports legacy TOML project registration and removal", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-legacy-"));
     try {
       scaffoldLegacyWorkspace(tmp);
@@ -237,28 +216,14 @@ export default defineWorkspace({ version: 1, name: "legacyts", runtimes: ["codex
       const loaded = loadWorkspace(tmp);
       expect(loaded.format).toBe("legacy");
       expect(loaded.projectNames).toEqual(["gamma"]);
-
-      const created = createWorkItem(loaded, {
-        id: "yaml-edge",
-        title: 'Fix "quoted": colon & #hash',
-        projects: ["gamma"],
-        recipe: "bug",
-        blockedReason: "waiting on upstream",
+      expect(loaded.diagnostics).toEqual([]);
+      expect(loaded.projects.gamma).toEqual({
+        kind: "external",
+        repo: "git@github.com:example/gamma.git",
+        defaultBranch: "main",
       });
-      expect(created.ok).toBe(true);
-      const listed = listActiveWorkItems(tmp, "legacy", loaded.projectNames);
-      expect(listed.diagnostics).toEqual([]);
-      expect(listed.items[0]?.title).toBe('Fix "quoted": colon & #hash');
-      expect(listed.items[0]?.blockedReason).toBe("waiting on upstream");
-
-      // Forbidden runtime artifact plan.md fails validation
-      writeFileSync(
-        join(tmp, "work-items", "active", "yaml-edge", "plan.md"),
-        "# forbidden\n",
-        "utf8",
-      );
-      const valErrs = validateAllWorkItems(loaded);
-      expect(valErrs.some((d) => d.code === "FORBIDDEN_RUNTIME_ARTIFACT")).toBe(true);
+      expect(await removeProject(tmp, "gamma")).toEqual({ indexUpdated: false });
+      expect(loadWorkspace(tmp).projectNames).toEqual([]);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -528,7 +493,7 @@ describe("Worktree GC safety invariants", () => {
 });
 
 describe("CLI ergonomics & AI self-repairing arg errors", () => {
-  test("runCli returns version API 2 and guides 2-positional worktree create mistakes", async () => {
+  test("runCli returns version API 3 and guides 2-positional worktree create mistakes", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-cli-"));
     try {
       scaffoldTsWorkspace(tmp);

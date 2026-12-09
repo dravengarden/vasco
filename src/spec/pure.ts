@@ -1,5 +1,5 @@
 // Pure evaluation entrypoint. Never touches repository paths, starts Git, or
-// executes any source supplied in the bundle. CLI and Matrix share this code.
+// executes any source supplied in the bundle. The CLI and external readers share this code.
 import {
   createDiagnostic,
   hasDiagnosticErrors,

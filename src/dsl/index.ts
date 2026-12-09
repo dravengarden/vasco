@@ -45,7 +45,6 @@ export {
 
 export {
   parseInertTsContract,
-  validateWorkItemAdapter,
   type AllowedHelperImport,
   type ParseInertContractOptions,
   type ParseInertContractResult,
@@ -62,20 +61,15 @@ export { lintContractJsdoc } from "./jsdoc-lint.ts";
 
 export {
   PROJECT_KINDS,
-  WORK_ITEM_RECIPES,
   WORKSPACE_RUNTIMES,
   defineProject,
-  defineWorkItem,
   defineWorkspace,
   validateProject,
-  validateWorkItem,
   validateWorkspaceConfig,
   type ExternalProject,
   type Project,
   type ProjectKind,
   type SubdirProject,
-  type WorkItem,
-  type WorkItemRecipe,
   type WorkspaceConfig,
   type WorkspaceRuntime,
 } from "./contracts.ts";

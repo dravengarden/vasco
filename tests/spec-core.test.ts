@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -1516,7 +1517,7 @@ describe("structured trailer write barrier and immutable history", () => {
 });
 
 describe("workspace reference resolution", () => {
-  test("resolve active and closed peer references at workspace root; warn in standalone repositories", async () => {
+  test("resolve peer references from workspace and registered child checkouts; warn in standalone repositories", async () => {
     await withRepo(async (root) => {
       write(
         root,
@@ -1551,7 +1552,14 @@ describe("workspace reference resolution", () => {
         refs: [`workspace:${change.meta.id}`],
         now: CREATED,
       });
-      const warning = await checkSpecs(peer, { now: CREATED });
+      const child = await checkSpecs(peer, { now: CREATED, strict: true });
+      expect(child.ok).toBe(true);
+      expect(child.diagnostics).toEqual([]);
+
+      // A checkout outside the registered projects directory is standalone.
+      const standalone = join(root, "standalone");
+      renameSync(peer, standalone);
+      const warning = await checkSpecs(standalone, { now: CREATED });
       noErrors(warning);
       expect(
         warning.diagnostics.some(

@@ -1,0 +1,4 @@
+interface:
+  display_name: "Bootstrap Repository"
+  short_description: "Plan and scaffold a verified repository toolchain"
+  default_prompt: "Use $repo-bootstrap to plan and set up a new repository with executable quality checks."

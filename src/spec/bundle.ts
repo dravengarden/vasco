@@ -1,7 +1,7 @@
-// Live adapter: build the same pre-read JSON bundle consumed by Machine.
+// Live adapter: build a pre-read JSON bundle for the shared spec evaluator.
 // The pure evaluator never imports this module.
 import { realpathSync } from "node:fs";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { gitReadOut } from "../core/git.ts";
 import { createDiagnostic, sortDiagnostics, type Diagnostic } from "../dsl/diagnostics.ts";
 import { parseInertTsContract } from "../dsl/inert-parser.ts";
@@ -171,6 +171,37 @@ function workspaceIdentity(root: string): { readonly workspace: boolean; readonl
   };
 }
 
+function hasProjectCheckout(workspace: string, name: string): boolean {
+  return (
+    isProjectName(name) &&
+    repoEntry(workspace, `projects/${name}`)?.isDirectory() === true &&
+    (repoEntry(workspace, `project-defs/${name}/project.ts`)?.isFile() === true ||
+      repoEntry(workspace, `project-defs/${name}/project.toml`)?.isFile() === true)
+  );
+}
+
+/** Discover a workspace only at its own root or from a registered direct child checkout. */
+async function referenceWorkspace(
+  root: string,
+): Promise<{ readonly root: string; readonly name?: string } | undefined> {
+  const identity = workspaceIdentity(root);
+  if (identity.workspace) return { root, ...(identity.name ? { name: identity.name } : {}) };
+
+  // Do not use ambient workspace environment variables: a standalone task
+  // worktree must not silently borrow references from an unrelated workspace.
+  const projects = dirname(root);
+  if (basename(projects) !== "projects") return undefined;
+  const workspace = dirname(projects);
+  if (!hasProjectCheckout(workspace, basename(root))) return undefined;
+  const parent = workspaceIdentity(workspace);
+  if (
+    !parent.workspace ||
+    (await gitReadOut(workspace, ["rev-parse", "--show-toplevel"])) !== workspace
+  )
+    return undefined;
+  return { root: workspace, ...(parent.name ? { name: parent.name } : {}) };
+}
+
 async function resolveWorkspaceRefs(
   root: string,
   index: SpecIndex,
@@ -184,25 +215,23 @@ async function resolveWorkspaceRefs(
       .map((ref) => ref.split(":")[0] ?? ""),
   );
   if (prefixes.size === 0) return undefined;
-  const identity = workspaceIdentity(root);
-  if (!identity.workspace) return undefined;
+  const workspace = await referenceWorkspace(root);
+  if (workspace === undefined) return undefined;
   const refs: Record<string, readonly string[]> = Object.create(null) as Record<
     string,
     readonly string[]
   >;
   for (const prefix of [...prefixes].toSorted()) {
-    if (prefix === identity.name) {
-      refs[prefix] = localReferenceIds(index, closed);
-      continue;
-    }
     if (!isProjectName(prefix)) continue;
+    const isWorkspace = prefix === workspace.name;
+    const label = isWorkspace ? prefix : `projects/${prefix}`;
     try {
-      if (
-        repoEntry(root, `project-defs/${prefix}`)?.isDirectory() !== true ||
-        repoEntry(root, `projects/${prefix}`)?.isDirectory() !== true
-      )
+      if (!isWorkspace && !hasProjectCheckout(workspace.root, prefix)) continue;
+      const project = isWorkspace ? workspace.root : join(workspace.root, "projects", prefix);
+      if (project === root) {
+        refs[prefix] = localReferenceIds(index, closed);
         continue;
-      const project = join(root, "projects", prefix);
+      }
       const files = readSpecFiles(project);
       const parsed = indexBundle(files.files);
       const head = await headCommit(project);
@@ -214,11 +243,11 @@ async function resolveWorkspaceRefs(
       diagnostics.push(
         ...[...files.diagnostics, ...parsed.diagnostics].map((diagnostic) => ({
           ...diagnostic,
-          file: `projects/${prefix}/${diagnostic.file}`,
+          file: `${label}/${diagnostic.file}`,
         })),
       );
     } catch (error) {
-      diagnostics.push(fileIssue(`projects/${prefix}`, error as Error));
+      diagnostics.push(fileIssue(label, error as Error));
     }
   }
   return refs;

@@ -1,32 +1,26 @@
 # Review convention
 
-Follow the review rules in [`../AGENTS.md`](../AGENTS.md). Deterministic gates
-run before review; review adds scoped judgment and never replaces a failing or
-missing owner gate. Review only the requested diff, preserve unrelated dirty
-changes, cite concrete file locations, and ignore style preferences already
-enforced mechanically.
+Follow the owning repository's guidance. Deterministic gates run before
+review; review adds scoped judgment and never replaces a failing or missing
+gate. Review only the requested diff, preserve unrelated dirty changes, cite
+concrete file locations, and ignore style preferences enforced mechanically.
 
-A reviewer runs read-only and keeps persistent runtime memory off. A review
-must be reproducible from the requested diff and tracked repository guidance
-alone; a retained verdict from an earlier review would seed the next one.
+A reviewer runs read-only. Review should be reproducible from the requested
+diff, relevant tracked guidance, and executable evidence, not a verdict
+retained from an earlier review.
 
-## Code reviewer
+## Code review
 
-Prioritize correctness bugs, security risks, behavioral regressions, and
-missing high-value tests. Trace affected execution paths. Do not edit files or
-rerun broad implementation work. If no material finding exists, say so and
-name the residual untested boundary.
+Prioritize correctness, security, behavioral regressions and missing
+high-value tests. Trace affected execution paths. Do not edit files or rerun
+broad implementation work. If no material finding exists, say so and name
+any untested boundary.
 
-## Design reviewer
+## Design review
 
-Compare the change with repository guidance, durable design artifacts, and the
-stated acceptance outcome. For Vasco core changes, enforce
-[`../docs/requirements.md`](../docs/requirements.md): identify native Codex
-coverage, the narrowest extension surface, the concrete residual gap, the
-deletion trigger, and the CR-7 Claude follower classification. Treat
-unexplained duplication or compatibility drift as blocking. Look for missing
-constraints, incompatible transitions, unsafe rollout ordering, and docs that
-no longer match behavior. When a change can alter model-visible context,
-enforce CR-9 by distinguishing required semantic invalidation from accidental
-prefix drift and requiring proportionate cache non-regression evidence. Do not
-turn optional improvements into blockers.
+Compare the change with repository guidance, durable specifications, and the
+stated acceptance outcome. Prefer native tool capabilities over duplicated
+policy or execution state. Justify the extension boundary and identify
+conditions under which it can be removed. Check compatibility, rollout
+ordering, rollback, failure modes, and whether documentation matches
+behavior. Do not turn optional improvements into blockers.

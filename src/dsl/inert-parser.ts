@@ -1,7 +1,7 @@
 // Zero-execution declarative TypeScript data parser (`vasco/dsl`).
 //
 // Parses declarative `.ts` contract manifests (`vasco.config.ts`,
-// `project-defs/<name>/project.ts`, `work-items/active/<id>/item.ts`, and
+// `project-defs/<name>/project.ts`, and
 // caller-configured contracts) as inert data without ever evaluating JS.
 //
 // Enforced invariants:
@@ -886,48 +886,4 @@ export function parseInertTsContract(
     helperName: importedHelper.helperName,
     modulePath: importedHelper.modulePath,
   };
-}
-
-/**
- * Validate the canonical `work-items/dsl.ts` typed adapter that binds
- * `WorkItem<ProjectId>` without introducing arbitrary executable code.
- */
-export function validateWorkItemAdapter(
-  source: string,
-  file: string,
-  expectedContractsModule: string,
-): readonly Diagnostic[] {
-  if (SUPPRESSION_DIRECTIVE.test(source)) {
-    return [
-      createDiagnostic({
-        code: "TS_SUPPRESSION_FORBIDDEN",
-        file,
-        message: "TypeScript compiler suppression directives are forbidden in work-items/dsl.ts.",
-        fix: "Remove `@ts-nocheck`, `@ts-ignore`, and `@ts-expect-error` from work-items/dsl.ts.",
-      }),
-    ];
-  }
-
-  const stripped = source
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/\/\/[^\n]*/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  const canonicalA = `import type { ProjectId } from "../project-defs/index.ts"; import { defineWorkItem, type WorkItem } from ${JSON.stringify(expectedContractsModule)}; export function defineWorkspaceWorkItem(item: WorkItem<ProjectId>): WorkItem<ProjectId> { return defineWorkItem(item); }`;
-  const canonicalB = `import type { ProjectId } from "../project-defs/index.ts"; import { type WorkItem, defineWorkItem } from ${JSON.stringify(expectedContractsModule)}; export function defineWorkspaceWorkItem(item: WorkItem<ProjectId>): WorkItem<ProjectId> { return defineWorkItem(item); }`;
-
-  if (stripped !== canonicalA && stripped !== canonicalB) {
-    return [
-      createDiagnostic({
-        code: "INVALID_WORK_ITEM_ADAPTER",
-        file,
-        message:
-          "work-items/dsl.ts does not match the canonical typed WorkItem<ProjectId> adapter.",
-        fix: `Restore ${file} to import \`type { ProjectId }\` from "../project-defs/index.ts" and \`{ defineWorkItem, type WorkItem }\` from ${JSON.stringify(expectedContractsModule)}, exporting only \`defineWorkspaceWorkItem\`.`,
-      }),
-    ];
-  }
-
-  return [];
 }

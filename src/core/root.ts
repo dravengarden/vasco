@@ -1,4 +1,4 @@
-// Canonical workspace root discovery, dual-format (TS + legacy TOML/YAML)
+// Canonical workspace root discovery, dual-format (TS + legacy TOML)
 // loader with strict mixed-format rejection, linked-worktree main-root lookup,
 // and single workspace-owned lock serialization.
 
@@ -235,19 +235,6 @@ export function detectWorkspaceFormat(
     }
   }
 
-  const wiActive = join(root, "work-items", "active");
-  if (existsSync(wiActive)) {
-    for (const entry of readdirSync(wiActive, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      if (existsSync(join(wiActive, entry.name, "item.ts"))) {
-        tsMarkers.push(`work-items/active/${entry.name}/item.ts`);
-      }
-      if (existsSync(join(wiActive, entry.name, "item.yaml"))) {
-        legacyMarkers.push(`work-items/active/${entry.name}/item.yaml`);
-      }
-    }
-  }
-
   if (tsMarkers.length > 0 && legacyMarkers.length > 0) {
     return {
       ok: false,
@@ -255,9 +242,9 @@ export function detectWorkspaceFormat(
         createDiagnostic({
           code: "MIXED_WORKSPACE_FORMAT",
           file: ".",
-          message: `Workspace mixes TypeScript contracts (${tsMarkers.slice(0, 4).join(", ")}) and legacy TOML/YAML (${legacyMarkers.slice(0, 4).join(", ")}).`,
-          expected: "either pure TypeScript contracts OR pure legacy TOML/YAML",
-          fix: "Complete migration to TypeScript contracts or remove partial TS files to stay on legacy TOML/YAML.",
+          message: `Workspace mixes TypeScript contracts (${tsMarkers.slice(0, 4).join(", ")}) and legacy TOML (${legacyMarkers.slice(0, 4).join(", ")}).`,
+          expected: "either pure TypeScript contracts OR pure legacy TOML",
+          fix: "Complete migration to TypeScript contracts or remove partial TS files to stay on legacy TOML.",
         }),
       ],
     };
@@ -300,7 +287,7 @@ export function detectWorkspaceFormat(
 }
 
 /**
- * Load a workspace (both TS and legacy TOML/YAML formats), parsing every
+ * Load a workspace (both TS and legacy TOML formats), parsing every
  * project manifest independently for collect-all diagnostics.
  */
 export function loadWorkspace(

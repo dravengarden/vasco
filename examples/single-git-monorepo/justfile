@@ -1,0 +1,19 @@
+default:
+    @just --list
+
+fmt:
+    oxfmt
+
+format-check:
+    oxfmt --check
+
+lint:
+    oxlint
+
+typecheck:
+    tsgo --noEmit
+
+test:
+    bun test packages
+
+check: format-check lint typecheck test

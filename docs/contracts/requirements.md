@@ -29,9 +29,11 @@ Vasco owns:
 - declarative workspace & project registries (`vasco.config.ts`, `project-defs/`)
 - reproducible bootstrap and pure POSIX Git safety guards (`setup`, `guard`)
 - cross-repo worktree inventory and conservative garbage collection (`worktree`)
-- minimal durable Git-tracked work items (`work-item`)
+- repository-owned Living Specs and Git-backed change packages (`spec`)
 - reusable static TypeScript DSL and diagnostics (`src/dsl/`)
-- a portable canonical plugin pair (`plugins/vasco-core`, `plugins/vasco-hooks`)
+- portable engineering and specification skills and optional hooks
+  (`plugins/vasco-core`, `plugins/vasco-spec`, `plugins/vasco-hooks`)
+- generic, verified reference examples and engineering conventions
 
 Vasco intentionally excludes build-system replacement, third-layer package
 managers, cloud provisioning, and agent memory/transcript syncing.
@@ -40,4 +42,5 @@ managers, cloud provisioning, and agent memory/transcript syncing.
 
 Every Markdown page under `docs/` must be indexed in `docs/INDEX.md`
 (`scripts/check-docs-index.sh`), and `nix develop -c just verify` must pass on
-every commit.
+every commit. Examples and conventions must be self-contained, free of
+private material, and checked in CI and the installed knowledge base.

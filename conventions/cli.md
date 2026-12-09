@@ -1,61 +1,45 @@
 # CLI conventions
 
-Vasco ships one Go/cobra binary, `vasco`, built into `./bin` by
-`just build`. Optional plugin CLIs are exposed only through their owning plugin
-scripts and never become harness subcommands.
+Vasco ships one CLI, `vasco`, built locally into `./bin` by `just build`.
+Optional plugin commands belong to their owning tools, not a second workspace
+command router.
 
-`vasco version --format=json` is the host/plugin compatibility contract.
-It reports the CLI version, integer API version, and source revision injected by
-the owning build. Plugins fail closed on an unsupported API instead of probing
-legacy commands opportunistically.
+`vasco version --format=json` is the integration compatibility contract.
+It reports the CLI version, integer API version, build revision, runtime and
+features. Consumers check the API and capabilities before use, rather than
+probing retired commands. See [exemplar discovery](exemplars.md) for optional
+knowledge-base paths.
 
 ## Shape
 
-- Use full top-level nouns: `project`, `work-item`.
-- Use a positional argument for the command's single primary resource:
-  `project path <name>`, `work-item show <id>`, `work-item rm <id>`.
-- Use named flags for secondary scope or behavior: `--project`,
-  `--format`, `--force`, `--yes`.
-- Never accept two ambiguous positional identifiers in the same command.
-- Destructive commands require an explicit confirmation flag or interactive
-  confirmation and must state what they do not remove.
+- Use full top-level nouns: `project`, `worktree`, `spec`.
+- Use a positional argument for the single primary resource when possible:
+  `project path <name>`, `spec history <id>`.
+- Use named flags for secondary scope or behavior: `--root`, `--project`,
+  `--format`, `--yes`.
+- Never accept ambiguous positional identifiers.
+- Destructive commands require explicit confirmation and must state what they
+  do not remove.
 
-Keep command help authoritative. Include the ownership boundary in help when a
-reasonable caller might assume broader behavior; for example, work-item removal
-does not mutate a checkout or Codex worktree.
+Keep command help authoritative. State the ownership boundary; for example,
+unregistering a project leaves its checkout untouched.
 
 ## Structured output
 
-Commands that emit collections or records support:
-
-| Value | Use |
-|---|---|
-| `table` | default human view |
-| `json` | stable programmatic interchange |
-| `yaml` | readable record/diff output |
-
-Structured stdout contains only the payload. Progress and warnings go to
-stderr. Prefer JSON in agent and script calls. Do not add custom encodings when
-standard JSON plus an optional output schema is sufficient.
+Prefer `table` for interactive use, `json` for stable programmatic interchange.
+Use the supported formats listed by each command's help. Structured stdout
+contains only the payload; progress goes to stderr and diagnostics use the
+requested structured format or stderr. Avoid custom encodings.
 
 ## Implementation
 
-| Path | Role |
-|---|---|
-| `cmd/vasco/main.go` | thin process entry point |
-| `internal/cli/<command>.go` | cobra wiring and presentation |
-| `internal/config/` | strict TOML project registry |
-| `internal/gitx/` | small Git command adapter |
-| `internal/worktree/` | state-free canonical task-worktree lifecycle |
-| `internal/workitems/` | versioned durable coordination metadata |
-| `internal/project/` | safe multi-file registration mutations |
+Keep mutation and validation logic out of CLI handlers. Prefer a thin entry
+point, strict static schema validation, a small Git adapter, and focused tests.
+There should be one owner for each schema and lifecycle.
 
-Keep mutation and validation logic out of cobra handlers. Avoid runtime
-reflection and dual schema ownership. Prefer standard library formats with
-strict decoding and focused tests.
-
-## `justfile`
+## Task runners
 
 Recipes are discoverable entry points, not a second implementation language.
-Use them to call Go, `uv`, and linters. Move branching or reusable logic into a
-tested package or project-owned script.
+Use them to invoke native language tools. Move branching or reusable logic
+into a tested package or project-owned script. See
+[project commands](project-commands.md).

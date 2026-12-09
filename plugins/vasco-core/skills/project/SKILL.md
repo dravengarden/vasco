@@ -1,6 +1,6 @@
 ---
 name: project
-description: Register, update, or remove a project in the Vasco registry (project-defs) and manage its stable checkout. Use when onboarding, syncing, or retiring a repository.
+description: Register, update, or remove a project in the Vasco registry (project-defs) and manage its stable checkout. Use when registering, syncing, or retiring a repository.
 disable-model-invocation: true
 ---
 
@@ -12,10 +12,9 @@ Use `vasco project --help` as the exact CLI contract.
 
 1. Confirm the lowercase slug and remote URL, and verify no collision:
    `vasco project list --format=json` and `test ! -e "project-defs/$NAME"`.
-2. Run `vasco project add --project="$NAME" --repo-url="$URL"` (use `--no-clone`
-   only for an intentional registry-only add).
-3. Install Git safety guards on the new stable checkout:
-   `vasco guard install --only="$NAME"`.
+2. Run `vasco project add --project="$NAME" --repo-url="$URL"`.
+3. To clone the registered repository and install its Git guards, run
+   `vasco setup --only="$NAME"`; omit this for a registry-only add.
 4. Run the workspace's owning registry gate. Do not modify a third-party
    repository merely to satisfy workspace conventions.
 

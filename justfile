@@ -15,6 +15,9 @@ build:
         --outfile=./dist/vasco.js \
         --define 'VASCO_BUILD_VERSION="1.0.0"' \
         --define "VASCO_BUILD_REVISION=\"${rev}\""
+    # Keep the generated bundle's knowledge base in the same layout as Nix.
+    rm -rf dist/examples dist/conventions
+    cp -R --no-preserve=mode examples conventions dist/
     bun_bin=$(command -v bun)
     cat > bin/vasco <<WRAPPER
     #!/bin/sh
@@ -27,10 +30,10 @@ build:
 alias install := build
 
 fmt:
-    oxfmt src tests plugins/vasco-hooks/hooks
+    oxfmt src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs
 
 format-check:
-    oxfmt --check src tests plugins/vasco-hooks/hooks
+    oxfmt --check src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs
 
 lint:
     oxlint
@@ -48,7 +51,10 @@ docs-index-check:
 site-check:
     bash scripts/check-site.sh
 
-verify: format-check lint typecheck test docs-index-check site-check
+conventions-check:
+    bash scripts/check-conventions.sh
+
+verify: format-check lint typecheck test docs-index-check conventions-check site-check
     @echo "verify ok"
 
 doctor:

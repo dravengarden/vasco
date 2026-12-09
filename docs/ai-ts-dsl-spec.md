@@ -15,7 +15,7 @@ untyped config files fail in predictable ways:
 - **Silent typos** (`default_branch` vs `defaultBranch`) go unnoticed until a
   script breaks later.
 - **Cross-file drift**: referencing a deleted or renamed project name inside a
-  work item or fleet manifest only fails at runtime.
+  workspace or application manifest only fails at runtime.
 - **Poor discoverability**: both humans and AI agents have to guess valid keys,
   enum values, and path rules by hunting through external docs.
 
@@ -54,8 +54,8 @@ export const project = defineProject({
 What is allowed in a contract file:
 
 - `import type { ... }` statements for static typing.
-- Exactly one value import matching the allowlisted helper (`defineConfig`,
-  `defineProject`, `defineWorkItem`, or your workspace's custom factory).
+- Exactly one value import matching the allowlisted helper (`defineWorkspace`,
+  `defineProject`, `defineSpecConfig`, `defineSpecChange`, or your custom factory).
 - One exported declaration (`export const ... = define*(...)` or
   `export default define*(...)`) containing pure literal objects, arrays,
   strings, numbers, booleans, and `null`.

@@ -50,6 +50,7 @@ declare function clearTimeout(id: number): void;
 
 declare namespace Bun {
   export const version: string;
+  export const main: string;
 
   export interface SpawnOptions {
     readonly cwd?: string;

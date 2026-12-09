@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   verify:
-    name: Verify (oxfmt, oxlint, tsgo, bun test, docs, site)
+    name: Verify (toolchain, tests, docs, examples, packages)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -30,6 +30,9 @@ jobs:
       - name: Run full verification gate
         run: nix develop -c just verify
 
+      - name: Check example shells and offline Rust example
+        run: nix flake check -L
+
       - name: Build and check hardened default package
         run: nix build .#default -L
 
@@ -37,6 +40,9 @@ jobs:
         run: |
           nix build .#standalone -L
           readelf -l ./result/bin/vasco | grep -F '/lib64/ld-linux-x86-64.so.2'
-          ./result/bin/vasco version --format=json
+          ./result/bin/vasco version --format=json | jq -e '
+            .api_version == 3 and
+            (.features | index("spec-v1") != null and index("examples-v1") == null) and
+            (has("paths") | not)'
           ./result/bin/lattice version --format=json
           ./result/bin/lasso version --format=json

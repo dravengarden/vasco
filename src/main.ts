@@ -1,17 +1,15 @@
 // Vasco v1 (TypeScript / Bun 1.4.5) — multi-repo Git workspace, Git-guard,
 // state-free worktree hygiene, and inert TS contract CLI.
 
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import process from "node:process";
 import {
   createDiagnostic,
   didYouMean,
   hasDiagnosticErrors,
   lintContractJsdoc,
-  WORK_ITEM_RECIPES,
   type Diagnostic,
-  type WorkItemRecipe,
 } from "./dsl/index.ts";
 import { runGitHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-git.ts";
 import { runWorktreeHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-worktree.ts";
@@ -25,7 +23,6 @@ import {
   printJson,
   printTable,
 } from "./cli/output.ts";
-import { gitOut } from "./core/git.ts";
 import { inspectGuards, installGuards, removeGuards, type GuardStatus } from "./core/guard.ts";
 import {
   addProject,
@@ -50,24 +47,13 @@ import {
   type LoadedWorkspace,
 } from "./core/root.ts";
 import {
-  activeWorkItemDir,
-  createWorkItem,
-  listActiveWorkItems,
-  loadWorkItem,
-  removeWorkItem,
-  validateAllWorkItems,
-  workItemToWireJson,
-} from "./core/work-items.ts";
-import {
   createWorktree,
   LEGACY_LATTICE_SESSION_ROOT_ENV,
   LEGACY_LASSO_SESSION_ROOT_ENV,
   LEGACY_LATTICE_WORKTREE_ROOT_ENV,
   LEGACY_LASSO_WORKTREE_ROOT_ENV,
-  LEGACY_SESSION_ROOT_ENV,
   LEGACY_WORKTREE_ROOT_ENV,
   listWorktrees,
-  MATRIX_SESSION_ROOT_ENV,
   parseDurationMs,
   planGC,
   removeWorktree,
@@ -79,7 +65,6 @@ import {
   type WorktreeRepo,
 } from "./core/worktree.ts";
 import * as spec from "./spec/index.ts";
-import { renderLegacyWorkItemYaml } from "./legacy/yaml.ts";
 
 // Injected via `bun build --define` in Nix packages; defaults identify local dev runs.
 declare const VASCO_BUILD_VERSION: string | undefined;
@@ -87,11 +72,11 @@ declare const VASCO_BUILD_REVISION: string | undefined;
 
 const VERSION = typeof VASCO_BUILD_VERSION === "string" ? VASCO_BUILD_VERSION : "1.0.0-dev";
 const BUILD_REVISION = typeof VASCO_BUILD_REVISION === "string" ? VASCO_BUILD_REVISION : "unknown";
-const API_VERSION = 2;
+const API_VERSION = 3;
 const FEATURES = [
   "bun-ts",
   "ts-contracts",
-  "legacy-toml-yaml",
+  "legacy-toml",
   "dsl-v1",
   "validate",
   "doctor",
@@ -107,7 +92,6 @@ const ROOT_COMMANDS = [
   "guard",
   "project",
   "worktree",
-  "work-item",
   "spec",
   "hook",
 ] as const;
@@ -126,12 +110,11 @@ Commands:
   guard         Install, inspect, or remove runtime-agnostic POSIX Git safety hooks
   project       Manage registered projects (list, path, add, update, rm, sync-index)
   worktree      Manage canonical task worktrees (create, list, remove, gc)
-  work-item     Manage minimal durable work items (list, new, show, path, validate, rm)
   spec          Manage repository specifications and change packages
   hook          Run built-in agent safety hooks (pre-tool-use)
 
 Global flags:
-  --root <dir>  Workspace root (overrides VASCO_ROOT / LASSO_ROOT / COLUMBUS_ROOT and cwd discovery)
+  --root <dir>  Workspace root (overrides VASCO_ROOT, legacy fallbacks, and cwd discovery)
   -h, --help    Show help
 `);
 }
@@ -264,6 +247,23 @@ async function allWorktreeRepos(loaded: LoadedWorkspace): Promise<readonly Workt
   return repos;
 }
 
+/** Discover the optional knowledge base beside the bundle, never relative to cwd or env. */
+function knowledgeBasePaths(): { examples: string; conventions: string } | undefined {
+  const scriptDir = dirname(Bun.main);
+  const root =
+    basename(Bun.main) === "main.ts" && basename(scriptDir) === "src"
+      ? resolve(scriptDir, "..")
+      : scriptDir;
+  const paths = { examples: join(root, "examples"), conventions: join(root, "conventions") };
+  try {
+    if (statSync(paths.examples).isDirectory() && statSync(paths.conventions).isDirectory())
+      return paths;
+  } catch {
+    // Standalone or incomplete distributions have no bundled knowledge base.
+  }
+  return undefined;
+}
+
 async function handleVersion(argv: readonly string[]): Promise<number> {
   const specs: readonly FlagSpec[] = [
     { name: "format", type: "string", default: "table", description: "table|json|yaml" },
@@ -278,12 +278,14 @@ async function handleVersion(argv: readonly string[]): Promise<number> {
     return 0;
   }
   const format = parseOutputFormat(parsed.parsed.strings.format);
+  const paths = knowledgeBasePaths();
   const info = {
     version: VERSION,
     api_version: API_VERSION,
     build_revision: BUILD_REVISION,
     runtime: `bun ${Bun.version}`,
-    features: [...FEATURES],
+    features: paths ? [...FEATURES, "examples-v1"] : [...FEATURES],
+    ...(paths ? { paths } : {}),
   };
   if (format === "json") {
     printJson(info);
@@ -346,8 +348,6 @@ async function handleDoctor(
       [SESSION_ROOT_ENV]: process.env[SESSION_ROOT_ENV] ?? "",
       [LEGACY_LATTICE_SESSION_ROOT_ENV]: process.env[LEGACY_LATTICE_SESSION_ROOT_ENV] ?? "",
       [LEGACY_LASSO_SESSION_ROOT_ENV]: process.env[LEGACY_LASSO_SESSION_ROOT_ENV] ?? "",
-      [MATRIX_SESSION_ROOT_ENV]: process.env[MATRIX_SESSION_ROOT_ENV] ?? "",
-      [LEGACY_SESSION_ROOT_ENV]: process.env[LEGACY_SESSION_ROOT_ENV] ?? "",
     },
     capabilities: {
       inert_validate: true,
@@ -410,14 +410,12 @@ async function handleValidate(
 
   if (loaded.diagnostics.length === 0) {
     diagnostics.push(...checkProjectIndexParity(loaded));
-    diagnostics.push(...validateAllWorkItems(loaded));
   } else {
     diagnostics.push(
       createDiagnostic({
         code: "SKIPPED_DEPENDENT_CHECK",
         file: ".",
-        message:
-          "Skipped dependent index parity and work-item reference checks due to workspace parse errors.",
+        message: "Skipped dependent index parity check due to workspace parse errors.",
         fix: "Fix the reported workspace/project manifest errors above and re-run `vasco validate`.",
       }),
     );
@@ -748,7 +746,6 @@ async function handleProject(
       rest,
       [
         { name: "project", type: "string", description: "project name (required)" },
-        { name: "force", type: "boolean", default: false, description: "ignore active work items" },
         { name: "yes", type: "boolean", default: false, description: "confirm permanent removal" },
       ],
       "vasco project rm",
@@ -767,15 +764,8 @@ async function handleProject(
       return 1;
     }
     const loaded = requireValidWorkspace(explicitRoot);
-    const res = await removeProject(loaded.root, name, {
-      force: parsed.parsed.booleans.force === true,
-    });
+    await removeProject(loaded.root, name);
     process.stderr.write(`project ${JSON.stringify(name)} removed\n`);
-    if (res.activeWorkItems.length > 0) {
-      process.stderr.write(
-        `warning: ${res.activeWorkItems.length} work item(s) still reference ${name}: ${res.activeWorkItems.join(", ")}\n`,
-      );
-    }
     return 0;
   }
 
@@ -1245,269 +1235,6 @@ async function handleWorktree(
   return res.failed.length > 0 ? 1 : 0;
 }
 
-async function inferCurrentProject(loaded: LoadedWorkspace): Promise<string> {
-  const cwd = resolve(process.cwd());
-  const top = await gitOut(cwd, ["rev-parse", "--show-toplevel"]);
-  const target = top ?? cwd;
-  const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
-  for (const name of loaded.projectNames) {
-    const pLocal = resolve(loaded.root, PROJECTS_DIR, name);
-    const pMain = resolve(mainRoot, PROJECTS_DIR, name);
-    if (
-      target === pLocal ||
-      target.startsWith(`${pLocal}/`) ||
-      target === pMain ||
-      target.startsWith(`${pMain}/`)
-    ) {
-      return name;
-    }
-  }
-  return "";
-}
-
-async function handleWorkItem(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
-): Promise<number> {
-  const sub = argv[0];
-  if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: vasco work-item <list|new|show|path|validate|rm> [flags]
-`);
-    return 0;
-  }
-  const validSubs = ["list", "new", "show", "path", "validate", "rm"] as const;
-  if (!validSubs.includes(sub as (typeof validSubs)[number])) {
-    const suggestion = didYouMean(sub, validSubs);
-    printDiagnostics(
-      [
-        createDiagnostic({
-          code: "UNKNOWN_SUBCOMMAND",
-          file: "<argv>",
-          field: "argv[0]",
-          message: "Unknown `vasco work-item` subcommand.",
-          got: sub,
-          expected: validSubs.join(" | "),
-          ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
-          fix:
-            suggestion !== undefined
-              ? `Did you mean \`vasco work-item ${suggestion}\`?`
-              : "Run `vasco work-item --help`.",
-        }),
-      ],
-      "table",
-    );
-    return 2;
-  }
-
-  const rest = argv.slice(1);
-  if (sub === "list") {
-    const parsed = parseFlags(
-      rest,
-      [
-        { name: "format", type: "string", default: "table", description: "table|json" },
-        {
-          name: "current",
-          type: "boolean",
-          default: false,
-          description: "filter to current registered project",
-        },
-      ],
-      "vasco work-item list",
-    );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    const format = parseOutputFormat(parsed.parsed.strings.format);
-    const loaded = requireValidWorkspace(explicitRoot);
-    const res = listActiveWorkItems(loaded.root, loaded.format, loaded.projectNames);
-    if (res.diagnostics.length > 0) {
-      printDiagnostics(res.diagnostics, format);
-      return 1;
-    }
-    let items = res.items;
-    if (parsed.parsed.booleans.current) {
-      const cur = await inferCurrentProject(loaded);
-      if (cur.length === 0) {
-        process.stderr.write(
-          "error: current directory is the Vasco workspace, not a registered project\n",
-        );
-        return 1;
-      }
-      items = items.filter((it) => it.projects !== undefined && it.projects.includes(cur));
-    }
-    const entries = items.map((it) => ({
-      id: it.id,
-      title: it.title,
-      ...(it.projects !== undefined ? { projects: [...it.projects] } : {}),
-      ...(it.recipe !== undefined ? { recipe: it.recipe } : {}),
-      blocked: it.blockedReason !== undefined && it.blockedReason.length > 0,
-    }));
-    if (format === "json") {
-      printJson(entries);
-    } else if (entries.length === 0) {
-      process.stdout.write("(no active work items)\n");
-    } else {
-      printTable(
-        "Active work items",
-        ["id", "recipe", "projects", "blocked"],
-        entries.map((e) => [
-          e.id,
-          e.recipe ?? "",
-          (e.projects ?? []).join(", "),
-          e.blocked ? "true" : "false",
-        ]),
-      );
-    }
-    return 0;
-  }
-
-  if (sub === "new") {
-    const parsed = parseFlags(
-      rest,
-      [
-        { name: "title", type: "string", description: "work item title (required)" },
-        {
-          name: "projects",
-          type: "string-list",
-          description: "comma-separated registered project IDs",
-        },
-        { name: "recipe", type: "string", description: WORK_ITEM_RECIPES.values.join("|") },
-        { name: "blocked-reason", type: "string", description: "concrete external blocker" },
-      ],
-      "vasco work-item new",
-    );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    if (parsed.parsed.positionals.length !== 1 || !parsed.parsed.strings.title) {
-      process.stderr.write(
-        "error: usage: vasco work-item new <id> --title=<title> [--projects=a,b] [--recipe=design]\n",
-      );
-      return 2;
-    }
-    const loaded = requireValidWorkspace(explicitRoot);
-    const recipeRaw = parsed.parsed.strings.recipe;
-    const recipe: WorkItemRecipe | undefined =
-      recipeRaw !== undefined && WORK_ITEM_RECIPES.is(recipeRaw) ? recipeRaw : undefined;
-    if (recipeRaw !== undefined && recipe === undefined) {
-      process.stderr.write(
-        `error: invalid --recipe ${JSON.stringify(recipeRaw)} (${WORK_ITEM_RECIPES.expected})\n`,
-      );
-      return 2;
-    }
-    const created = createWorkItem(loaded, {
-      id: parsed.parsed.positionals[0] ?? "",
-      title: parsed.parsed.strings.title,
-      ...(parsed.parsed.lists.projects !== undefined && parsed.parsed.lists.projects.length > 0
-        ? { projects: parsed.parsed.lists.projects }
-        : {}),
-      ...(recipe !== undefined ? { recipe } : {}),
-      ...(parsed.parsed.strings["blocked-reason"] !== undefined
-        ? { blockedReason: parsed.parsed.strings["blocked-reason"] }
-        : {}),
-    });
-    if (!created.ok) {
-      printDiagnostics(created.diagnostics, "table");
-      return 1;
-    }
-    process.stdout.write(`${created.dir}\n`);
-    return 0;
-  }
-
-  if (sub === "show") {
-    const parsed = parseFlags(
-      rest,
-      [{ name: "format", type: "string", default: "yaml", description: "yaml|json" }],
-      "vasco work-item show",
-    );
-    if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: usage: vasco work-item show <id> [--format=yaml|json]\n");
-      return 2;
-    }
-    const format = parseOutputFormat(parsed.parsed.strings.format);
-    const loaded = requireValidWorkspace(explicitRoot);
-    const res = loadWorkItem(loaded.root, loaded.format, parsed.parsed.positionals[0] ?? "");
-    if (!res.ok) {
-      printDiagnostics(res.diagnostics, format);
-      return 1;
-    }
-    if (format === "json") {
-      printJson(workItemToWireJson(res.item));
-    } else {
-      process.stdout.write(renderLegacyWorkItemYaml(res.item));
-    }
-    return 0;
-  }
-
-  if (sub === "path") {
-    const parsed = parseFlags(rest, [], "vasco work-item path");
-    if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: usage: vasco work-item path <id>\n");
-      return 2;
-    }
-    const loaded = requireValidWorkspace(explicitRoot);
-    const id = parsed.parsed.positionals[0] ?? "";
-    const res = loadWorkItem(loaded.root, loaded.format, id);
-    if (!res.ok) {
-      printDiagnostics(res.diagnostics, "table");
-      return 1;
-    }
-    process.stdout.write(`${activeWorkItemDir(loaded.root, id)}\n`);
-    return 0;
-  }
-
-  if (sub === "validate") {
-    const parsed = parseFlags(
-      rest,
-      [{ name: "format", type: "string", default: "table", description: "table|json" }],
-      "vasco work-item validate",
-    );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    const format = parseOutputFormat(parsed.parsed.strings.format);
-    const loaded = requireValidWorkspace(explicitRoot);
-    const diagnostics = validateAllWorkItems(loaded);
-    if (hasDiagnosticErrors(diagnostics)) {
-      printDiagnostics(diagnostics, format);
-      return 1;
-    }
-    if (format === "json") {
-      printJson({ ok: true, diagnostics: [] });
-    } else {
-      process.stderr.write("clean\n");
-    }
-    return 0;
-  }
-
-  // sub === "rm"
-  const parsed = parseFlags(
-    rest,
-    [{ name: "yes", type: "boolean", default: false, description: "confirm permanent deletion" }],
-    "vasco work-item rm",
-  );
-  if (!parsed.ok || parsed.parsed.positionals.length !== 1) {
-    process.stderr.write("error: usage: vasco work-item rm <id> --yes\n");
-    return 2;
-  }
-  if (!parsed.parsed.booleans.yes) {
-    process.stderr.write("error: permanent removal requires --yes\n");
-    return 1;
-  }
-  const loaded = requireValidWorkspace(explicitRoot);
-  const removedPath = removeWorkItem(
-    loaded.root,
-    loaded.format,
-    parsed.parsed.positionals[0] ?? "",
-  );
-  const rel = relative(loaded.root, removedPath) || removedPath;
-  process.stderr.write(`removed ${rel}\n`);
-  return 0;
-}
-
 const specOutputFlags: readonly FlagSpec[] = [
   { name: "json", type: "boolean", description: "Emit JSON" },
   { name: "format", type: "string", description: "Output format: json or table" },
@@ -1853,7 +1580,7 @@ async function handleSpec(
     // This entrypoint deliberately bypasses all workspace and repository discovery.
     if (sub === "eval-bundle") {
       if (!booleans.stdin) return invalid("eval-bundle requires --stdin.");
-      // Matrix consumes the complete EvalBundleResult, including all source.
+      // Bundle consumers receive the complete EvalBundleResult, including all source.
       const result = spec.evalBundle(JSON.parse(readFileSync(0, "utf8")) as spec.SpecBundle);
       printJson(result);
       return hasDiagnosticErrors(result.diagnostics) ? 1 : 0;
@@ -2059,8 +1786,6 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       return handleProject(root, subArgv);
     case "worktree":
       return handleWorktree(root, subArgv);
-    case "work-item":
-      return handleWorkItem(root, subArgv);
     case "spec":
       return handleSpec(root, subArgv);
     case "hook":
@@ -2089,9 +1814,6 @@ export async function runCli(argv: readonly string[]): Promise<number> {
     }
   }
 }
-
-// Keep unused-import guard clean across future helper use.
-void dirname;
 
 if (import.meta.main) {
   const drainOutput = prepareOutputDrain();

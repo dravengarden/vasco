@@ -16,8 +16,8 @@ Use targeted checks plus complete diff inspection.
 - Multiple packages in one repository.
 - Build, packaging, or project workflow changes.
 
-Run the repository-wide gate and native review. Codex is the baseline; Claude
-uses its native review surface or follower reviewer agent over the same diff.
+Run the repository-wide gate and use a supported independent review workflow
+over the same diff.
 
 ## High
 

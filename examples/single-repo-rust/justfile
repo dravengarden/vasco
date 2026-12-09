@@ -1,0 +1,16 @@
+default:
+    @just --list
+
+fmt:
+    cargo fmt
+
+format-check:
+    cargo fmt --check
+
+lint:
+    cargo clippy --offline --locked -- -D warnings
+
+test:
+    cargo test --offline --locked
+
+check: format-check lint test

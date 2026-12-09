@@ -46,7 +46,8 @@ operate a multi-repo workspace consistently:
 | Skill | Purpose |
 |---|---|
 | `project` | Register, inspect, or safely fast-forward projects in `project-defs/` |
-| `work-item` | Create, update, and close durable Git-tracked cross-session handoffs (`feature`, `bug`, `design`, `migration`, `ops`, `spike` templates) |
+| `repo-bootstrap` | Interactively plan and scaffold a new single repo or monorepo |
+| `repo-toolchain-migrate` | Audit and incrementally fill tooling gaps in an existing repo |
 | `verify-change` | Route verification to the actual owning repository's quality gate instead of guessing commands |
 
 Routine one-line CLI flags belong in `vasco --help`, not bloated wrapper
@@ -70,6 +71,14 @@ and `PreToolUse` hooks:
     unsafe `stash` or inline Git aliases).
   - Fails closed (`exit 2`) if the guardrail runtime cannot execute.
 
+Optional hooks use the public `VASCO_CONFIG` (default
+`/etc/vasco/config.json`) and `VASCO_ROOT` configuration for stable checkout
+discovery. Set `VASCO_MACHINE_ID` and `VASCO_DEPLOYMENT_REVISION_FILE` only
+for a host with corresponding managed deployment policy. For external
+session worktree locations, set `VASCO_SESSION_WORKTREE_ROOT` on the CLI.
+Instance-specific names and config paths belong to the deployment, not the
+portable hooks.
+
 Even if an agent does **not** support `PreToolUse` hooks—or if a user runs
 commands directly from a terminal—Vasco's Git-layer hooks (`vasco guard
 install`) still protect every repository automatically.
@@ -86,7 +95,13 @@ commands backed by `src/spec/` and the zero-dependency
 `src/dsl/spec-contracts.ts` schemas. The optional `specs/vasco-spec.ts`
 config defines areas and custom change kinds. See the
 [SDD design](design/spec-driven-development.md) for the lifecycle.
-`work-item` remains fully supported in API v2 until migration completes.
+The `spec-migrate` skill handles staged migration from existing documentation.
+API v3 uses `vasco spec` for all specification/change workflows.
+
+The default reference material for these skills is the
+[verified examples](../examples/README.md) and [conventions](../conventions/exemplars.md)
+found through `vasco version --format=json`, with optional user-selected
+reference repositories.
 
 ## Extending Vasco in your own ecosystem
 

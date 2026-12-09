@@ -1,6 +1,6 @@
 ---
 name: verify-change
-description: Verify workspace core changes, coordinated changes spanning multiple registered repositories, or closure of a durable work item with each owner's deterministic quality gate and risk-proportional review. For an ordinary single-project change, follow that project's nearest guidance directly.
+description: Verify workspace core changes, coordinated changes spanning multiple registered repositories, or closure of a spec change with each owner's deterministic quality gate and risk-proportional review. For an ordinary single-project change, follow that project's nearest guidance directly.
 ---
 
 # Verify change
@@ -11,7 +11,7 @@ judgment. A stored status, plan checkbox, or archive action is never proof.
 ## Establish scope
 
 1. Use this skill for workspace core changes, multi-repository changes, or
-   durable work-item closure. For an ordinary single-project change, follow
+   spec change closure. For an ordinary single-project change, follow
    that project's nearest `AGENTS.md` directly.
 2. Inspect the diff, identify every owning repository, preserve unrelated dirty
    changes, and verify each repository independently.
@@ -34,7 +34,7 @@ checkout. Do not accept a missing or skipped gate as success.
 - **Low risk**: inspect the complete diff and targeted test evidence in the
   current session.
 - **Medium / routine risk**: run the full gate plus an independent read-only
-  review via the active runtime's native review surface or Cowboy managed review.
+  review via the active runtime's supported read-only review workflow.
 - **High risk**: after deterministic gates pass, request focused independent
   cross-vendor review citing concrete risks and source locations.
 

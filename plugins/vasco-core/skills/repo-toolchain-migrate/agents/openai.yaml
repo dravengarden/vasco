@@ -1,0 +1,4 @@
+interface:
+  display_name: "Migrate Repository Toolchain"
+  short_description: "Audit and incrementally improve repository checks"
+  default_prompt: "Use $repo-toolchain-migrate to audit this repo and plan a verified, incremental tooling migration."

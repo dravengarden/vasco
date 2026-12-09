@@ -21,7 +21,6 @@ import {
   resolveInRepoNoBounce,
   validateClosedObject,
   validateProject,
-  validateWorkItemAdapter,
   validateWorkspaceConfig,
   verifyRegistryParity,
   type JsonValue,
@@ -229,26 +228,6 @@ export const project = defineProject({ kind: "subdir" });
       });
       expect(res.ok).toBe(false);
     }
-  });
-
-  test("validates canonical work-items/dsl.ts adapter and rejects tampered adapters", () => {
-    const good = `import type { ProjectId } from "../project-defs/index.ts";
-import { defineWorkItem, type WorkItem } from "../schema/vasco-dsl/contracts.ts";
-
-/** Typed adapter */
-export function defineWorkspaceWorkItem(item: WorkItem<ProjectId>): WorkItem<ProjectId> {
-    return defineWorkItem(item);
-}
-`;
-    expect(
-      validateWorkItemAdapter(good, "work-items/dsl.ts", "../schema/vasco-dsl/contracts.ts"),
-    ).toEqual([]);
-
-    const tampered = `${good}\nconsole.log("pwn");\n`;
-    expect(
-      validateWorkItemAdapter(tampered, "work-items/dsl.ts", "../schema/vasco-dsl/contracts.ts")
-        .length,
-    ).toBeGreaterThan(0);
   });
 
   test("validateWorkspaceConfig rejects collision with registered project IDs", () => {

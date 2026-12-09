@@ -68,7 +68,7 @@ export function isId(value: JsonValue | undefined): value is string {
   return typeof value === "string" && ID_PATTERN.test(value);
 }
 
-/** Reports whether `value` matches canonical project/work-item ID `/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/`. */
+/** Reports whether `value` matches canonical project ID `/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/`. */
 export function isProjectName(value: JsonValue | undefined): value is string {
   return typeof value === "string" && PROJECT_NAME_PATTERN.test(value);
 }

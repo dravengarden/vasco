@@ -1,0 +1,5 @@
+{
+  "name": "single-repo-ts",
+  "private": true,
+  "type": "module"
+}

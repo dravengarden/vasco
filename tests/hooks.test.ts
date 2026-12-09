@@ -64,22 +64,61 @@ describe("Vasco PreToolUse TypeScript hooks", () => {
     }
   });
 
+  test("protects registered checkouts using the public workspace config or root", () => {
+    const root = mkdtempSync(join(tmpdir(), "vasco-hook-workspace-"));
+    const workspace = join(root, "workspace");
+    const project = join(workspace, "projects", "core");
+    const defs = join(workspace, "project-defs", "core");
+    const config = join(root, "config.json");
+    const env = process.env as Record<string, string | undefined>;
+    const previousConfig = env["VASCO_CONFIG"];
+    const previousRoot = env["VASCO_ROOT"];
+    try {
+      mkdirSync(project, { recursive: true });
+      mkdirSync(defs, { recursive: true });
+      writeFileSync(join(workspace, "vasco.config.ts"), "// workspace marker\n");
+      writeFileSync(join(defs, "project.ts"), "// registration marker\n");
+      writeFileSync(config, JSON.stringify({ paths: { root: workspace } }));
+      expect(Bun.spawnSync(["git", "init", project]).exitCode).toBe(0);
+
+      const edit = (path: string) =>
+        evaluatePreToolUsePayload({
+          cwd: root,
+          tool_name: "Write",
+          tool_input: { file_path: path },
+        });
+      env["VASCO_CONFIG"] = config;
+      delete env["VASCO_ROOT"];
+      expect(edit(join(project, "src.ts")) ?? "").toContain("stable integration checkout");
+      expect(edit(join(root, "outside.txt"))).toBe(null);
+      env["VASCO_CONFIG"] = join(root, "missing-config.json");
+      env["VASCO_ROOT"] = workspace;
+      expect(edit(join(project, "src.ts")) ?? "").toContain("stable integration checkout");
+      expect(edit(join(root, "outside.txt"))).toBe(null);
+      expect(
+        evaluatePreToolUsePayload({
+          cwd: project,
+          tool_name: "Bash",
+          tool_input: { command: "git status" },
+        }),
+      ).toBe(null);
+    } finally {
+      if (previousConfig === undefined) delete env["VASCO_CONFIG"];
+      else env["VASCO_CONFIG"] = previousConfig;
+      if (previousRoot === undefined) delete env["VASCO_ROOT"];
+      else env["VASCO_ROOT"] = previousRoot;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("does not treat / as a stable checkout when no workspace root or config exists", () => {
     const env = process.env as Record<string, string | undefined>;
     const prevVasco = env["VASCO_CONFIG"];
-    const prevLasso = env["LASSO_CONFIG"];
-    const prevColumbus = env["COLUMBUS_CONFIG"];
     const prevVascoRoot = env["VASCO_ROOT"];
-    const prevRoot = env["LASSO_ROOT"];
-    const prevColumbusRoot = env["COLUMBUS_ROOT"];
     const prevCwd = process.cwd();
     try {
       env["VASCO_CONFIG"] = "/nonexistent/vasco-config.json";
-      env["LASSO_CONFIG"] = "/nonexistent/lasso-config.json";
-      env["COLUMBUS_CONFIG"] = "/nonexistent/columbus-config.json";
       delete env["VASCO_ROOT"];
-      delete env["LASSO_ROOT"];
-      delete env["COLUMBUS_ROOT"];
       process.chdir("/tmp");
 
       const safeWrite = evaluatePreToolUsePayload({
@@ -99,16 +138,8 @@ describe("Vasco PreToolUse TypeScript hooks", () => {
       process.chdir(prevCwd);
       if (prevVasco !== undefined) env["VASCO_CONFIG"] = prevVasco;
       else delete env["VASCO_CONFIG"];
-      if (prevLasso !== undefined) env["LASSO_CONFIG"] = prevLasso;
-      else delete env["LASSO_CONFIG"];
-      if (prevColumbus !== undefined) env["COLUMBUS_CONFIG"] = prevColumbus;
-      else delete env["COLUMBUS_CONFIG"];
       if (prevVascoRoot !== undefined) env["VASCO_ROOT"] = prevVascoRoot;
       else delete env["VASCO_ROOT"];
-      if (prevRoot !== undefined) env["LASSO_ROOT"] = prevRoot;
-      else delete env["LASSO_ROOT"];
-      if (prevColumbusRoot !== undefined) env["COLUMBUS_ROOT"] = prevColumbusRoot;
-      else delete env["COLUMBUS_ROOT"];
     }
   });
 });

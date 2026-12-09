@@ -1,7 +1,7 @@
 {
   "name": "vasco-core",
-  "version": "0.2.0",
-  "description": "Operate Vasco projects, durable work items, and cross-project verification.",
+  "version": "0.3.0",
+  "description": "Portable project registry and repository engineering skills: project, repo-bootstrap, repo-toolchain-migrate, verify-change.",
   "author": {
     "name": "dravengarden"
   },
@@ -15,18 +15,20 @@
   "skills": "./skills/",
   "interface": {
     "displayName": "Vasco Core",
-    "shortDescription": "Operate a Vasco multi-repo agent workspace.",
-    "longDescription": "Provides concise workflows for the Vasco project registry, durable work items, and owner-specific verification without duplicating agent task state.",
+    "shortDescription": "Bootstrap, migrate, register, and verify repositories.",
+    "longDescription": "Portable project registry and repository engineering skills: project, repo-bootstrap, repo-toolchain-migrate, verify-change. Reuse verified examples without duplicating agent task state.",
     "developerName": "dravengarden",
     "category": "Developer Tools",
     "capabilities": [
       "Project registry",
-      "Durable work items",
+      "Repository bootstrap",
+      "Toolchain migration",
       "Cross-project verification"
     ],
     "defaultPrompt": [
       "Register or sync a project in this workspace.",
-      "Create or resume a durable work item.",
+      "Plan a new repository toolchain.",
+      "Audit and improve an existing repository toolchain.",
       "Verify this change with each owning project's gate."
     ]
   }

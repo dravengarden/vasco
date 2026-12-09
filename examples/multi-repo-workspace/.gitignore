@@ -1,0 +1,2 @@
+# Seed files ship in the example but belong to independent Git repos after copying.
+/projects/

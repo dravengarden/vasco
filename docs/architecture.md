@@ -38,7 +38,7 @@ Safety does not depend on any single AI vendor or shell wrapper:
 src/
 ├── dsl/          Self-contained static TypeScript DSL library (zero node_modules)
 │   ├── index.ts          Public barrel
-│   ├── contracts.ts      WorkspaceConfig, Project, WorkItem schemas & validators
+│   ├── contracts.ts      WorkspaceConfig and Project schemas & validators
 │   ├── spec-contracts.ts SpecConfig and SpecChange schemas & validators
 │   ├── inert-parser.ts   Static zero-eval TS contract lexer/parser
 │   ├── schema.ts         Closed-object validation, deepFreeze, defineEnum
@@ -52,16 +52,15 @@ src/
 │   ├── root.ts           Workspace root discovery & contract loader
 │   ├── guard.ts          Pure POSIX /bin/sh Git hook installer & verifier
 │   ├── projects.ts       Project registry CRUD, fast-forward updates, index sync
-│   ├── worktree.ts       Cross-repo worktree inventory & conservative GC
-│   └── work-items.ts     Durable Git-tracked work items
+│   └── worktree.ts       Cross-repo worktree inventory & conservative GC
 ├── spec/         Living specs, change lifecycle, digest, index and validation
-├── cli/          Self-repairing flag parser & table/JSON/YAML formatters
+├── cli/          Self-repairing flag parser & table/JSON output
 └── main.ts       CLI router & built-in `vasco hook pre-tool-use`
 
 plugins/
-├── vasco-core/   Portable agent skills (project, work-item, verify-change)
+├── vasco-core/   Portable agent skills (project, repo-bootstrap, repo-toolchain-migrate, verify-change)
 ├── vasco-hooks/  Fail-closed PreToolUse & read-only SessionStart context
-└── vasco-spec/   Portable spec-driven development skill
+└── vasco-spec/   Portable spec and spec-migrate skills
 ```
 
 ## Spec-driven development
@@ -75,9 +74,8 @@ Approval checkpoints and close commits preserve changes in Git history, not
 a separate archive or runtime state mirror.
 
 The optional spec skill teaches right-sizing without blocking edit hooks.
-The SessionStart hook adds a best-effort active-change count. All six
-`work-item` subcommands remain fully supported in API v2 until migration
-completes and an explicit API v3 retirement. See the
+The SessionStart hook adds a best-effort active-change count. API v3 uses
+`vasco spec` as the canonical change workflow. See the
 [SDD design](design/spec-driven-development.md) for details.
 
 ## Nix-first packaging & delivery
@@ -90,6 +88,12 @@ dependencies:
 | `packages.default` | NixOS & Nix-managed Linux / macOS hosts | Thin wrapper stripping `BUN_OPTIONS`, loading an immutable Nix-store `bunfig.toml`, and passing `--no-env-file` so untrusted repo configs can never hijack execution |
 | `packages.standalone` | Non-Nix `x86_64-linux` hosts | Offline single-file baseline glibc executable (`--no-compile-autoload-dotenv`, `--no-compile-autoload-bunfig`) with zero `/nix/store/` links |
 | `devShells.default` | Contributors & CI | Pinned Bun, `tsgo`, `oxlint`, `oxfmt`, `just`, `shellcheck`, and `nixfmt` |
+
+The wrapped distribution ships `examples/` and `conventions/` at
+`share/vasco/` beside the bundled script. `vasco version --format=json`
+advertises `examples-v1` and the corresponding `paths` only when both
+directories exist. They are optional in the standalone executable.
+See [exemplars](../conventions/exemplars.md) for discovery and borrowing.
 
 ## Consumer mirror boundary
 
