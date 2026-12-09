@@ -1,0 +1,2352 @@
+{
+  "documents": [
+    {
+      "name": "living-bom-crlf-containers",
+      "path": "specs/domains/inventory.md",
+      "mode": "living",
+      "text": "﻿Inventory\r\n=========\r\n\r\n## Rules\r\n\r\n  ### req-ab12cd (REQ-42): **Store** `value` ###  \r\nKeep the **exact** value of [an item](#rules).  \t\r\n\r\n#### Details\r\n- Verified-by: `test:tests/items.test.ts::stores item`\r\n- Verified-by: manual:Inspect the receipt\r\n  - ### req-555555: List example\r\n\r\n> ### req-666666: Quoted example\r\n> Verified-by: test:quoted\r\n\r\n    ### req-777777: Indented example\r\n    Verified-by: test:indented\r\n\r\n   ````md\r\n### req-888888: Fenced example\r\n```\r\nVerified-by: test:fenced\r\n~~~~\r\n   `````  \r\n\r\n<!--\r\n### req-999999: Comment example\r\nVerified-by: test:comment\r\n-->\r\n\r\n### req-123456: Preserve *order*\r\nKeep items in insertion order.\t\r\n- Verified-by: `check:verify`\r\n  \r\n## Appendix\r\nNon-normative prose.\r\nVerified-by: story:stories/items.tsx::Example\r\n\r\n",
+      "expected": {
+        "scan": [
+          {
+            "text": "Inventory",
+            "content": "Inventory",
+            "heading": {
+              "level": 1,
+              "text": "Inventory"
+            }
+          },
+          {
+            "text": "========="
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "## Rules",
+            "content": "## Rules",
+            "heading": {
+              "level": 2,
+              "text": "Rules"
+            }
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "  ### req-ab12cd (REQ-42): **Store** `value` ###  ",
+            "content": "### req-ab12cd (REQ-42): **Store** `value` ###  ",
+            "heading": {
+              "level": 3,
+              "text": "req-ab12cd (REQ-42): **Store** `value`"
+            }
+          },
+          {
+            "text": "Keep the **exact** value of [an item](#rules).  \t",
+            "content": "Keep the **exact** value of [an item](#rules).  \t"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "#### Details",
+            "content": "#### Details",
+            "heading": {
+              "level": 4,
+              "text": "Details"
+            }
+          },
+          {
+            "text": "- Verified-by: `test:tests/items.test.ts::stores item`",
+            "content": "Verified-by: `test:tests/items.test.ts::stores item`"
+          },
+          {
+            "text": "- Verified-by: manual:Inspect the receipt",
+            "content": "Verified-by: manual:Inspect the receipt"
+          },
+          {
+            "text": "  - ### req-555555: List example",
+            "content": "### req-555555: List example"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "> ### req-666666: Quoted example"
+          },
+          {
+            "text": "> Verified-by: test:quoted"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "    ### req-777777: Indented example"
+          },
+          {
+            "text": "    Verified-by: test:indented"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "   ````md"
+          },
+          {
+            "text": "### req-888888: Fenced example"
+          },
+          {
+            "text": "```"
+          },
+          {
+            "text": "Verified-by: test:fenced"
+          },
+          {
+            "text": "~~~~"
+          },
+          {
+            "text": "   `````  "
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "<!--"
+          },
+          {
+            "text": "### req-999999: Comment example"
+          },
+          {
+            "text": "Verified-by: test:comment"
+          },
+          {
+            "text": "-->"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "### req-123456: Preserve *order*",
+            "content": "### req-123456: Preserve *order*",
+            "heading": {
+              "level": 3,
+              "text": "req-123456: Preserve *order*"
+            }
+          },
+          {
+            "text": "Keep items in insertion order.\t",
+            "content": "Keep items in insertion order.\t"
+          },
+          {
+            "text": "- Verified-by: `check:verify`",
+            "content": "Verified-by: `check:verify`"
+          },
+          {
+            "text": "  "
+          },
+          {
+            "text": "## Appendix",
+            "content": "## Appendix",
+            "heading": {
+              "level": 2,
+              "text": "Appendix"
+            }
+          },
+          {
+            "text": "Non-normative prose.",
+            "content": "Non-normative prose."
+          },
+          {
+            "text": "Verified-by: story:stories/items.tsx::Example",
+            "content": "Verified-by: story:stories/items.tsx::Example"
+          },
+          {
+            "text": ""
+          }
+        ],
+        "parsed": {
+          "title": "Inventory",
+          "lineCount": 39,
+          "requirements": [
+            {
+              "id": "req-ab12cd",
+              "title": "**Store** `value`",
+              "legacyAlias": "REQ-42",
+              "path": "specs/domains/inventory.md",
+              "line": 6,
+              "endLine": 30,
+              "markdown": "  ### req-ab12cd (REQ-42): **Store** `value` ###  \nKeep the **exact** value of [an item](#rules).  \t\n\n#### Details\n- Verified-by: `test:tests/items.test.ts::stores item`\n- Verified-by: manual:Inspect the receipt\n  - ### req-555555: List example\n\n> ### req-666666: Quoted example\n> Verified-by: test:quoted\n\n    ### req-777777: Indented example\n    Verified-by: test:indented\n\n   ````md\n### req-888888: Fenced example\n```\nVerified-by: test:fenced\n~~~~\n   `````  \n\n<!--\n### req-999999: Comment example\nVerified-by: test:comment\n-->\n",
+              "body": "Keep the **exact** value of [an item](#rules).  \t\n\n#### Details\n- Verified-by: `test:tests/items.test.ts::stores item`\n- Verified-by: manual:Inspect the receipt\n  - ### req-555555: List example\n\n> ### req-666666: Quoted example\n> Verified-by: test:quoted\n\n    ### req-777777: Indented example\n    Verified-by: test:indented\n\n   ````md\n### req-888888: Fenced example\n```\nVerified-by: test:fenced\n~~~~\n   `````  \n\n<!--\n### req-999999: Comment example\nVerified-by: test:comment\n-->\n",
+              "anchors": [
+                {
+                  "kind": "test",
+                  "value": "tests/items.test.ts::stores item",
+                  "path": "specs/domains/inventory.md",
+                  "line": 10
+                },
+                {
+                  "kind": "manual",
+                  "value": "Inspect the receipt",
+                  "path": "specs/domains/inventory.md",
+                  "line": 11
+                }
+              ]
+            },
+            {
+              "id": "req-123456",
+              "title": "Preserve *order*",
+              "path": "specs/domains/inventory.md",
+              "line": 32,
+              "endLine": 34,
+              "markdown": "### req-123456: Preserve *order*\nKeep items in insertion order.\t\n- Verified-by: `check:verify`\n",
+              "body": "Keep items in insertion order.\t\n- Verified-by: `check:verify`\n",
+              "anchors": [
+                {
+                  "kind": "check",
+                  "value": "verify",
+                  "path": "specs/domains/inventory.md",
+                  "line": 34
+                }
+              ]
+            }
+          ],
+          "deltas": [],
+          "anchors": [
+            {
+              "kind": "test",
+              "value": "tests/items.test.ts::stores item",
+              "path": "specs/domains/inventory.md",
+              "line": 10
+            },
+            {
+              "kind": "manual",
+              "value": "Inspect the receipt",
+              "path": "specs/domains/inventory.md",
+              "line": 11
+            },
+            {
+              "kind": "check",
+              "value": "verify",
+              "path": "specs/domains/inventory.md",
+              "line": 34
+            },
+            {
+              "kind": "story",
+              "value": "stories/items.tsx::Example",
+              "path": "specs/domains/inventory.md",
+              "line": 38
+            }
+          ],
+          "diagnostics": []
+        },
+        "normalized": "Inventory\n=========\n\n## Rules\n\n  ### req-ab12cd (REQ-42): **Store** `value` ###\nKeep the **exact** value of [an item](#rules).\n\n#### Details\n- Verified-by: `test:tests/items.test.ts::stores item`\n- Verified-by: manual:Inspect the receipt\n  - ### req-555555: List example\n\n> ### req-666666: Quoted example\n> Verified-by: test:quoted\n\n    ### req-777777: Indented example\n    Verified-by: test:indented\n\n   ````md\n### req-888888: Fenced example\n```\nVerified-by: test:fenced\n~~~~\n   `````\n\n<!--\n### req-999999: Comment example\nVerified-by: test:comment\n-->\n\n### req-123456: Preserve *order*\nKeep items in insertion order.\n- Verified-by: `check:verify`\n\n## Appendix\nNon-normative prose.\nVerified-by: story:stories/items.tsx::Example\n",
+        "hashes": [
+          {
+            "id": "req-ab12cd",
+            "hash": "aeb81866b887",
+            "byteHash": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "hash": "efd236af98c3",
+            "byteHash": "efd236af98c3"
+          }
+        ]
+      }
+    },
+    {
+      "name": "change-delta-boundaries",
+      "path": "specs/changes/chg-abcdef-inventory/spec.md",
+      "mode": "change",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "expected": {
+        "scan": [
+          {
+            "text": "# Inventory update  ",
+            "content": "# Inventory update  ",
+            "heading": {
+              "level": 1,
+              "text": "Inventory update"
+            }
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "## Delta",
+            "content": "## Delta",
+            "heading": {
+              "level": 2,
+              "text": "Delta"
+            }
+          },
+          {
+            "text": "~~~markdown"
+          },
+          {
+            "text": "### ADDED req-444444: Example"
+          },
+          {
+            "text": "Verified-by: test:fenced"
+          },
+          {
+            "text": "```"
+          },
+          {
+            "text": "~~~"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "### ADDED req-234567: Add **label**  ",
+            "content": "### ADDED req-234567: Add **label**  ",
+            "heading": {
+              "level": 3,
+              "text": "ADDED req-234567: Add **label**"
+            }
+          },
+          {
+            "text": "Persist a `label`.\t",
+            "content": "Persist a `label`.\t"
+          },
+          {
+            "text": "- Verified-by: `story:stories/items.tsx::Example`",
+            "content": "Verified-by: `story:stories/items.tsx::Example`"
+          },
+          {
+            "text": "#### Notes",
+            "content": "#### Notes",
+            "heading": {
+              "level": 4,
+              "text": "Notes"
+            }
+          },
+          {
+            "text": "- Verified-by: check:verify",
+            "content": "Verified-by: check:verify"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value",
+            "content": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value",
+            "heading": {
+              "level": 3,
+              "text": "MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value"
+            }
+          },
+          {
+            "text": "Keep the updated value.",
+            "content": "Keep the updated value."
+          },
+          {
+            "text": "- Verified-by: test:tests/items.test.ts::stores item",
+            "content": "Verified-by: test:tests/items.test.ts::stores item"
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*",
+            "content": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*",
+            "heading": {
+              "level": 3,
+              "text": "REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*"
+            }
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "## Rationale",
+            "content": "## Rationale",
+            "heading": {
+              "level": 2,
+              "text": "Rationale"
+            }
+          },
+          {
+            "text": "Changes outside the delta.  ",
+            "content": "Changes outside the delta.  "
+          },
+          {
+            "text": ""
+          }
+        ],
+        "parsed": {
+          "title": "Inventory update",
+          "lineCount": 24,
+          "requirements": [],
+          "deltas": [
+            {
+              "id": "req-234567",
+              "title": "Add **label**",
+              "path": "specs/changes/chg-abcdef-inventory/spec.md",
+              "line": 10,
+              "endLine": 14,
+              "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+              "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+              "anchors": [
+                {
+                  "kind": "story",
+                  "value": "stories/items.tsx::Example",
+                  "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                  "line": 12
+                },
+                {
+                  "kind": "check",
+                  "value": "verify",
+                  "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                  "line": 14
+                }
+              ],
+              "operation": "ADDED"
+            },
+            {
+              "id": "req-ab12cd",
+              "title": "**Store** a value",
+              "legacyAlias": "REQ-42",
+              "path": "specs/changes/chg-abcdef-inventory/spec.md",
+              "line": 16,
+              "endLine": 18,
+              "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+              "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+              "anchors": [
+                {
+                  "kind": "test",
+                  "value": "tests/items.test.ts::stores item",
+                  "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                  "line": 18
+                }
+              ],
+              "operation": "MODIFIED",
+              "baseline": "aeb81866b887"
+            },
+            {
+              "id": "req-123456",
+              "title": "Preserve *order*",
+              "path": "specs/changes/chg-abcdef-inventory/spec.md",
+              "line": 20,
+              "endLine": 20,
+              "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+              "body": "",
+              "anchors": [],
+              "operation": "REMOVED",
+              "baseline": "efd236af98c3"
+            }
+          ],
+          "anchors": [
+            {
+              "kind": "story",
+              "value": "stories/items.tsx::Example",
+              "path": "specs/changes/chg-abcdef-inventory/spec.md",
+              "line": 12
+            },
+            {
+              "kind": "check",
+              "value": "verify",
+              "path": "specs/changes/chg-abcdef-inventory/spec.md",
+              "line": 14
+            },
+            {
+              "kind": "test",
+              "value": "tests/items.test.ts::stores item",
+              "path": "specs/changes/chg-abcdef-inventory/spec.md",
+              "line": 18
+            }
+          ],
+          "diagnostics": []
+        },
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "hashes": [
+          {
+            "id": "req-234567",
+            "hash": "68c78edfb898",
+            "byteHash": "68c78edfb898"
+          },
+          {
+            "id": "req-ab12cd",
+            "hash": "baaac217ddc4",
+            "byteHash": "baaac217ddc4"
+          },
+          {
+            "id": "req-123456",
+            "hash": "b67464c91e45",
+            "byteHash": "b67464c91e45"
+          }
+        ]
+      }
+    },
+    {
+      "name": "living-invalid-and-unclosed-fence",
+      "path": "specs/domains/invalid.md",
+      "mode": "living",
+      "text": "# Invalid examples\n### req-io12lu: Invalid ID\nVerified-by: test:\n### req-345678: Valid heading\nVerified-by: unknown:anchor\n#### Nested heading\n\nSecond section\n--------------\n### req-456789: Last block\n````\n### req-567890: Not a block\n```",
+      "expected": {
+        "scan": [
+          {
+            "text": "# Invalid examples",
+            "content": "# Invalid examples",
+            "heading": {
+              "level": 1,
+              "text": "Invalid examples"
+            }
+          },
+          {
+            "text": "### req-io12lu: Invalid ID",
+            "content": "### req-io12lu: Invalid ID",
+            "heading": {
+              "level": 3,
+              "text": "req-io12lu: Invalid ID"
+            }
+          },
+          {
+            "text": "Verified-by: test:",
+            "content": "Verified-by: test:"
+          },
+          {
+            "text": "### req-345678: Valid heading",
+            "content": "### req-345678: Valid heading",
+            "heading": {
+              "level": 3,
+              "text": "req-345678: Valid heading"
+            }
+          },
+          {
+            "text": "Verified-by: unknown:anchor",
+            "content": "Verified-by: unknown:anchor"
+          },
+          {
+            "text": "#### Nested heading",
+            "content": "#### Nested heading",
+            "heading": {
+              "level": 4,
+              "text": "Nested heading"
+            }
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "Second section",
+            "content": "Second section",
+            "heading": {
+              "level": 2,
+              "text": "Second section"
+            }
+          },
+          {
+            "text": "--------------"
+          },
+          {
+            "text": "### req-456789: Last block",
+            "content": "### req-456789: Last block",
+            "heading": {
+              "level": 3,
+              "text": "req-456789: Last block"
+            }
+          },
+          {
+            "text": "````"
+          },
+          {
+            "text": "### req-567890: Not a block"
+          },
+          {
+            "text": "```"
+          }
+        ],
+        "parsed": {
+          "title": "Invalid examples",
+          "lineCount": 13,
+          "requirements": [
+            {
+              "id": "req-345678",
+              "title": "Valid heading",
+              "path": "specs/domains/invalid.md",
+              "line": 4,
+              "endLine": 6,
+              "markdown": "### req-345678: Valid heading\nVerified-by: unknown:anchor\n#### Nested heading\n",
+              "body": "Verified-by: unknown:anchor\n#### Nested heading\n",
+              "anchors": []
+            },
+            {
+              "id": "req-456789",
+              "title": "Last block",
+              "path": "specs/domains/invalid.md",
+              "line": 10,
+              "endLine": 13,
+              "markdown": "### req-456789: Last block\n````\n### req-567890: Not a block\n```\n",
+              "body": "````\n### req-567890: Not a block\n```\n",
+              "anchors": []
+            }
+          ],
+          "deltas": [],
+          "anchors": [],
+          "diagnostics": [
+            {
+              "code": "INVALID_ANCHOR",
+              "severity": "error",
+              "file": "specs/domains/invalid.md",
+              "field": "line 3",
+              "message": "Verified-by must name a supported, non-empty anchor.",
+              "fix": "Use test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>."
+            },
+            {
+              "code": "INVALID_ANCHOR",
+              "severity": "error",
+              "file": "specs/domains/invalid.md",
+              "field": "line 5",
+              "message": "Verified-by must name a supported, non-empty anchor.",
+              "fix": "Use test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>."
+            },
+            {
+              "code": "INVALID_REQUIREMENT_HEADING",
+              "severity": "error",
+              "file": "specs/domains/invalid.md",
+              "field": "line 2",
+              "message": "Invalid normative heading syntax.",
+              "fix": "Use ### req-<6char> (optional legacy alias): <title>."
+            }
+          ]
+        },
+        "normalized": "# Invalid examples\n### req-io12lu: Invalid ID\nVerified-by: test:\n### req-345678: Valid heading\nVerified-by: unknown:anchor\n#### Nested heading\n\nSecond section\n--------------\n### req-456789: Last block\n````\n### req-567890: Not a block\n```\n",
+        "hashes": [
+          {
+            "id": "req-345678",
+            "hash": "f25f4805f118",
+            "byteHash": "f25f4805f118"
+          },
+          {
+            "id": "req-456789",
+            "hash": "86fc4cb4882e",
+            "byteHash": "86fc4cb4882e"
+          }
+        ]
+      }
+    },
+    {
+      "name": "change-invalid-headings",
+      "path": "specs/changes/chg-abcdef-inventory/spec.md",
+      "mode": "change",
+      "text": "# Invalid delta\n\n### MODIFIED req-ab12cd: No baseline\n### REMOVED req-123456 @ sha256:ABCDEF123456: Uppercase\n### ADDED req-234567 (REQ-43): Valid delta\nVerified-by: `manual:`\n",
+      "expected": {
+        "scan": [
+          {
+            "text": "# Invalid delta",
+            "content": "# Invalid delta",
+            "heading": {
+              "level": 1,
+              "text": "Invalid delta"
+            }
+          },
+          {
+            "text": ""
+          },
+          {
+            "text": "### MODIFIED req-ab12cd: No baseline",
+            "content": "### MODIFIED req-ab12cd: No baseline",
+            "heading": {
+              "level": 3,
+              "text": "MODIFIED req-ab12cd: No baseline"
+            }
+          },
+          {
+            "text": "### REMOVED req-123456 @ sha256:ABCDEF123456: Uppercase",
+            "content": "### REMOVED req-123456 @ sha256:ABCDEF123456: Uppercase",
+            "heading": {
+              "level": 3,
+              "text": "REMOVED req-123456 @ sha256:ABCDEF123456: Uppercase"
+            }
+          },
+          {
+            "text": "### ADDED req-234567 (REQ-43): Valid delta",
+            "content": "### ADDED req-234567 (REQ-43): Valid delta",
+            "heading": {
+              "level": 3,
+              "text": "ADDED req-234567 (REQ-43): Valid delta"
+            }
+          },
+          {
+            "text": "Verified-by: `manual:`",
+            "content": "Verified-by: `manual:`"
+          }
+        ],
+        "parsed": {
+          "title": "Invalid delta",
+          "lineCount": 6,
+          "requirements": [],
+          "deltas": [
+            {
+              "id": "req-234567",
+              "title": "Valid delta",
+              "legacyAlias": "REQ-43",
+              "path": "specs/changes/chg-abcdef-inventory/spec.md",
+              "line": 5,
+              "endLine": 6,
+              "markdown": "### ADDED req-234567 (REQ-43): Valid delta\nVerified-by: `manual:`\n",
+              "body": "Verified-by: `manual:`\n",
+              "anchors": [],
+              "operation": "ADDED"
+            }
+          ],
+          "anchors": [],
+          "diagnostics": [
+            {
+              "code": "INVALID_ANCHOR",
+              "severity": "error",
+              "file": "specs/changes/chg-abcdef-inventory/spec.md",
+              "field": "line 6",
+              "message": "Verified-by must name a supported, non-empty anchor.",
+              "fix": "Use test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>."
+            },
+            {
+              "code": "INVALID_DELTA_HEADING",
+              "severity": "error",
+              "file": "specs/changes/chg-abcdef-inventory/spec.md",
+              "field": "line 3",
+              "message": "Invalid normative heading syntax.",
+              "fix": "Use ### ADDED req-<6char>: <title>, or ### MODIFIED/REMOVED req-<6char> @ sha256:<12-hex>: <title>."
+            },
+            {
+              "code": "INVALID_DELTA_HEADING",
+              "severity": "error",
+              "file": "specs/changes/chg-abcdef-inventory/spec.md",
+              "field": "line 4",
+              "message": "Invalid normative heading syntax.",
+              "fix": "Use ### ADDED req-<6char>: <title>, or ### MODIFIED/REMOVED req-<6char> @ sha256:<12-hex>: <title>."
+            }
+          ]
+        },
+        "normalized": "# Invalid delta\n\n### MODIFIED req-ab12cd: No baseline\n### REMOVED req-123456 @ sha256:ABCDEF123456: Uppercase\n### ADDED req-234567 (REQ-43): Valid delta\nVerified-by: `manual:`\n",
+        "hashes": [
+          {
+            "id": "req-234567",
+            "hash": "6a18645f7788",
+            "byteHash": "6a18645f7788"
+          }
+        ]
+      }
+    }
+  ],
+  "digests": [
+    {
+      "name": "draft",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ]
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "byteDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Draft",
+        "parsedDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "parsedState": "Draft",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ]
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "approved",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "byteDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Approved",
+        "parsedDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "parsedState": "Approved",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "normalized-and-reordered-governance",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Retitled after review",
+        "kind": "feature",
+        "areas": [
+          "core",
+          "text"
+        ],
+        "targets": [
+          "specs/domains/inventory.md",
+          "specs/ui/display.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "adr-storage",
+          "chg-123456"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Retitled after review\",\n  kind: \"feature\",\n  areas: [\"core\", \"text\"],\n  targets: [\"specs/domains/inventory.md\", \"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"adr-storage\", \"chg-123456\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "byteDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Approved",
+        "parsedDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "parsedState": "Approved",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Retitled after review",
+          "kind": "feature",
+          "areas": [
+            "core",
+            "text"
+          ],
+          "targets": [
+            "specs/domains/inventory.md",
+            "specs/ui/display.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "adr-storage",
+            "chg-123456"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "amendment-intent",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        },
+        "amendments": [
+          {
+            "reason": "Clarify the example",
+            "at": "2000-01-03T00:00:00Z",
+            "priorDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50"
+          }
+        ]
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    },\n  ],\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "byteDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Amended",
+        "parsedDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+        "parsedState": "Amended",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          },
+          "amendments": [
+            {
+              "reason": "Clarify the example",
+              "at": "2000-01-03T00:00:00Z",
+              "priorDigest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50"
+            }
+          ]
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "content-amendment",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add *label*  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add *label*\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:60bf2cc6e68b27edbd597a5e23c9ead7c6906cbd37625c4ecfbf065838ac9fd0",
+        "byteDigest": "sha256:60bf2cc6e68b27edbd597a5e23c9ead7c6906cbd37625c4ecfbf065838ac9fd0",
+        "requirementHash": "a3b42c47cd76",
+        "requirementByteHash": "a3b42c47cd76",
+        "state": "Amended",
+        "parsedDigest": "sha256:60bf2cc6e68b27edbd597a5e23c9ead7c6906cbd37625c4ecfbf065838ac9fd0",
+        "parsedState": "Amended",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add *label*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add *label*  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "id-amendment",
+      "dir": "specs/changes/chg-123456-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-123456",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:f846e3f30825dcb5cfa68fb84944adbaf90e3cea5a2743fc646c8a43bbc40214",
+        "byteDigest": "sha256:f846e3f30825dcb5cfa68fb84944adbaf90e3cea5a2743fc646c8a43bbc40214",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Amended",
+        "parsedDigest": "sha256:f846e3f30825dcb5cfa68fb84944adbaf90e3cea5a2743fc646c8a43bbc40214",
+        "parsedState": "Amended",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-123456",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-123456-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-123456-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-123456-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-123456-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-123456-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-123456-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-123456-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-123456-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-123456-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "kind-amendment",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "bug",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"bug\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:36ef5ed9a85ae2359cd8832f4f34b0edaaa477cc1860758d3f19ec7c9ff9d9e9",
+        "byteDigest": "sha256:36ef5ed9a85ae2359cd8832f4f34b0edaaa477cc1860758d3f19ec7c9ff9d9e9",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Amended",
+        "parsedDigest": "sha256:36ef5ed9a85ae2359cd8832f4f34b0edaaa477cc1860758d3f19ec7c9ff9d9e9",
+        "parsedState": "Amended",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "bug",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "area-amendment",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:1c78190975a6ea4d7498bccde2200092fae9984b97cbbac8cd130c3d1e7b7468",
+        "byteDigest": "sha256:1c78190975a6ea4d7498bccde2200092fae9984b97cbbac8cd130c3d1e7b7468",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Amended",
+        "parsedDigest": "sha256:1c78190975a6ea4d7498bccde2200092fae9984b97cbbac8cd130c3d1e7b7468",
+        "parsedState": "Amended",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "target-amendment",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:ecabdcfa1ac1c9ac026267f6809926921139ceeb2744bf3c25dd120288858d9b",
+        "byteDigest": "sha256:ecabdcfa1ac1c9ac026267f6809926921139ceeb2744bf3c25dd120288858d9b",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Amended",
+        "parsedDigest": "sha256:ecabdcfa1ac1c9ac026267f6809926921139ceeb2744bf3c25dd120288858d9b",
+        "parsedState": "Amended",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "reference-amendment",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿# Inventory update  \r\n\r\n## Delta\r\n~~~markdown\r\n### ADDED req-444444: Example\r\nVerified-by: test:fenced\r\n```\r\n~~~\r\n\r\n### ADDED req-234567: Add **label**  \r\nPersist a `label`.\t\r\n- Verified-by: `story:stories/items.tsx::Example`\r\n#### Notes\r\n- Verified-by: check:verify\r\n\r\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\r\nKeep the updated value.\r\n- Verified-by: test:tests/items.test.ts::stores item\r\n\r\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\r\n\r\n## Rationale\r\nChanges outside the delta.  \r\n\r\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "adr-storage"
+        ],
+        "approved": {
+          "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+          "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+          "at": "2000-01-02T00:00:00Z",
+          "by": "Fixture Reviewer"
+        }
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"adr-storage\"],\n  approved: {\n    digest: \"sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50\",\n    blob: \"8147be48777de3c1b540d87dc46b987a1dd0dfd1\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "expected": {
+        "normalized": "# Inventory update\n\n## Delta\n~~~markdown\n### ADDED req-444444: Example\nVerified-by: test:fenced\n```\n~~~\n\n### ADDED req-234567: Add **label**\nPersist a `label`.\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n\n### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n\n### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n\n## Rationale\nChanges outside the delta.\n",
+        "digest": "sha256:534e1c0d8bbf2609586321229f87b6e690682e73ae1548c05ccc201c9cfe5a31",
+        "byteDigest": "sha256:534e1c0d8bbf2609586321229f87b6e690682e73ae1548c05ccc201c9cfe5a31",
+        "requirementHash": "9340aabbdd26",
+        "requirementByteHash": "9340aabbdd26",
+        "state": "Amended",
+        "parsedDigest": "sha256:534e1c0d8bbf2609586321229f87b6e690682e73ae1548c05ccc201c9cfe5a31",
+        "parsedState": "Amended",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "adr-storage"
+          ],
+          "approved": {
+            "digest": "sha256:11092f02952ce52fe614fdfb6c4ce0efbad72b4f4cb0fc0ce5b89592a57cde50",
+            "blob": "8147be48777de3c1b540d87dc46b987a1dd0dfd1",
+            "at": "2000-01-02T00:00:00Z",
+            "by": "Fixture Reviewer"
+          }
+        },
+        "parsedDeltas": [
+          {
+            "id": "req-234567",
+            "title": "Add **label**",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 10,
+            "endLine": 14,
+            "markdown": "### ADDED req-234567: Add **label**  \nPersist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "body": "Persist a `label`.\t\n- Verified-by: `story:stories/items.tsx::Example`\n#### Notes\n- Verified-by: check:verify\n",
+            "anchors": [
+              {
+                "kind": "story",
+                "value": "stories/items.tsx::Example",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 12
+              },
+              {
+                "kind": "check",
+                "value": "verify",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 14
+              }
+            ],
+            "operation": "ADDED"
+          },
+          {
+            "id": "req-ab12cd",
+            "title": "**Store** a value",
+            "legacyAlias": "REQ-42",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 16,
+            "endLine": 18,
+            "markdown": "### MODIFIED req-ab12cd (REQ-42) @ sha256:aeb81866b887: **Store** a value\nKeep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "body": "Keep the updated value.\n- Verified-by: test:tests/items.test.ts::stores item\n",
+            "anchors": [
+              {
+                "kind": "test",
+                "value": "tests/items.test.ts::stores item",
+                "path": "specs/changes/chg-abcdef-inventory/spec.md",
+                "line": 18
+              }
+            ],
+            "operation": "MODIFIED",
+            "baseline": "aeb81866b887"
+          },
+          {
+            "id": "req-123456",
+            "title": "Preserve *order*",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 20,
+            "endLine": 20,
+            "markdown": "### REMOVED req-123456 @ sha256:efd236af98c3: Preserve *order*\n",
+            "body": "",
+            "anchors": [],
+            "operation": "REMOVED",
+            "baseline": "efd236af98c3"
+          }
+        ],
+        "parsedAnchors": [
+          {
+            "kind": "story",
+            "value": "stories/items.tsx::Example",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 12
+          },
+          {
+            "kind": "check",
+            "value": "verify",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 14
+          },
+          {
+            "kind": "test",
+            "value": "tests/items.test.ts::stores item",
+            "path": "specs/changes/chg-abcdef-inventory/spec.md",
+            "line": 18
+          }
+        ],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "composed-unicode",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "# Café\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ]
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n});\n",
+      "expected": {
+        "normalized": "# Café\n",
+        "digest": "sha256:a9973ecca91153747f1b19b5f4dba2a54a19e6c8105f67bba034160cedda498b",
+        "byteDigest": "sha256:a9973ecca91153747f1b19b5f4dba2a54a19e6c8105f67bba034160cedda498b",
+        "requirementHash": "a7fce7803cb6",
+        "requirementByteHash": "a7fce7803cb6",
+        "state": "Draft",
+        "parsedDigest": "sha256:a9973ecca91153747f1b19b5f4dba2a54a19e6c8105f67bba034160cedda498b",
+        "parsedState": "Draft",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ]
+        },
+        "parsedDeltas": [],
+        "parsedAnchors": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "decomposed-unicode",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "# Café\n",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ]
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n});\n",
+      "expected": {
+        "normalized": "# Café\n",
+        "digest": "sha256:0273a2b3e89813d823d51a2de6bcc04dcbdd06dcadaa97071a9e88a68651252a",
+        "byteDigest": "sha256:0273a2b3e89813d823d51a2de6bcc04dcbdd06dcadaa97071a9e88a68651252a",
+        "requirementHash": "243ef9eaaef0",
+        "requirementByteHash": "243ef9eaaef0",
+        "state": "Draft",
+        "parsedDigest": "sha256:0273a2b3e89813d823d51a2de6bcc04dcbdd06dcadaa97071a9e88a68651252a",
+        "parsedState": "Draft",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ]
+        },
+        "parsedDeltas": [],
+        "parsedAnchors": [],
+        "diagnostics": []
+      }
+    },
+    {
+      "name": "double-bom-and-non-ascii-space",
+      "dir": "specs/changes/chg-abcdef-inventory",
+      "text": "﻿﻿Text \t\r\n\r",
+      "meta": {
+        "version": 1,
+        "id": "chg-abcdef",
+        "title": "Inventory update",
+        "kind": "feature",
+        "areas": [
+          "text",
+          "core"
+        ],
+        "targets": [
+          "specs/ui/display.md",
+          "specs/domains/inventory.md"
+        ],
+        "created": "2000-01-01T00:00:00Z",
+        "refs": [
+          "chg-123456",
+          "adr-storage"
+        ]
+      },
+      "metadata": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-abcdef\",\n  title: \"Inventory update\",\n  kind: \"feature\",\n  areas: [\"text\", \"core\"],\n  targets: [\"specs/ui/display.md\", \"specs/domains/inventory.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-123456\", \"adr-storage\"],\n});\n",
+      "expected": {
+        "normalized": "﻿Text \n",
+        "digest": "sha256:86a2ba1bf3899ff6f90b5b8b1429fac1fe1b99a57addf6812a5f5e4d65dc7d6f",
+        "byteDigest": "sha256:86a2ba1bf3899ff6f90b5b8b1429fac1fe1b99a57addf6812a5f5e4d65dc7d6f",
+        "requirementHash": "18c9372d279f",
+        "requirementByteHash": "18c9372d279f",
+        "state": "Draft",
+        "parsedDigest": "sha256:86a2ba1bf3899ff6f90b5b8b1429fac1fe1b99a57addf6812a5f5e4d65dc7d6f",
+        "parsedState": "Draft",
+        "parsedMeta": {
+          "version": 1,
+          "id": "chg-abcdef",
+          "title": "Inventory update",
+          "kind": "feature",
+          "areas": [
+            "text",
+            "core"
+          ],
+          "targets": [
+            "specs/ui/display.md",
+            "specs/domains/inventory.md"
+          ],
+          "created": "2000-01-01T00:00:00Z",
+          "refs": [
+            "chg-123456",
+            "adr-storage"
+          ]
+        },
+        "parsedDeltas": [],
+        "parsedAnchors": [],
+        "diagnostics": []
+      }
+    }
+  ]
+}

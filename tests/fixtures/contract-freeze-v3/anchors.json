@@ -1,0 +1,798 @@
+[
+  {
+    "name": "rust-modules-attributes-and-relocation",
+    "files": {
+      "rust/Cargo.toml": "[package]\nname = \"sample-crate\"\nversion = \"1.0.0\"\n",
+      "rust/src/catalog.rs": "#[cfg(test)]\nmod tests {\n  #[test] fn loads_item() {}\n  #[test] #[ignore] fn ignored_item() {}\n  #[cfg_attr(feature = \"slow\", ignore)] #[test] fn conditional_ignore() {}\n  mod nested {\n    #[tokio::test] async fn loads_nested() {}\n    #[sqlx::test] async fn stores_item() {}\n  }\n  // #[test] fn commented() {}\n  const EXAMPLE: &str = r#\"#[test] fn string_only() {}\"#;\n}",
+      "rust/tests/smoke.rs": "#[test] fn loads_item() {}\n",
+      "rust/README.md": "# Not a source file\n"
+    },
+    "anchors": [
+      {
+        "kind": "test",
+        "value": "rust/src/catalog.rs::loads_item",
+        "path": "specs/domains/inventory.md",
+        "line": 1
+      },
+      {
+        "kind": "test",
+        "value": "sample_crate::catalog::tests::loads_item",
+        "path": "specs/domains/inventory.md",
+        "line": 2
+      },
+      {
+        "kind": "test",
+        "value": "sample-crate::catalog::loads_item",
+        "path": "specs/domains/inventory.md",
+        "line": 3
+      },
+      {
+        "kind": "test",
+        "value": "catalog::tests::nested::loads_nested",
+        "path": "specs/domains/inventory.md",
+        "line": 4
+      },
+      {
+        "kind": "test",
+        "value": "sample_crate::src::catalog::tests::nested::stores_item",
+        "path": "specs/domains/inventory.md",
+        "line": 5
+      },
+      {
+        "kind": "test",
+        "value": "rust/tests/smoke.rs::loads_item",
+        "path": "specs/domains/inventory.md",
+        "line": 6
+      },
+      {
+        "kind": "test",
+        "value": "loads_item",
+        "path": "specs/domains/inventory.md",
+        "line": 7
+      },
+      {
+        "kind": "test",
+        "value": "rust/old.rs::loads_nested",
+        "path": "specs/domains/inventory.md",
+        "line": 8
+      },
+      {
+        "kind": "test",
+        "value": "rust/src/catalog.rs::ignored_item",
+        "path": "specs/domains/inventory.md",
+        "line": 9
+      },
+      {
+        "kind": "test",
+        "value": "conditional_ignore",
+        "path": "specs/domains/inventory.md",
+        "line": 10
+      },
+      {
+        "kind": "test",
+        "value": "commented",
+        "path": "specs/domains/inventory.md",
+        "line": 11
+      },
+      {
+        "kind": "test",
+        "value": "string_only",
+        "path": "specs/domains/inventory.md",
+        "line": 12
+      },
+      {
+        "kind": "test",
+        "value": "rust/src/catalog.rs::not_present",
+        "path": "specs/domains/inventory.md",
+        "line": 13
+      }
+    ],
+    "expected": {
+      "sources": {
+        "rust/Cargo.toml": true,
+        "rust/src/catalog.rs": true,
+        "rust/tests/smoke.rs": true,
+        "rust/README.md": false
+      },
+      "outcomes": [
+        {
+          "line": 1,
+          "identity": "test:rust/src/catalog.rs::loads_item",
+          "resolved": true
+        },
+        {
+          "line": 2,
+          "identity": "test:sample_crate::catalog::tests::loads_item",
+          "resolved": true
+        },
+        {
+          "line": 3,
+          "identity": "test:sample-crate::catalog::loads_item",
+          "resolved": true
+        },
+        {
+          "line": 4,
+          "identity": "test:catalog::tests::nested::loads_nested",
+          "resolved": true
+        },
+        {
+          "line": 5,
+          "identity": "test:sample_crate::src::catalog::tests::nested::stores_item",
+          "resolved": true
+        },
+        {
+          "line": 6,
+          "identity": "test:rust/tests/smoke.rs::loads_item",
+          "resolved": true
+        },
+        {
+          "line": 7,
+          "identity": "test:loads_item",
+          "resolved": false
+        },
+        {
+          "line": 8,
+          "identity": "test:rust/old.rs::loads_nested",
+          "resolved": false
+        },
+        {
+          "line": 9,
+          "identity": "test:rust/src/catalog.rs::ignored_item",
+          "resolved": false
+        },
+        {
+          "line": 10,
+          "identity": "test:conditional_ignore",
+          "resolved": false
+        },
+        {
+          "line": 11,
+          "identity": "test:commented",
+          "resolved": false
+        },
+        {
+          "line": 12,
+          "identity": "test:string_only",
+          "resolved": false
+        },
+        {
+          "line": 13,
+          "identity": "test:rust/src/catalog.rs::not_present",
+          "resolved": false
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "AMBIGUOUS_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 7",
+          "message": "Test identity could not be resolved uniquely: loads_item.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "RELOCATED_TEST_ANCHOR",
+          "severity": "warning",
+          "file": "specs/domains/inventory.md",
+          "field": "line 8",
+          "message": "Test moved to rust/src/catalog.rs.",
+          "fix": "Run vasco spec check --fix-anchors to update the file hint."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 9",
+          "message": "Test identity could not be resolved uniquely: rust/src/catalog.rs::ignored_item.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 10",
+          "message": "Test identity could not be resolved uniquely: conditional_ignore.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 11",
+          "message": "Test identity could not be resolved uniquely: commented.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 12",
+          "message": "Test identity could not be resolved uniquely: string_only.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 13",
+          "message": "Test identity could not be resolved uniquely: rust/src/catalog.rs::not_present.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        }
+      ],
+      "fixes": [
+        {
+          "path": "specs/domains/inventory.md",
+          "line": 8,
+          "from": "test:rust/old.rs::loads_nested",
+          "to": "test:rust/src/catalog.rs::loads_nested"
+        }
+      ]
+    }
+  },
+  {
+    "name": "javascript-typescript-suites-and-skips",
+    "files": {
+      "web/package.json": "{\"name\":\"sample-ui\"}",
+      "web/tests/catalog.test.ts": "describe(\"outer\", () => {\n  describe(\"inner\", () => {\n    test(\"reads item\", () => {});\n    it.only(\"selected item\", () => {});\n    test.skip(\"skipped item\", () => {});\n    it.todo(\"pending item\");\n    test(`static label`, () => {});\n    test(`dynamic ${label}`, () => {});\n    // test(\"commented item\", () => {});\n    const sample = \"test(\\\"string only\\\", fn)\";\n  });\n});",
+      "web/tests/display.test.tsx": "test(\"renders item\", () => {});\ntest(\"shared label\", () => {});\n",
+      "web/tests/count.test.js": "it(\"counts items\", () => {});\nit(\"shared label\", () => {});\n",
+      "web/tests/panel.test.jsx": "describe.skip(\"disabled suite\", () => { it(\"inside disabled suite\", () => {}); });\n"
+    },
+    "anchors": [
+      {
+        "kind": "test",
+        "value": "web/tests/catalog.test.ts::reads item",
+        "path": "specs/domains/inventory.md",
+        "line": 1
+      },
+      {
+        "kind": "test",
+        "value": "sample-ui::tests::catalog.test::reads item",
+        "path": "specs/domains/inventory.md",
+        "line": 2
+      },
+      {
+        "kind": "test",
+        "value": "outer::inner::reads item",
+        "path": "specs/domains/inventory.md",
+        "line": 3
+      },
+      {
+        "kind": "test",
+        "value": "selected item",
+        "path": "specs/domains/inventory.md",
+        "line": 4
+      },
+      {
+        "kind": "test",
+        "value": "skipped item",
+        "path": "specs/domains/inventory.md",
+        "line": 5
+      },
+      {
+        "kind": "test",
+        "value": "pending item",
+        "path": "specs/domains/inventory.md",
+        "line": 6
+      },
+      {
+        "kind": "test",
+        "value": "static label",
+        "path": "specs/domains/inventory.md",
+        "line": 7
+      },
+      {
+        "kind": "test",
+        "value": "dynamic ${label}",
+        "path": "specs/domains/inventory.md",
+        "line": 8
+      },
+      {
+        "kind": "test",
+        "value": "commented item",
+        "path": "specs/domains/inventory.md",
+        "line": 9
+      },
+      {
+        "kind": "test",
+        "value": "string only",
+        "path": "specs/domains/inventory.md",
+        "line": 10
+      },
+      {
+        "kind": "test",
+        "value": "web/tests/display.test.tsx::renders item",
+        "path": "specs/domains/inventory.md",
+        "line": 11
+      },
+      {
+        "kind": "test",
+        "value": "web/tests/count.test.js::counts items",
+        "path": "specs/domains/inventory.md",
+        "line": 12
+      },
+      {
+        "kind": "test",
+        "value": "web/tests/panel.test.jsx::inside disabled suite",
+        "path": "specs/domains/inventory.md",
+        "line": 13
+      },
+      {
+        "kind": "test",
+        "value": "inside disabled suite",
+        "path": "specs/domains/inventory.md",
+        "line": 14
+      },
+      {
+        "kind": "test",
+        "value": "shared label",
+        "path": "specs/domains/inventory.md",
+        "line": 15
+      },
+      {
+        "kind": "test",
+        "value": "web/tests/old.tsx::renders item",
+        "path": "specs/domains/inventory.md",
+        "line": 16
+      }
+    ],
+    "expected": {
+      "sources": {
+        "web/package.json": true,
+        "web/tests/catalog.test.ts": true,
+        "web/tests/display.test.tsx": true,
+        "web/tests/count.test.js": true,
+        "web/tests/panel.test.jsx": true
+      },
+      "outcomes": [
+        {
+          "line": 1,
+          "identity": "test:web/tests/catalog.test.ts::reads item",
+          "resolved": true
+        },
+        {
+          "line": 2,
+          "identity": "test:sample-ui::tests::catalog.test::reads item",
+          "resolved": true
+        },
+        {
+          "line": 3,
+          "identity": "test:outer::inner::reads item",
+          "resolved": false
+        },
+        {
+          "line": 4,
+          "identity": "test:selected item",
+          "resolved": true
+        },
+        {
+          "line": 5,
+          "identity": "test:skipped item",
+          "resolved": false
+        },
+        {
+          "line": 6,
+          "identity": "test:pending item",
+          "resolved": false
+        },
+        {
+          "line": 7,
+          "identity": "test:static label",
+          "resolved": true
+        },
+        {
+          "line": 8,
+          "identity": "test:dynamic ${label}",
+          "resolved": false
+        },
+        {
+          "line": 9,
+          "identity": "test:commented item",
+          "resolved": false
+        },
+        {
+          "line": 10,
+          "identity": "test:string only",
+          "resolved": false
+        },
+        {
+          "line": 11,
+          "identity": "test:web/tests/display.test.tsx::renders item",
+          "resolved": true
+        },
+        {
+          "line": 12,
+          "identity": "test:web/tests/count.test.js::counts items",
+          "resolved": true
+        },
+        {
+          "line": 13,
+          "identity": "test:web/tests/panel.test.jsx::inside disabled suite",
+          "resolved": true
+        },
+        {
+          "line": 14,
+          "identity": "test:inside disabled suite",
+          "resolved": true
+        },
+        {
+          "line": 15,
+          "identity": "test:shared label",
+          "resolved": false
+        },
+        {
+          "line": 16,
+          "identity": "test:web/tests/old.tsx::renders item",
+          "resolved": false
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 3",
+          "message": "Test identity could not be resolved uniquely: outer::inner::reads item.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 5",
+          "message": "Test identity could not be resolved uniquely: skipped item.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 6",
+          "message": "Test identity could not be resolved uniquely: pending item.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 8",
+          "message": "Test identity could not be resolved uniquely: dynamic ${label}.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 9",
+          "message": "Test identity could not be resolved uniquely: commented item.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 10",
+          "message": "Test identity could not be resolved uniquely: string only.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "AMBIGUOUS_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 15",
+          "message": "Test identity could not be resolved uniquely: shared label.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "RELOCATED_TEST_ANCHOR",
+          "severity": "warning",
+          "file": "specs/domains/inventory.md",
+          "field": "line 16",
+          "message": "Test moved to web/tests/display.test.tsx.",
+          "fix": "Run vasco spec check --fix-anchors to update the file hint."
+        }
+      ],
+      "fixes": [
+        {
+          "path": "specs/domains/inventory.md",
+          "line": 16,
+          "from": "test:web/tests/old.tsx::renders item",
+          "to": "test:web/tests/display.test.tsx::renders item"
+        }
+      ]
+    }
+  },
+  {
+    "name": "go-functions-and-subtests",
+    "files": {
+      "go/catalog_test.go": "package catalog\nimport \"testing\"\nfunc TestRead(t *testing.T) { t.Run(\"child\", func(t *testing.T) {}) }\nfunc TestSkipped(t *testing.T) { t.Skip(\"fixture\") }\nfunc Testhelper(t *testing.T) {}\nfunc (c Catalog) TestMethod(t *testing.T) {}\n// func TestComment(t *testing.T) {}",
+      "go/catalog.go": "package catalog\nfunc TestNotInTestFile() {}\n"
+    },
+    "anchors": [
+      {
+        "kind": "test",
+        "value": "go/catalog_test.go::TestRead",
+        "path": "specs/domains/inventory.md",
+        "line": 1
+      },
+      {
+        "kind": "test",
+        "value": "catalog::TestRead",
+        "path": "specs/domains/inventory.md",
+        "line": 2
+      },
+      {
+        "kind": "test",
+        "value": "catalog::go::catalog_test::TestRead",
+        "path": "specs/domains/inventory.md",
+        "line": 3
+      },
+      {
+        "kind": "test",
+        "value": "go/catalog_test.go::TestSkipped",
+        "path": "specs/domains/inventory.md",
+        "line": 4
+      },
+      {
+        "kind": "test",
+        "value": "TestRead/child",
+        "path": "specs/domains/inventory.md",
+        "line": 5
+      },
+      {
+        "kind": "test",
+        "value": "Testhelper",
+        "path": "specs/domains/inventory.md",
+        "line": 6
+      },
+      {
+        "kind": "test",
+        "value": "TestMethod",
+        "path": "specs/domains/inventory.md",
+        "line": 7
+      },
+      {
+        "kind": "test",
+        "value": "TestComment",
+        "path": "specs/domains/inventory.md",
+        "line": 8
+      },
+      {
+        "kind": "test",
+        "value": "TestNotInTestFile",
+        "path": "specs/domains/inventory.md",
+        "line": 9
+      }
+    ],
+    "expected": {
+      "sources": {
+        "go/catalog_test.go": true,
+        "go/catalog.go": true
+      },
+      "outcomes": [
+        {
+          "line": 1,
+          "identity": "test:go/catalog_test.go::TestRead",
+          "resolved": true
+        },
+        {
+          "line": 2,
+          "identity": "test:catalog::TestRead",
+          "resolved": true
+        },
+        {
+          "line": 3,
+          "identity": "test:catalog::go::catalog_test::TestRead",
+          "resolved": true
+        },
+        {
+          "line": 4,
+          "identity": "test:go/catalog_test.go::TestSkipped",
+          "resolved": true
+        },
+        {
+          "line": 5,
+          "identity": "test:TestRead/child",
+          "resolved": false
+        },
+        {
+          "line": 6,
+          "identity": "test:Testhelper",
+          "resolved": false
+        },
+        {
+          "line": 7,
+          "identity": "test:TestMethod",
+          "resolved": false
+        },
+        {
+          "line": 8,
+          "identity": "test:TestComment",
+          "resolved": false
+        },
+        {
+          "line": 9,
+          "identity": "test:TestNotInTestFile",
+          "resolved": false
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 5",
+          "message": "Test identity could not be resolved uniquely: TestRead/child.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 6",
+          "message": "Test identity could not be resolved uniquely: Testhelper.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 7",
+          "message": "Test identity could not be resolved uniquely: TestMethod.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 8",
+          "message": "Test identity could not be resolved uniquely: TestComment.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        },
+        {
+          "code": "MISSING_TEST_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 9",
+          "message": "Test identity could not be resolved uniquely: TestNotInTestFile.",
+          "fix": "Reference the qualified identity of a real, enabled test."
+        }
+      ],
+      "fixes": []
+    }
+  },
+  {
+    "name": "other-verification-anchors",
+    "files": {
+      "stories/items.tsx": "const item = {}; export { item as Example };\n",
+      "justfile": "verify:\n    echo ok\nalias check := verify\n",
+      "package.json": "{\"scripts\":{\"test\":\"echo ok\",\"empty\":\"\"}}"
+    },
+    "anchors": [
+      {
+        "kind": "story",
+        "value": "stories/items.tsx::Example",
+        "path": "specs/domains/inventory.md",
+        "line": 1
+      },
+      {
+        "kind": "story",
+        "value": "stories/items.tsx::Missing",
+        "path": "specs/domains/inventory.md",
+        "line": 2
+      },
+      {
+        "kind": "check",
+        "value": "verify",
+        "path": "specs/domains/inventory.md",
+        "line": 3
+      },
+      {
+        "kind": "check",
+        "value": "check",
+        "path": "specs/domains/inventory.md",
+        "line": 4
+      },
+      {
+        "kind": "check",
+        "value": "test",
+        "path": "specs/domains/inventory.md",
+        "line": 5
+      },
+      {
+        "kind": "check",
+        "value": "empty",
+        "path": "specs/domains/inventory.md",
+        "line": 6
+      },
+      {
+        "kind": "manual",
+        "value": "Inspect the example",
+        "path": "specs/domains/inventory.md",
+        "line": 7
+      },
+      {
+        "kind": "manual",
+        "value": "",
+        "path": "specs/domains/inventory.md",
+        "line": 8
+      }
+    ],
+    "expected": {
+      "sources": {
+        "stories/items.tsx": true,
+        "justfile": true,
+        "package.json": true
+      },
+      "outcomes": [
+        {
+          "line": 1,
+          "identity": "story:stories/items.tsx::Example",
+          "resolved": true
+        },
+        {
+          "line": 2,
+          "identity": "story:stories/items.tsx::Missing",
+          "resolved": false
+        },
+        {
+          "line": 3,
+          "identity": "check:verify",
+          "resolved": true
+        },
+        {
+          "line": 4,
+          "identity": "check:check",
+          "resolved": true
+        },
+        {
+          "line": 5,
+          "identity": "check:test",
+          "resolved": true
+        },
+        {
+          "line": 6,
+          "identity": "check:empty",
+          "resolved": false
+        },
+        {
+          "line": 7,
+          "identity": "manual:Inspect the example",
+          "resolved": true
+        },
+        {
+          "line": 8,
+          "identity": "manual:",
+          "resolved": false
+        }
+      ],
+      "diagnostics": [
+        {
+          "code": "MISSING_STORY_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 2",
+          "message": "Story export not found: stories/items.tsx::Missing.",
+          "fix": "Reference a real story file and exported story name."
+        },
+        {
+          "code": "MISSING_CHECK_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 6",
+          "message": "No configured check recipe named empty.",
+          "fix": "Use a real justfile recipe or configured package script."
+        },
+        {
+          "code": "EMPTY_MANUAL_ANCHOR",
+          "severity": "error",
+          "file": "specs/domains/inventory.md",
+          "field": "line 8",
+          "message": "Manual verification needs a note.",
+          "fix": "Describe the human verification step."
+        }
+      ],
+      "fixes": []
+    }
+  }
+]

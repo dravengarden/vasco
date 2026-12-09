@@ -30,10 +30,11 @@ build:
 alias install := build
 
 fmt:
-    oxfmt src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs
+    # Golden contract fixtures are byte-frozen; format test code, not captured data.
+    oxfmt src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs '!tests/fixtures/contract-freeze-v3/**'
 
 format-check:
-    oxfmt --check src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs
+    oxfmt --check src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs '!tests/fixtures/contract-freeze-v3/**'
 
 lint:
     oxlint

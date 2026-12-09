@@ -1,0 +1,2286 @@
+[
+  {
+    "name": "version-wire",
+    "setup": "empty",
+    "steps": [
+      {
+        "argv": [
+          "version",
+          "--format=json"
+        ],
+        "expected": {
+          "code": 0,
+          "stdout": {
+            "json": {
+              "version": "1.0.0-dev",
+              "api_version": 3,
+              "build_revision": "unknown",
+              "runtime": "bun 1.4.5",
+              "features": [
+                "bun-ts",
+                "ts-contracts",
+                "legacy-toml",
+                "dsl-v1",
+                "validate",
+                "doctor",
+                "worktree-print-path",
+                "spec-v1",
+                "examples-v1"
+              ],
+              "paths": {
+                "examples": "$SOURCE/examples",
+                "conventions": "$SOURCE/conventions"
+              }
+            }
+          },
+          "stderr": ""
+        }
+      }
+    ]
+  },
+  {
+    "name": "index-wire",
+    "setup": "repo",
+    "files": {
+      "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+      "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+      "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+      "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+      "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+      "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+      "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+      "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
+      "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--root",
+          "$ROOT",
+          "spec",
+          "index",
+          "--format=json"
+        ],
+        "expected": {
+          "code": 0,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1,
+                  "visibility": "public",
+                  "areas": {
+                    "records": {
+                      "paths": [
+                        "src/records/**"
+                      ],
+                      "specs": [
+                        "specs/domains/records.md"
+                      ],
+                      "requireSpec": true
+                    },
+                    "text": {
+                      "paths": [
+                        "src/display/**"
+                      ],
+                      "specs": [
+                        "specs/ui/display.md"
+                      ]
+                    },
+                    "notes": {
+                      "paths": [
+                        "docs/**"
+                      ],
+                      "specs": [
+                        "specs/architecture/"
+                      ]
+                    }
+                  },
+                  "kinds": {
+                    "other": {
+                      "template": "templates/other.md",
+                      "requireApproval": false,
+                      "requireLivingSpecDelta": false
+                    }
+                  },
+                  "bloatLimits": {
+                    "maxLines": 5,
+                    "maxReqs": 3
+                  }
+                },
+                "livingSpecs": [
+                  {
+                    "path": "specs/architecture/notes.md",
+                    "title": "Notes",
+                    "areas": [
+                      "notes"
+                    ],
+                    "lineCount": 4,
+                    "anchors": [],
+                    "requirements": [
+                      {
+                        "id": "req-567890",
+                        "title": "Keep notes",
+                        "path": "specs/architecture/notes.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "anchors": [],
+                        "hash": "25601410d2cd"
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/domains/records.md",
+                    "title": "Records",
+                    "areas": [
+                      "records"
+                    ],
+                    "lineCount": 5,
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::reads record",
+                        "path": "specs/domains/records.md",
+                        "line": 5
+                      }
+                    ],
+                    "requirements": [
+                      {
+                        "id": "req-ab12cd",
+                        "title": "Read **records**",
+                        "legacyAlias": "REQ-42",
+                        "path": "specs/domains/records.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::reads record",
+                            "path": "specs/domains/records.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "7550721c875a"
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/ui/display.md",
+                    "title": "Display",
+                    "areas": [
+                      "text"
+                    ],
+                    "lineCount": 5,
+                    "anchors": [
+                      {
+                        "kind": "manual",
+                        "value": "Inspect the display",
+                        "path": "specs/ui/display.md",
+                        "line": 5
+                      }
+                    ],
+                    "requirements": [
+                      {
+                        "id": "req-456789",
+                        "title": "Show values",
+                        "path": "specs/ui/display.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "anchors": [
+                          {
+                            "kind": "manual",
+                            "value": "Inspect the display",
+                            "path": "specs/ui/display.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "b3d8ff32183a"
+                      }
+                    ]
+                  }
+                ],
+                "changes": [
+                  {
+                    "dir": "specs/changes/chg-123456-records",
+                    "markdownPath": "specs/changes/chg-123456-records/spec.md",
+                    "metadataPath": "specs/changes/chg-123456-records/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-123456",
+                      "title": "Records change",
+                      "kind": "feature",
+                      "areas": [
+                        "records"
+                      ],
+                      "targets": [
+                        "specs/domains/records.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "refs": [
+                        "chg-234567"
+                      ]
+                    },
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::writes record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 5
+                      }
+                    ],
+                    "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                    "state": "Draft",
+                    "deltas": [
+                      {
+                        "id": "req-234567",
+                        "title": "Write a record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::writes record",
+                            "path": "specs/changes/chg-123456-records/spec.md",
+                            "line": 5
+                          }
+                        ],
+                        "operation": "ADDED"
+                      }
+                    ]
+                  },
+                  {
+                    "dir": "specs/changes/chg-234567-display",
+                    "markdownPath": "specs/changes/chg-234567-display/spec.md",
+                    "metadataPath": "specs/changes/chg-234567-display/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-234567",
+                      "title": "Display change",
+                      "kind": "bug",
+                      "areas": [
+                        "text"
+                      ],
+                      "targets": [
+                        "specs/ui/display.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      }
+                    },
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "anchors": [],
+                    "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                    "state": "Approved",
+                    "deltas": [
+                      {
+                        "id": "req-345678",
+                        "title": "Show a record",
+                        "path": "specs/changes/chg-234567-display/spec.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "anchors": [],
+                        "operation": "ADDED"
+                      }
+                    ]
+                  },
+                  {
+                    "dir": "specs/changes/chg-345678-notes",
+                    "markdownPath": "specs/changes/chg-345678-notes/spec.md",
+                    "metadataPath": "specs/changes/chg-345678-notes/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-345678",
+                      "title": "Notes change",
+                      "kind": "other",
+                      "areas": [
+                        "notes"
+                      ],
+                      "targets": [
+                        "specs/architecture/notes.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      },
+                      "amendments": [
+                        {
+                          "reason": "Clarify the example",
+                          "at": "2000-01-03T00:00:00Z",
+                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+                        }
+                      ]
+                    },
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "anchors": [],
+                    "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                    "state": "Amended",
+                    "deltas": []
+                  }
+                ]
+              },
+              "diagnostics": []
+            }
+          },
+          "stderr": ""
+        }
+      },
+      {
+        "argv": [
+          "--root=$ROOT",
+          "spec",
+          "index",
+          "--json",
+          "--include-text"
+        ],
+        "expected": {
+          "code": 0,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1,
+                  "visibility": "public",
+                  "areas": {
+                    "records": {
+                      "paths": [
+                        "src/records/**"
+                      ],
+                      "specs": [
+                        "specs/domains/records.md"
+                      ],
+                      "requireSpec": true
+                    },
+                    "text": {
+                      "paths": [
+                        "src/display/**"
+                      ],
+                      "specs": [
+                        "specs/ui/display.md"
+                      ]
+                    },
+                    "notes": {
+                      "paths": [
+                        "docs/**"
+                      ],
+                      "specs": [
+                        "specs/architecture/"
+                      ]
+                    }
+                  },
+                  "kinds": {
+                    "other": {
+                      "template": "templates/other.md",
+                      "requireApproval": false,
+                      "requireLivingSpecDelta": false
+                    }
+                  },
+                  "bloatLimits": {
+                    "maxLines": 5,
+                    "maxReqs": 3
+                  }
+                },
+                "livingSpecs": [
+                  {
+                    "path": "specs/architecture/notes.md",
+                    "title": "Notes",
+                    "areas": [
+                      "notes"
+                    ],
+                    "text": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+                    "lineCount": 4,
+                    "requirements": [
+                      {
+                        "id": "req-567890",
+                        "title": "Keep notes",
+                        "path": "specs/architecture/notes.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### req-567890: Keep notes\nKeep a short note.\n",
+                        "body": "Keep a short note.\n",
+                        "anchors": [],
+                        "hash": "25601410d2cd"
+                      }
+                    ],
+                    "anchors": []
+                  },
+                  {
+                    "path": "specs/domains/records.md",
+                    "title": "Records",
+                    "areas": [
+                      "records"
+                    ],
+                    "text": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-ab12cd",
+                        "title": "Read **records**",
+                        "legacyAlias": "REQ-42",
+                        "path": "specs/domains/records.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-ab12cd (REQ-42): Read **records**\nKeep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "body": "Keep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::reads record",
+                            "path": "specs/domains/records.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "7550721c875a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::reads record",
+                        "path": "specs/domains/records.md",
+                        "line": 5
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/ui/display.md",
+                    "title": "Display",
+                    "areas": [
+                      "text"
+                    ],
+                    "text": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-456789",
+                        "title": "Show values",
+                        "path": "specs/ui/display.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                        "body": "Display a value.\n- Verified-by: manual:Inspect the display\n",
+                        "anchors": [
+                          {
+                            "kind": "manual",
+                            "value": "Inspect the display",
+                            "path": "specs/ui/display.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "b3d8ff32183a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "manual",
+                        "value": "Inspect the display",
+                        "path": "specs/ui/display.md",
+                        "line": 5
+                      }
+                    ]
+                  }
+                ],
+                "changes": [
+                  {
+                    "dir": "specs/changes/chg-123456-records",
+                    "markdownPath": "specs/changes/chg-123456-records/spec.md",
+                    "metadataPath": "specs/changes/chg-123456-records/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-123456",
+                      "title": "Records change",
+                      "kind": "feature",
+                      "areas": [
+                        "records"
+                      ],
+                      "targets": [
+                        "specs/domains/records.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "refs": [
+                        "chg-234567"
+                      ]
+                    },
+                    "text": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-234567",
+                        "title": "Write a record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "body": "Write a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::writes record",
+                            "path": "specs/changes/chg-123456-records/spec.md",
+                            "line": 5
+                          }
+                        ],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::writes record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 5
+                      }
+                    ],
+                    "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                    "state": "Draft"
+                  },
+                  {
+                    "dir": "specs/changes/chg-234567-display",
+                    "markdownPath": "specs/changes/chg-234567-display/spec.md",
+                    "metadataPath": "specs/changes/chg-234567-display/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-234567",
+                      "title": "Display change",
+                      "kind": "bug",
+                      "areas": [
+                        "text"
+                      ],
+                      "targets": [
+                        "specs/ui/display.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      }
+                    },
+                    "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-345678",
+                        "title": "Show a record",
+                        "path": "specs/changes/chg-234567-display/spec.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### ADDED req-345678: Show a record\nShow the value.\n",
+                        "body": "Show the value.\n",
+                        "anchors": [],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [],
+                    "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                    "state": "Approved"
+                  },
+                  {
+                    "dir": "specs/changes/chg-345678-notes",
+                    "markdownPath": "specs/changes/chg-345678-notes/spec.md",
+                    "metadataPath": "specs/changes/chg-345678-notes/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-345678",
+                      "title": "Notes change",
+                      "kind": "other",
+                      "areas": [
+                        "notes"
+                      ],
+                      "targets": [
+                        "specs/architecture/notes.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      },
+                      "amendments": [
+                        {
+                          "reason": "Clarify the example",
+                          "at": "2000-01-03T00:00:00Z",
+                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+                        }
+                      ]
+                    },
+                    "text": "# Notes change\nClarify the notes.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [],
+                    "anchors": [],
+                    "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                    "state": "Amended"
+                  }
+                ]
+              },
+              "diagnostics": []
+            }
+          },
+          "stderr": ""
+        }
+      }
+    ]
+  },
+  {
+    "name": "index-invalid-wire",
+    "setup": "repo",
+    "files": {
+      "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+      "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+      "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+      "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+      "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+      "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+      "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+      "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
+      "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+      "specs/changes/chg-456789-invalid/spec.md": "# Invalid\n",
+      "specs/changes/chg-456789-invalid/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-456789\",\n  title: \"Invalid\",\n  kind: \"featur\",\n  areas: [],\n  targets: [],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
+      "specs/changes/chg-567890-incomplete/spec.md": "# Incomplete\n"
+    },
+    "steps": [
+      {
+        "argv": [
+          "--root",
+          "$ROOT",
+          "spec",
+          "index",
+          "--format=json"
+        ],
+        "expected": {
+          "code": 1,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1,
+                  "visibility": "public",
+                  "areas": {
+                    "records": {
+                      "paths": [
+                        "src/records/**"
+                      ],
+                      "specs": [
+                        "specs/domains/records.md"
+                      ],
+                      "requireSpec": true
+                    },
+                    "text": {
+                      "paths": [
+                        "src/display/**"
+                      ],
+                      "specs": [
+                        "specs/ui/display.md"
+                      ]
+                    },
+                    "notes": {
+                      "paths": [
+                        "docs/**"
+                      ],
+                      "specs": [
+                        "specs/architecture/"
+                      ]
+                    }
+                  },
+                  "kinds": {
+                    "other": {
+                      "template": "templates/other.md",
+                      "requireApproval": false,
+                      "requireLivingSpecDelta": false
+                    }
+                  },
+                  "bloatLimits": {
+                    "maxLines": 5,
+                    "maxReqs": 3
+                  }
+                },
+                "livingSpecs": [
+                  {
+                    "path": "specs/architecture/notes.md",
+                    "title": "Notes",
+                    "areas": [
+                      "notes"
+                    ],
+                    "lineCount": 4,
+                    "anchors": [],
+                    "requirements": [
+                      {
+                        "id": "req-567890",
+                        "title": "Keep notes",
+                        "path": "specs/architecture/notes.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "anchors": [],
+                        "hash": "25601410d2cd"
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/domains/records.md",
+                    "title": "Records",
+                    "areas": [
+                      "records"
+                    ],
+                    "lineCount": 5,
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::reads record",
+                        "path": "specs/domains/records.md",
+                        "line": 5
+                      }
+                    ],
+                    "requirements": [
+                      {
+                        "id": "req-ab12cd",
+                        "title": "Read **records**",
+                        "legacyAlias": "REQ-42",
+                        "path": "specs/domains/records.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::reads record",
+                            "path": "specs/domains/records.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "7550721c875a"
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/ui/display.md",
+                    "title": "Display",
+                    "areas": [
+                      "text"
+                    ],
+                    "lineCount": 5,
+                    "anchors": [
+                      {
+                        "kind": "manual",
+                        "value": "Inspect the display",
+                        "path": "specs/ui/display.md",
+                        "line": 5
+                      }
+                    ],
+                    "requirements": [
+                      {
+                        "id": "req-456789",
+                        "title": "Show values",
+                        "path": "specs/ui/display.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "anchors": [
+                          {
+                            "kind": "manual",
+                            "value": "Inspect the display",
+                            "path": "specs/ui/display.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "b3d8ff32183a"
+                      }
+                    ]
+                  }
+                ],
+                "changes": [
+                  {
+                    "dir": "specs/changes/chg-123456-records",
+                    "markdownPath": "specs/changes/chg-123456-records/spec.md",
+                    "metadataPath": "specs/changes/chg-123456-records/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-123456",
+                      "title": "Records change",
+                      "kind": "feature",
+                      "areas": [
+                        "records"
+                      ],
+                      "targets": [
+                        "specs/domains/records.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "refs": [
+                        "chg-234567"
+                      ]
+                    },
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::writes record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 5
+                      }
+                    ],
+                    "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                    "state": "Draft",
+                    "deltas": [
+                      {
+                        "id": "req-234567",
+                        "title": "Write a record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::writes record",
+                            "path": "specs/changes/chg-123456-records/spec.md",
+                            "line": 5
+                          }
+                        ],
+                        "operation": "ADDED"
+                      }
+                    ]
+                  },
+                  {
+                    "dir": "specs/changes/chg-234567-display",
+                    "markdownPath": "specs/changes/chg-234567-display/spec.md",
+                    "metadataPath": "specs/changes/chg-234567-display/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-234567",
+                      "title": "Display change",
+                      "kind": "bug",
+                      "areas": [
+                        "text"
+                      ],
+                      "targets": [
+                        "specs/ui/display.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      }
+                    },
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "anchors": [],
+                    "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                    "state": "Approved",
+                    "deltas": [
+                      {
+                        "id": "req-345678",
+                        "title": "Show a record",
+                        "path": "specs/changes/chg-234567-display/spec.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "anchors": [],
+                        "operation": "ADDED"
+                      }
+                    ]
+                  },
+                  {
+                    "dir": "specs/changes/chg-345678-notes",
+                    "markdownPath": "specs/changes/chg-345678-notes/spec.md",
+                    "metadataPath": "specs/changes/chg-345678-notes/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-345678",
+                      "title": "Notes change",
+                      "kind": "other",
+                      "areas": [
+                        "notes"
+                      ],
+                      "targets": [
+                        "specs/architecture/notes.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      },
+                      "amendments": [
+                        {
+                          "reason": "Clarify the example",
+                          "at": "2000-01-03T00:00:00Z",
+                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+                        }
+                      ]
+                    },
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "anchors": [],
+                    "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                    "state": "Amended",
+                    "deltas": []
+                  }
+                ]
+              },
+              "diagnostics": [
+                {
+                  "code": "INVALID_ENUM",
+                  "severity": "error",
+                  "file": "specs/changes/chg-456789-invalid/spec.ts",
+                  "field": "kind",
+                  "message": "Unknown spec change kind.",
+                  "expected": "feature, bug, architecture, ops, other",
+                  "didYouMean": "feature",
+                  "fix": "Use a built-in kind or register a custom kind in specs/vasco-spec.ts."
+                },
+                {
+                  "code": "MISSING_CHANGE_FILE",
+                  "severity": "error",
+                  "file": "specs/changes/chg-567890-incomplete/spec.ts",
+                  "message": "Change package is incomplete.",
+                  "fix": "Provide both spec.md and spec.ts."
+                }
+              ]
+            }
+          },
+          "stderr": ""
+        }
+      }
+    ]
+  },
+  {
+    "name": "index-non-repo-wire",
+    "setup": "empty",
+    "steps": [
+      {
+        "argv": [
+          "--root",
+          "$ROOT",
+          "spec",
+          "index",
+          "--format=json"
+        ],
+        "expected": {
+          "code": 1,
+          "stdout": {
+            "json": [
+              {
+                "code": "SPEC_ERROR",
+                "severity": "error",
+                "file": "<spec>",
+                "message": "Error: Not inside a Git worktree.",
+                "fix": "Check the input and repository state."
+              }
+            ]
+          },
+          "stderr": ""
+        }
+      }
+    ]
+  },
+  {
+    "name": "eval-bundle-wire",
+    "setup": "empty",
+    "steps": [
+      {
+        "argv": [
+          "spec",
+          "eval-bundle",
+          "--stdin"
+        ],
+        "label": "with-evidence",
+        "stdinJson": {
+          "files": {
+            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+            "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+            "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+            "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+            "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+            "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+            "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+            "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
+            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+            "tests/records.test.ts": "test(\"reads record\", () => {});\ntest(\"writes record\", () => {});\n"
+          },
+          "touchedPaths": [
+            "specs/changes/chg-123456-records/spec.ts",
+            "specs/changes/chg-345678-notes/spec.md",
+            "src/records/write.ts"
+          ]
+        },
+        "expected": {
+          "code": 0,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1,
+                  "visibility": "public",
+                  "areas": {
+                    "records": {
+                      "paths": [
+                        "src/records/**"
+                      ],
+                      "specs": [
+                        "specs/domains/records.md"
+                      ],
+                      "requireSpec": true
+                    },
+                    "text": {
+                      "paths": [
+                        "src/display/**"
+                      ],
+                      "specs": [
+                        "specs/ui/display.md"
+                      ]
+                    },
+                    "notes": {
+                      "paths": [
+                        "docs/**"
+                      ],
+                      "specs": [
+                        "specs/architecture/"
+                      ]
+                    }
+                  },
+                  "kinds": {
+                    "other": {
+                      "template": "templates/other.md",
+                      "requireApproval": false,
+                      "requireLivingSpecDelta": false
+                    }
+                  },
+                  "bloatLimits": {
+                    "maxLines": 5,
+                    "maxReqs": 3
+                  }
+                },
+                "livingSpecs": [
+                  {
+                    "path": "specs/architecture/notes.md",
+                    "title": "Notes",
+                    "areas": [
+                      "notes"
+                    ],
+                    "text": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+                    "lineCount": 4,
+                    "requirements": [
+                      {
+                        "id": "req-567890",
+                        "title": "Keep notes",
+                        "path": "specs/architecture/notes.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### req-567890: Keep notes\nKeep a short note.\n",
+                        "body": "Keep a short note.\n",
+                        "anchors": [],
+                        "hash": "25601410d2cd"
+                      }
+                    ],
+                    "anchors": []
+                  },
+                  {
+                    "path": "specs/domains/records.md",
+                    "title": "Records",
+                    "areas": [
+                      "records"
+                    ],
+                    "text": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-ab12cd",
+                        "title": "Read **records**",
+                        "legacyAlias": "REQ-42",
+                        "path": "specs/domains/records.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-ab12cd (REQ-42): Read **records**\nKeep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "body": "Keep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::reads record",
+                            "path": "specs/domains/records.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "7550721c875a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::reads record",
+                        "path": "specs/domains/records.md",
+                        "line": 5
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/ui/display.md",
+                    "title": "Display",
+                    "areas": [
+                      "text"
+                    ],
+                    "text": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-456789",
+                        "title": "Show values",
+                        "path": "specs/ui/display.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                        "body": "Display a value.\n- Verified-by: manual:Inspect the display\n",
+                        "anchors": [
+                          {
+                            "kind": "manual",
+                            "value": "Inspect the display",
+                            "path": "specs/ui/display.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "b3d8ff32183a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "manual",
+                        "value": "Inspect the display",
+                        "path": "specs/ui/display.md",
+                        "line": 5
+                      }
+                    ]
+                  }
+                ],
+                "changes": [
+                  {
+                    "dir": "specs/changes/chg-123456-records",
+                    "markdownPath": "specs/changes/chg-123456-records/spec.md",
+                    "metadataPath": "specs/changes/chg-123456-records/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-123456",
+                      "title": "Records change",
+                      "kind": "feature",
+                      "areas": [
+                        "records"
+                      ],
+                      "targets": [
+                        "specs/domains/records.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "refs": [
+                        "chg-234567"
+                      ]
+                    },
+                    "text": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-234567",
+                        "title": "Write a record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "body": "Write a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::writes record",
+                            "path": "specs/changes/chg-123456-records/spec.md",
+                            "line": 5
+                          }
+                        ],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::writes record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 5
+                      }
+                    ],
+                    "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                    "state": "Draft"
+                  },
+                  {
+                    "dir": "specs/changes/chg-234567-display",
+                    "markdownPath": "specs/changes/chg-234567-display/spec.md",
+                    "metadataPath": "specs/changes/chg-234567-display/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-234567",
+                      "title": "Display change",
+                      "kind": "bug",
+                      "areas": [
+                        "text"
+                      ],
+                      "targets": [
+                        "specs/ui/display.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      }
+                    },
+                    "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-345678",
+                        "title": "Show a record",
+                        "path": "specs/changes/chg-234567-display/spec.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### ADDED req-345678: Show a record\nShow the value.\n",
+                        "body": "Show the value.\n",
+                        "anchors": [],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [],
+                    "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                    "state": "Approved"
+                  },
+                  {
+                    "dir": "specs/changes/chg-345678-notes",
+                    "markdownPath": "specs/changes/chg-345678-notes/spec.md",
+                    "metadataPath": "specs/changes/chg-345678-notes/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-345678",
+                      "title": "Notes change",
+                      "kind": "other",
+                      "areas": [
+                        "notes"
+                      ],
+                      "targets": [
+                        "specs/architecture/notes.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      },
+                      "amendments": [
+                        {
+                          "reason": "Clarify the example",
+                          "at": "2000-01-03T00:00:00Z",
+                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+                        }
+                      ]
+                    },
+                    "text": "# Notes change\nClarify the notes.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [],
+                    "anchors": [],
+                    "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                    "state": "Amended"
+                  }
+                ]
+              },
+              "status": [
+                {
+                  "id": "chg-123456",
+                  "title": "Records change",
+                  "kind": "feature",
+                  "areas": [
+                    "records"
+                  ],
+                  "targets": [
+                    "specs/domains/records.md"
+                  ],
+                  "dir": "specs/changes/chg-123456-records",
+                  "path": "specs/changes/chg-123456-records/spec.md",
+                  "state": "Draft",
+                  "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                  "touched": true
+                },
+                {
+                  "id": "chg-234567",
+                  "title": "Display change",
+                  "kind": "bug",
+                  "areas": [
+                    "text"
+                  ],
+                  "targets": [
+                    "specs/ui/display.md"
+                  ],
+                  "dir": "specs/changes/chg-234567-display",
+                  "path": "specs/changes/chg-234567-display/spec.md",
+                  "state": "Approved",
+                  "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                  "touched": false
+                },
+                {
+                  "id": "chg-345678",
+                  "title": "Notes change",
+                  "kind": "other",
+                  "areas": [
+                    "notes"
+                  ],
+                  "targets": [
+                    "specs/architecture/notes.md"
+                  ],
+                  "dir": "specs/changes/chg-345678-notes",
+                  "path": "specs/changes/chg-345678-notes/spec.md",
+                  "state": "Amended",
+                  "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                  "touched": true
+                }
+              ],
+              "diagnostics": [],
+              "digests": {
+                "chg-123456": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                "chg-234567": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                "chg-345678": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+              },
+              "anchorFixes": []
+            }
+          },
+          "stderr": ""
+        }
+      },
+      {
+        "argv": [
+          "spec",
+          "eval-bundle",
+          "--stdin"
+        ],
+        "label": "specs-only",
+        "stdinJson": {
+          "files": {
+            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+            "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+            "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+            "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+            "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+            "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+            "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+            "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
+            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n"
+          },
+          "touchedPaths": [
+            "specs/changes/chg-123456-records/spec.ts",
+            "specs/changes/chg-345678-notes/spec.md",
+            "src/records/write.ts"
+          ]
+        },
+        "expected": {
+          "code": 1,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1,
+                  "visibility": "public",
+                  "areas": {
+                    "records": {
+                      "paths": [
+                        "src/records/**"
+                      ],
+                      "specs": [
+                        "specs/domains/records.md"
+                      ],
+                      "requireSpec": true
+                    },
+                    "text": {
+                      "paths": [
+                        "src/display/**"
+                      ],
+                      "specs": [
+                        "specs/ui/display.md"
+                      ]
+                    },
+                    "notes": {
+                      "paths": [
+                        "docs/**"
+                      ],
+                      "specs": [
+                        "specs/architecture/"
+                      ]
+                    }
+                  },
+                  "kinds": {
+                    "other": {
+                      "template": "templates/other.md",
+                      "requireApproval": false,
+                      "requireLivingSpecDelta": false
+                    }
+                  },
+                  "bloatLimits": {
+                    "maxLines": 5,
+                    "maxReqs": 3
+                  }
+                },
+                "livingSpecs": [
+                  {
+                    "path": "specs/architecture/notes.md",
+                    "title": "Notes",
+                    "areas": [
+                      "notes"
+                    ],
+                    "text": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+                    "lineCount": 4,
+                    "requirements": [
+                      {
+                        "id": "req-567890",
+                        "title": "Keep notes",
+                        "path": "specs/architecture/notes.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### req-567890: Keep notes\nKeep a short note.\n",
+                        "body": "Keep a short note.\n",
+                        "anchors": [],
+                        "hash": "25601410d2cd"
+                      }
+                    ],
+                    "anchors": []
+                  },
+                  {
+                    "path": "specs/domains/records.md",
+                    "title": "Records",
+                    "areas": [
+                      "records"
+                    ],
+                    "text": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-ab12cd",
+                        "title": "Read **records**",
+                        "legacyAlias": "REQ-42",
+                        "path": "specs/domains/records.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-ab12cd (REQ-42): Read **records**\nKeep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "body": "Keep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::reads record",
+                            "path": "specs/domains/records.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "7550721c875a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::reads record",
+                        "path": "specs/domains/records.md",
+                        "line": 5
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/ui/display.md",
+                    "title": "Display",
+                    "areas": [
+                      "text"
+                    ],
+                    "text": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-456789",
+                        "title": "Show values",
+                        "path": "specs/ui/display.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                        "body": "Display a value.\n- Verified-by: manual:Inspect the display\n",
+                        "anchors": [
+                          {
+                            "kind": "manual",
+                            "value": "Inspect the display",
+                            "path": "specs/ui/display.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "b3d8ff32183a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "manual",
+                        "value": "Inspect the display",
+                        "path": "specs/ui/display.md",
+                        "line": 5
+                      }
+                    ]
+                  }
+                ],
+                "changes": [
+                  {
+                    "dir": "specs/changes/chg-123456-records",
+                    "markdownPath": "specs/changes/chg-123456-records/spec.md",
+                    "metadataPath": "specs/changes/chg-123456-records/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-123456",
+                      "title": "Records change",
+                      "kind": "feature",
+                      "areas": [
+                        "records"
+                      ],
+                      "targets": [
+                        "specs/domains/records.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "refs": [
+                        "chg-234567"
+                      ]
+                    },
+                    "text": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-234567",
+                        "title": "Write a record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "body": "Write a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::writes record",
+                            "path": "specs/changes/chg-123456-records/spec.md",
+                            "line": 5
+                          }
+                        ],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::writes record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 5
+                      }
+                    ],
+                    "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                    "state": "Draft"
+                  },
+                  {
+                    "dir": "specs/changes/chg-234567-display",
+                    "markdownPath": "specs/changes/chg-234567-display/spec.md",
+                    "metadataPath": "specs/changes/chg-234567-display/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-234567",
+                      "title": "Display change",
+                      "kind": "bug",
+                      "areas": [
+                        "text"
+                      ],
+                      "targets": [
+                        "specs/ui/display.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      }
+                    },
+                    "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-345678",
+                        "title": "Show a record",
+                        "path": "specs/changes/chg-234567-display/spec.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### ADDED req-345678: Show a record\nShow the value.\n",
+                        "body": "Show the value.\n",
+                        "anchors": [],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [],
+                    "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                    "state": "Approved"
+                  },
+                  {
+                    "dir": "specs/changes/chg-345678-notes",
+                    "markdownPath": "specs/changes/chg-345678-notes/spec.md",
+                    "metadataPath": "specs/changes/chg-345678-notes/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-345678",
+                      "title": "Notes change",
+                      "kind": "other",
+                      "areas": [
+                        "notes"
+                      ],
+                      "targets": [
+                        "specs/architecture/notes.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      },
+                      "amendments": [
+                        {
+                          "reason": "Clarify the example",
+                          "at": "2000-01-03T00:00:00Z",
+                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+                        }
+                      ]
+                    },
+                    "text": "# Notes change\nClarify the notes.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [],
+                    "anchors": [],
+                    "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                    "state": "Amended"
+                  }
+                ]
+              },
+              "status": [
+                {
+                  "id": "chg-123456",
+                  "title": "Records change",
+                  "kind": "feature",
+                  "areas": [
+                    "records"
+                  ],
+                  "targets": [
+                    "specs/domains/records.md"
+                  ],
+                  "dir": "specs/changes/chg-123456-records",
+                  "path": "specs/changes/chg-123456-records/spec.md",
+                  "state": "Draft",
+                  "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                  "touched": true
+                },
+                {
+                  "id": "chg-234567",
+                  "title": "Display change",
+                  "kind": "bug",
+                  "areas": [
+                    "text"
+                  ],
+                  "targets": [
+                    "specs/ui/display.md"
+                  ],
+                  "dir": "specs/changes/chg-234567-display",
+                  "path": "specs/changes/chg-234567-display/spec.md",
+                  "state": "Approved",
+                  "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                  "touched": false
+                },
+                {
+                  "id": "chg-345678",
+                  "title": "Notes change",
+                  "kind": "other",
+                  "areas": [
+                    "notes"
+                  ],
+                  "targets": [
+                    "specs/architecture/notes.md"
+                  ],
+                  "dir": "specs/changes/chg-345678-notes",
+                  "path": "specs/changes/chg-345678-notes/spec.md",
+                  "state": "Amended",
+                  "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                  "touched": true
+                }
+              ],
+              "diagnostics": [
+                {
+                  "code": "MISSING_TEST_ANCHOR",
+                  "severity": "error",
+                  "file": "specs/changes/chg-123456-records/spec.md",
+                  "field": "line 5",
+                  "message": "Test identity could not be resolved uniquely: tests/records.test.ts::writes record.",
+                  "fix": "Reference the qualified identity of a real, enabled test."
+                },
+                {
+                  "code": "MISSING_TEST_ANCHOR",
+                  "severity": "error",
+                  "file": "specs/domains/records.md",
+                  "field": "line 5",
+                  "message": "Test identity could not be resolved uniquely: tests/records.test.ts::reads record.",
+                  "fix": "Reference the qualified identity of a real, enabled test."
+                }
+              ],
+              "digests": {
+                "chg-123456": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                "chg-234567": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                "chg-345678": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+              },
+              "anchorFixes": []
+            }
+          },
+          "stderr": ""
+        }
+      },
+      {
+        "argv": [
+          "--root",
+          "$ROOT",
+          "spec",
+          "eval-bundle",
+          "--stdin"
+        ],
+        "label": "relocated-evidence",
+        "stdinJson": {
+          "files": {
+            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+            "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+            "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+            "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+            "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+            "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+            "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+            "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
+            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+            "tests/moved.test.ts": "test(\"reads record\", () => {});\ntest(\"writes record\", () => {});\n"
+          },
+          "touchedPaths": [
+            "specs/changes/chg-123456-records/spec.ts",
+            "specs/changes/chg-345678-notes/spec.md",
+            "src/records/write.ts"
+          ]
+        },
+        "expected": {
+          "code": 0,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1,
+                  "visibility": "public",
+                  "areas": {
+                    "records": {
+                      "paths": [
+                        "src/records/**"
+                      ],
+                      "specs": [
+                        "specs/domains/records.md"
+                      ],
+                      "requireSpec": true
+                    },
+                    "text": {
+                      "paths": [
+                        "src/display/**"
+                      ],
+                      "specs": [
+                        "specs/ui/display.md"
+                      ]
+                    },
+                    "notes": {
+                      "paths": [
+                        "docs/**"
+                      ],
+                      "specs": [
+                        "specs/architecture/"
+                      ]
+                    }
+                  },
+                  "kinds": {
+                    "other": {
+                      "template": "templates/other.md",
+                      "requireApproval": false,
+                      "requireLivingSpecDelta": false
+                    }
+                  },
+                  "bloatLimits": {
+                    "maxLines": 5,
+                    "maxReqs": 3
+                  }
+                },
+                "livingSpecs": [
+                  {
+                    "path": "specs/architecture/notes.md",
+                    "title": "Notes",
+                    "areas": [
+                      "notes"
+                    ],
+                    "text": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
+                    "lineCount": 4,
+                    "requirements": [
+                      {
+                        "id": "req-567890",
+                        "title": "Keep notes",
+                        "path": "specs/architecture/notes.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### req-567890: Keep notes\nKeep a short note.\n",
+                        "body": "Keep a short note.\n",
+                        "anchors": [],
+                        "hash": "25601410d2cd"
+                      }
+                    ],
+                    "anchors": []
+                  },
+                  {
+                    "path": "specs/domains/records.md",
+                    "title": "Records",
+                    "areas": [
+                      "records"
+                    ],
+                    "text": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-ab12cd",
+                        "title": "Read **records**",
+                        "legacyAlias": "REQ-42",
+                        "path": "specs/domains/records.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-ab12cd (REQ-42): Read **records**\nKeep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "body": "Keep the `value`.  \n- Verified-by: `test:tests/records.test.ts::reads record`\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::reads record",
+                            "path": "specs/domains/records.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "7550721c875a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::reads record",
+                        "path": "specs/domains/records.md",
+                        "line": 5
+                      }
+                    ]
+                  },
+                  {
+                    "path": "specs/ui/display.md",
+                    "title": "Display",
+                    "areas": [
+                      "text"
+                    ],
+                    "text": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                    "lineCount": 5,
+                    "requirements": [
+                      {
+                        "id": "req-456789",
+                        "title": "Show values",
+                        "path": "specs/ui/display.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
+                        "body": "Display a value.\n- Verified-by: manual:Inspect the display\n",
+                        "anchors": [
+                          {
+                            "kind": "manual",
+                            "value": "Inspect the display",
+                            "path": "specs/ui/display.md",
+                            "line": 5
+                          }
+                        ],
+                        "hash": "b3d8ff32183a"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "manual",
+                        "value": "Inspect the display",
+                        "path": "specs/ui/display.md",
+                        "line": 5
+                      }
+                    ]
+                  }
+                ],
+                "changes": [
+                  {
+                    "dir": "specs/changes/chg-123456-records",
+                    "markdownPath": "specs/changes/chg-123456-records/spec.md",
+                    "metadataPath": "specs/changes/chg-123456-records/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-123456",
+                      "title": "Records change",
+                      "kind": "feature",
+                      "areas": [
+                        "records"
+                      ],
+                      "targets": [
+                        "specs/domains/records.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "refs": [
+                        "chg-234567"
+                      ]
+                    },
+                    "text": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-234567",
+                        "title": "Write a record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 3,
+                        "endLine": 5,
+                        "markdown": "### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "body": "Write a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
+                        "anchors": [
+                          {
+                            "kind": "test",
+                            "value": "tests/records.test.ts::writes record",
+                            "path": "specs/changes/chg-123456-records/spec.md",
+                            "line": 5
+                          }
+                        ],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [
+                      {
+                        "kind": "test",
+                        "value": "tests/records.test.ts::writes record",
+                        "path": "specs/changes/chg-123456-records/spec.md",
+                        "line": 5
+                      }
+                    ],
+                    "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                    "state": "Draft"
+                  },
+                  {
+                    "dir": "specs/changes/chg-234567-display",
+                    "markdownPath": "specs/changes/chg-234567-display/spec.md",
+                    "metadataPath": "specs/changes/chg-234567-display/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-234567",
+                      "title": "Display change",
+                      "kind": "bug",
+                      "areas": [
+                        "text"
+                      ],
+                      "targets": [
+                        "specs/ui/display.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      }
+                    },
+                    "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [
+                      {
+                        "id": "req-345678",
+                        "title": "Show a record",
+                        "path": "specs/changes/chg-234567-display/spec.md",
+                        "line": 3,
+                        "endLine": 4,
+                        "markdown": "### ADDED req-345678: Show a record\nShow the value.\n",
+                        "body": "Show the value.\n",
+                        "anchors": [],
+                        "operation": "ADDED"
+                      }
+                    ],
+                    "anchors": [],
+                    "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                    "state": "Approved"
+                  },
+                  {
+                    "dir": "specs/changes/chg-345678-notes",
+                    "markdownPath": "specs/changes/chg-345678-notes/spec.md",
+                    "metadataPath": "specs/changes/chg-345678-notes/spec.ts",
+                    "meta": {
+                      "version": 1,
+                      "id": "chg-345678",
+                      "title": "Notes change",
+                      "kind": "other",
+                      "areas": [
+                        "notes"
+                      ],
+                      "targets": [
+                        "specs/architecture/notes.md"
+                      ],
+                      "created": "2000-01-01T00:00:00Z",
+                      "approved": {
+                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
+                        "at": "2000-01-02T00:00:00Z",
+                        "by": "Fixture Reviewer"
+                      },
+                      "amendments": [
+                        {
+                          "reason": "Clarify the example",
+                          "at": "2000-01-03T00:00:00Z",
+                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+                        }
+                      ]
+                    },
+                    "text": "# Notes change\nClarify the notes.\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "helperImport": "vasco/dsl",
+                    "exportName": "default",
+                    "deltas": [],
+                    "anchors": [],
+                    "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                    "state": "Amended"
+                  }
+                ]
+              },
+              "status": [
+                {
+                  "id": "chg-123456",
+                  "title": "Records change",
+                  "kind": "feature",
+                  "areas": [
+                    "records"
+                  ],
+                  "targets": [
+                    "specs/domains/records.md"
+                  ],
+                  "dir": "specs/changes/chg-123456-records",
+                  "path": "specs/changes/chg-123456-records/spec.md",
+                  "state": "Draft",
+                  "digest": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                  "touched": true
+                },
+                {
+                  "id": "chg-234567",
+                  "title": "Display change",
+                  "kind": "bug",
+                  "areas": [
+                    "text"
+                  ],
+                  "targets": [
+                    "specs/ui/display.md"
+                  ],
+                  "dir": "specs/changes/chg-234567-display",
+                  "path": "specs/changes/chg-234567-display/spec.md",
+                  "state": "Approved",
+                  "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                  "touched": false
+                },
+                {
+                  "id": "chg-345678",
+                  "title": "Notes change",
+                  "kind": "other",
+                  "areas": [
+                    "notes"
+                  ],
+                  "targets": [
+                    "specs/architecture/notes.md"
+                  ],
+                  "dir": "specs/changes/chg-345678-notes",
+                  "path": "specs/changes/chg-345678-notes/spec.md",
+                  "state": "Amended",
+                  "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
+                  "touched": true
+                }
+              ],
+              "diagnostics": [
+                {
+                  "code": "RELOCATED_TEST_ANCHOR",
+                  "severity": "warning",
+                  "file": "specs/changes/chg-123456-records/spec.md",
+                  "field": "line 5",
+                  "message": "Test moved to tests/moved.test.ts.",
+                  "fix": "Run vasco spec check --fix-anchors to update the file hint."
+                },
+                {
+                  "code": "RELOCATED_TEST_ANCHOR",
+                  "severity": "warning",
+                  "file": "specs/domains/records.md",
+                  "field": "line 5",
+                  "message": "Test moved to tests/moved.test.ts.",
+                  "fix": "Run vasco spec check --fix-anchors to update the file hint."
+                }
+              ],
+              "digests": {
+                "chg-123456": "sha256:bf1fad36ad2da53e40336c4412d7dae2d659227055ae6f039672a4c82208730a",
+                "chg-234567": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
+                "chg-345678": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
+              },
+              "anchorFixes": [
+                {
+                  "path": "specs/domains/records.md",
+                  "line": 5,
+                  "from": "test:tests/records.test.ts::reads record",
+                  "to": "test:tests/moved.test.ts::reads record"
+                },
+                {
+                  "path": "specs/changes/chg-123456-records/spec.md",
+                  "line": 5,
+                  "from": "test:tests/records.test.ts::writes record",
+                  "to": "test:tests/moved.test.ts::writes record"
+                }
+              ]
+            }
+          },
+          "stderr": ""
+        }
+      },
+      {
+        "argv": [
+          "spec",
+          "eval-bundle",
+          "--stdin"
+        ],
+        "label": "empty-bundle",
+        "stdinJson": {
+          "files": {},
+          "touchedPaths": []
+        },
+        "expected": {
+          "code": 0,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1
+                },
+                "livingSpecs": [],
+                "changes": []
+              },
+              "status": [],
+              "diagnostics": [],
+              "digests": {},
+              "anchorFixes": []
+            }
+          },
+          "stderr": ""
+        }
+      },
+      {
+        "argv": [
+          "spec",
+          "eval-bundle",
+          "--stdin"
+        ],
+        "label": "invalid-file-map",
+        "stdinJson": {
+          "files": {
+            "specs/domains/invalid.md": 42
+          },
+          "touchedPaths": [
+            "../invalid"
+          ]
+        },
+        "expected": {
+          "code": 1,
+          "stdout": {
+            "json": {
+              "index": {
+                "config": {
+                  "version": 1
+                },
+                "livingSpecs": [],
+                "changes": []
+              },
+              "status": [],
+              "diagnostics": [
+                {
+                  "code": "INVALID_SPEC_BUNDLE",
+                  "severity": "error",
+                  "file": "<bundle>",
+                  "message": "Invalid path or non-string file contents in files.",
+                  "fix": "Supply strictly decoded UTF-8 text keyed by clean repo-relative paths."
+                },
+                {
+                  "code": "INVALID_SPEC_BUNDLE",
+                  "severity": "error",
+                  "file": "<bundle>",
+                  "message": "touchedPaths must be an array of valid strings.",
+                  "fix": "Supply strictly decoded UTF-8 text keyed by clean repo-relative paths."
+                }
+              ],
+              "digests": {},
+              "anchorFixes": []
+            }
+          },
+          "stderr": ""
+        }
+      },
+      {
+        "argv": [
+          "spec",
+          "eval-bundle",
+          "--stdin"
+        ],
+        "label": "malformed-json",
+        "stdin": "not json",
+        "expected": {
+          "code": 1,
+          "stdout": {
+            "json": [
+              {
+                "code": "SPEC_ERROR",
+                "severity": "error",
+                "file": "<spec>",
+                "message": "SyntaxError: JSON Parse error: Unexpected identifier \"not\"",
+                "fix": "Check the input and repository state."
+              }
+            ]
+          },
+          "stderr": ""
+        }
+      }
+    ]
+  }
+]
