@@ -26,8 +26,9 @@ Safety does not depend on any single AI vendor or shell wrapper:
 2. **CLI & Static TS DSL (`vasco`, `src/dsl/`)** — Self-checking CLI commands
    and zero-eval contract validation catch mistakes with single-turn
    self-repairing diagnostics.
-3. **Optional Harness Plugins (`plugins/vasco-core`, `plugins/vasco-hooks`)** —
-   Portable skills and fail-closed `PreToolUse` / `SessionStart` hooks give
+3. **Optional Harness Plugins (`plugins/vasco-core`, `plugins/vasco-hooks`,
+   `plugins/vasco-spec`)** —
+   Portable skills, fail-closed `PreToolUse` and read-only `SessionStart` hooks give
    hook-capable coding agents immediate workspace context and pre-execution
    guardrails.
 
@@ -38,6 +39,7 @@ src/
 ├── dsl/          Self-contained static TypeScript DSL library (zero node_modules)
 │   ├── index.ts          Public barrel
 │   ├── contracts.ts      WorkspaceConfig, Project, WorkItem schemas & validators
+│   ├── spec-contracts.ts SpecConfig and SpecChange schemas & validators
 │   ├── inert-parser.ts   Static zero-eval TS contract lexer/parser
 │   ├── schema.ts         Closed-object validation, deepFreeze, defineEnum
 │   ├── diagnostics.ts    Redacting self-repairing diagnostics & didYouMean
@@ -52,13 +54,31 @@ src/
 │   ├── projects.ts       Project registry CRUD, fast-forward updates, index sync
 │   ├── worktree.ts       Cross-repo worktree inventory & conservative GC
 │   └── work-items.ts     Durable Git-tracked work items
+├── spec/         Living specs, change lifecycle, digest, index and validation
 ├── cli/          Self-repairing flag parser & table/JSON/YAML formatters
 └── main.ts       CLI router & built-in `vasco hook pre-tool-use`
 
 plugins/
 ├── vasco-core/   Portable agent skills (project, work-item, verify-change)
-└── vasco-hooks/  Fail-closed PreToolUse & SessionStart harness guardrails
+├── vasco-hooks/  Fail-closed PreToolUse & read-only SessionStart context
+└── vasco-spec/   Portable spec-driven development skill
 ```
+
+## Spec-driven development
+
+`vasco spec` manages English Markdown living requirements and scoped change
+packages in `specs/`. The independent static config `specs/vasco-spec.ts`
+uses zero-dependency `src/dsl/spec-contracts.ts`; it does not change the
+workspace contract. `src/spec/` provides the pure parser and digest logic,
+on-demand indexing, lifecycle, verification anchors and Git trailer checks.
+Approval checkpoints and close commits preserve changes in Git history, not
+a separate archive or runtime state mirror.
+
+The optional spec skill teaches right-sizing without blocking edit hooks.
+The SessionStart hook adds a best-effort active-change count. All six
+`work-item` subcommands remain fully supported in API v2 until migration
+completes and an explicit API v3 retirement. See the
+[SDD design](design/spec-driven-development.md) for details.
 
 ## Nix-first packaging & delivery
 
@@ -74,6 +94,6 @@ dependencies:
 ## Consumer mirror boundary
 
 Consuming workspaces can pin Vasco in `flake.lock` and mirror `src/dsl/`,
-`plugins/vasco-core/`, and `plugins/vasco-hooks/` directly into their own
+`plugins/vasco-core/`, `plugins/vasco-hooks/`, and `plugins/vasco-spec/` directly into their own
 repository, checking byte-for-byte parity in CI. No external package registry
 or runtime download is required.

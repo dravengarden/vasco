@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
@@ -109,6 +109,44 @@ describe("Vasco PreToolUse TypeScript hooks", () => {
       else delete env["LASSO_ROOT"];
       if (prevColumbusRoot !== undefined) env["COLUMBUS_ROOT"] = prevColumbusRoot;
       else delete env["COLUMBUS_ROOT"];
+    }
+  });
+});
+
+describe("Vasco SessionStart spec hint", () => {
+  test("reports active changes only for repositories with supported specs", () => {
+    const root = mkdtempSync(join(tmpdir(), "vasco-session-start-"));
+    const hook = join(process.cwd(), "plugins/vasco-hooks/hooks/session-start-context.sh");
+    const bin = join(root, "bin");
+    try {
+      expect(Bun.spawnSync(["git", "init", root]).exitCode).toBe(0);
+      mkdirSync(bin);
+      const vasco = join(bin, "vasco");
+      writeFileSync(vasco, "#!/bin/sh\n[ \"$*\" = 'spec status --json' ]\n", { mode: 0o755 });
+      const run = () =>
+        Bun.spawnSync(["bash", hook], {
+          cwd: bin,
+          env: {
+            ...process.env,
+            PATH: bin + ":" + process.env.PATH,
+            VASCO_CONFIG: join(root, "missing-config.json"),
+          },
+        });
+      const absent = run();
+      expect(absent.exitCode).toBe(0);
+      expect(absent.stdout.toString()).not.toContain("active spec changes:");
+      mkdirSync(join(root, "specs", "changes", "chg-abcdef-example"), { recursive: true });
+      mkdirSync(join(root, "specs", "changes", "archive"));
+      const present = run();
+      expect(present.exitCode).toBe(0);
+      expect(present.stdout.toString()).toContain("active spec changes: 1");
+      writeFileSync(vasco, "#!/bin/sh\necho unsupported >&2\nexit 1\n");
+      const older = run();
+      expect(older.exitCode).toBe(0);
+      expect(older.stdout.toString()).not.toContain("active spec changes:");
+      expect(older.stderr.toString()).not.toContain("unsupported");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });

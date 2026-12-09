@@ -12,7 +12,7 @@ ecosystems.
 │  Claude Code · Codex · Antigravity · Cursor · OpenCode · Custom UIs  │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Optional Harness Plugins (early feedback & reusable workflows)      │
-│  plugins/vasco-core (skills)  ·  plugins/vasco-hooks (PreToolUse)    │
+│  vasco-core · vasco-spec (skills) · vasco-hooks (guardrails)         │
 ├──────────────────────────────────────────────────────────────────────┤
 │  Vasco Core (runtime-neutral substrate)                              │
 │  vasco CLI · Static TypeScript DSL (src/dsl/) · POSIX Git Guards     │
@@ -54,12 +54,13 @@ skills—keeping prompt token overhead low.
 
 ### 2. `plugins/vasco-hooks` — Defense-in-depth agent guardrails
 
-Adds early, fail-closed safety checks for harnesses that support `SessionStart`
+Adds startup context and early, fail-closed pre-execution checks for harnesses that support `SessionStart`
 and `PreToolUse` hooks:
 
 - **`SessionStart` (`session-start-context.sh`)**: inspects the current working
   directory and Git worktree status at session startup and injects concise
-  workspace context so the agent immediately knows where it is operating.
+  workspace context so the agent immediately knows where it is operating. When specs exist and the CLI supports them, a
+  bounded, best-effort active-change count is included.
 - **`PreToolUse` (`vasco hook pre-tool-use`)**: intercepts shell commands and
   file edits (`Bash`, `apply_patch`, `Edit`, `Write`, `NotebookEdit`) before
   execution:
@@ -72,6 +73,20 @@ and `PreToolUse` hooks:
 Even if an agent does **not** support `PreToolUse` hooks—or if a user runs
 commands directly from a terminal—Vasco's Git-layer hooks (`vasco guard
 install`) still protect every repository automatically.
+
+### 3. `plugins/vasco-spec` — Spec-driven development
+
+The portable `spec` skill teaches agents to choose between direct fixes,
+scoped change packages with user approval checkpoints, and cross-module
+design reviews. It adds no blocking edit hooks and keeps English Markdown
+in Git as the sole source of truth.
+
+`vasco spec` provides discovery, approval, close, history and verification
+commands backed by `src/spec/` and the zero-dependency
+`src/dsl/spec-contracts.ts` schemas. The optional `specs/vasco-spec.ts`
+config defines areas and custom change kinds. See the
+[SDD design](design/spec-driven-development.md) for the lifecycle.
+`work-item` remains fully supported in API v2 until migration completes.
 
 ## Extending Vasco in your own ecosystem
 

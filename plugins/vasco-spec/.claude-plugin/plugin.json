@@ -1,0 +1,19 @@
+{
+  "name": "vasco-spec",
+  "version": "0.2.0",
+  "description": "Right-size Git-backed specifications and approval checkpoints with Vasco.",
+  "author": {
+    "name": "dravengarden"
+  },
+  "homepage": "https://github.com/dravengarden/vasco",
+  "repository": "https://github.com/dravengarden/vasco",
+  "keywords": [
+    "antigravity",
+    "claude-code",
+    "codex",
+    "grok",
+    "monorepo",
+    "agent",
+    "workspace"
+  ]
+}

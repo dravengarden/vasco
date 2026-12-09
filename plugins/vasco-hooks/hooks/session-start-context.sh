@@ -165,3 +165,17 @@ if [[ $worktree_kind == primary ]]; then
         printf -- '- MUTATION FENCE: this is a stable integration checkout. Keep it available to headless tools; create or resume an isolated task worktree from freshly fetched origin/main before editing, committing, or deploying.\n'
     fi
 fi
+
+# Optional spec hint: bound the probe, suppress failures on older binaries,
+# and report only a count rather than injecting arbitrary spec content.
+if [[ -d $repo/specs ]] && command -v vasco >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+    if (cd "$repo" && timeout -k 1s 2s vasco spec status --json >/dev/null 2>&1); then
+        active_specs=0
+        for change in "$repo"/specs/changes/chg-*; do
+            if [[ -d $change ]]; then
+                active_specs=$((active_specs + 1))
+            fi
+        done
+        printf -- '- active spec changes: %s (inspect with vasco spec status)\n' "$active_specs"
+    fi
+fi

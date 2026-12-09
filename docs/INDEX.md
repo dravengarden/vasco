@@ -16,7 +16,7 @@ and AI coding agents.
 1. [`../README.md`](../README.md) — overview, production proof, design pillars, and CLI reference
 2. [`getting-started.md`](getting-started.md) — zero-background setup and daily multi-agent workflow
 3. [`ai-ts-dsl-spec.md`](ai-ts-dsl-spec.md) — TypeScript DSL guide, static AST parsing, and normative spec
-4. [`plugins-and-ecosystem.md`](plugins-and-ecosystem.md) — `vasco-core`, `vasco-hooks`, and ecosystem composition
+4. [`plugins-and-ecosystem.md`](plugins-and-ecosystem.md) — `vasco-core`, `vasco-hooks`, `vasco-spec`, and ecosystem composition
 5. [`architecture.md`](architecture.md) — module layers, Nix packaging, and consumer mirror boundary
 
 ## Guides & architecture

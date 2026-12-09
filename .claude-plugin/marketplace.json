@@ -11,6 +11,10 @@
     {
       "name": "vasco-hooks",
       "source": "./plugins/vasco-hooks"
+    },
+    {
+      "name": "vasco-spec",
+      "source": "./plugins/vasco-spec"
     }
   ]
 }

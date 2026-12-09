@@ -1,0 +1,33 @@
+{
+  "name": "vasco-spec",
+  "version": "0.2.0",
+  "description": "Right-size Git-backed specifications and approval checkpoints with Vasco.",
+  "author": {
+    "name": "dravengarden"
+  },
+  "homepage": "https://github.com/dravengarden/vasco",
+  "repository": "https://github.com/dravengarden/vasco",
+  "keywords": [
+    "monorepo",
+    "agent",
+    "workspace"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Vasco Spec",
+    "shortDescription": "Manage Git-backed specifications.",
+    "longDescription": "Portable spec-driven development workflows with explicit approval checkpoints and Git history.",
+    "developerName": "dravengarden",
+    "category": "Developer Tools",
+    "capabilities": [
+      "Living specifications",
+      "Change specifications",
+      "Spec verification"
+    ],
+    "defaultPrompt": [
+      "Find the specifications governing this change.",
+      "Right-size and draft a change specification.",
+      "Verify and close an approved change."
+    ]
+  }
+}
