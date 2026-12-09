@@ -10,6 +10,18 @@ export interface FlagSpec {
   readonly description: string;
 }
 
+// Help is implicit in parseFlags; expose its declaration to the CLI registry.
+export const HELP_FLAG = {
+  name: "help",
+  type: "boolean",
+  aliases: ["-h"],
+  description: "Show help",
+} as const satisfies FlagSpec & { readonly aliases: readonly string[] };
+
+export function isHelpFlag(arg: string): boolean {
+  return arg === `--${HELP_FLAG.name}` || HELP_FLAG.aliases.some((alias) => alias === arg);
+}
+
 export interface ParsedArgs {
   readonly positionals: readonly string[];
   readonly booleans: Readonly<Record<string, boolean>>;
@@ -53,7 +65,7 @@ export function parseFlags(
       endOfFlags = true;
       continue;
     }
-    if (!endOfFlags && (arg === "--help" || arg === "-h")) {
+    if (!endOfFlags && isHelpFlag(arg)) {
       helpRequested = true;
       continue;
     }

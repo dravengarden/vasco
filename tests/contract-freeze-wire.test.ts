@@ -1,6 +1,7 @@
 // An external JSON consumer: no imports of production response types,
 // in-process indexers, evaluators or diagnostic renderers.
 import { describe, expect, test } from "bun:test";
+import { frozenCliExpected } from "./contract-freeze-match.ts";
 import {
   cliContract,
   readFixture,
@@ -286,8 +287,11 @@ describe("API v3 external JSON consumer fidelity", () => {
         for (const step of scenario.steps) {
           const raw = sandbox.invoke(step);
           // The wire comparison is against the captured base, not today's
-          // internal model. Check even nonzero exits before decoding fields.
-          expect(cliContract(raw, step, sandbox)).toEqual(step.expected);
+          // internal model. Only version-wire shares Wave 1a's additive feature.
+          // Check even nonzero exits before decoding fields.
+          expect(cliContract(raw, step, sandbox)).toEqual(
+            scenario.name === "version-wire" ? frozenCliExpected(step) : step.expected,
+          );
           expect(raw.stderr).toBe("");
           const value: unknown = JSON.parse(raw.stdout);
           switch (scenario.name) {

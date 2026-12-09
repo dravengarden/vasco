@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { frozenCliExpected } from "./contract-freeze-match.ts";
 import {
   captureAnchors,
   captureDigest,
@@ -48,7 +49,7 @@ describe("frozen API v3 CLI invocations", () => {
           const raw = sandbox.invoke(step);
           const actual = cliContract(raw, step, sandbox);
           try {
-            expect(actual).toEqual(step.expected);
+            expect(actual).toEqual(frozenCliExpected(step));
           } catch (error) {
             throw new Error(`Invocation: ${step.argv.join(" ")}\n${String(error)}`, {
               cause: error,

@@ -14,7 +14,14 @@ import {
 import { runGitHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-git.ts";
 import { runWorktreeHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-worktree.ts";
 import { runPreToolUseHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use.ts";
-import { parseFlags, type FlagSpec } from "./cli/parser.ts";
+import {
+  acceptsPositionals,
+  commandUsage,
+  resolveInvocation,
+  type CommandInvocation,
+  type CommandRoute,
+} from "./cli/registry.ts";
+import { runSchema } from "./cli/schema.ts";
 import {
   isBrokenPipe,
   parseOutputFormat,
@@ -82,64 +89,8 @@ const FEATURES = [
   "doctor",
   "worktree-print-path",
   "spec-v1",
+  "cli-schema-v1",
 ] as const;
-
-const ROOT_COMMANDS = [
-  "version",
-  "doctor",
-  "validate",
-  "setup",
-  "guard",
-  "project",
-  "worktree",
-  "spec",
-  "hook",
-] as const;
-
-function printRootHelp(): void {
-  process.stdout.write(`vasco ${VERSION} — multi-repo Git workspace & worktree hygiene CLI (Bun/TS)
-
-Usage:
-  vasco [--root <path>] <command> [subcommand] [flags]
-
-Commands:
-  version       Print CLI, API, runtime, and source revision versions
-  doctor        Diagnose workspace root, env precedence, format, and toolchain
-  validate      Validate workspace contracts & read-only index parity (zero writes)
-  setup         Bootstrap stable clones for external projects + install Git guards
-  guard         Install, inspect, or remove runtime-agnostic POSIX Git safety hooks
-  project       Manage registered projects (list, path, add, update, rm, sync-index)
-  worktree      Manage canonical task worktrees (create, list, remove, gc)
-  spec          Manage repository specifications and change packages
-  hook          Run built-in agent safety hooks (pre-tool-use)
-
-Global flags:
-  --root <dir>  Workspace root (overrides VASCO_ROOT, legacy fallbacks, and cwd discovery)
-  -h, --help    Show help
-`);
-}
-
-function extractGlobalRoot(argv: readonly string[]): {
-  readonly root?: string;
-  readonly rest: readonly string[];
-} {
-  const rest: string[] = [];
-  let root: string | undefined;
-  for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i] ?? "";
-    if (arg === "--root" && i + 1 < argv.length) {
-      root = argv[i + 1];
-      i++;
-      continue;
-    }
-    if (arg.startsWith("--root=")) {
-      root = arg.slice("--root=".length);
-      continue;
-    }
-    rest.push(arg);
-  }
-  return root !== undefined ? { root, rest } : { rest };
-}
 
 // Diagnostics were already emitted; unwind to the stdio drain instead of
 // exiting immediately and risking truncation of a large error report.
@@ -264,27 +215,19 @@ function knowledgeBasePaths(): { examples: string; conventions: string } | undef
   return undefined;
 }
 
-async function handleVersion(argv: readonly string[]): Promise<number> {
-  const specs: readonly FlagSpec[] = [
-    { name: "format", type: "string", default: "table", description: "table|json|yaml" },
-  ];
-  const parsed = parseFlags(argv, specs, "vasco version");
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
-    return 2;
-  }
-  if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: vasco version [--format=table|json]\n");
-    return 0;
-  }
-  const format = parseOutputFormat(parsed.parsed.strings.format);
+function availableFeatures(paths: ReturnType<typeof knowledgeBasePaths>): readonly string[] {
+  return paths ? [...FEATURES, "examples-v1"] : [...FEATURES];
+}
+
+async function handleVersion({ parsed }: CommandInvocation): Promise<number> {
+  const format = parseOutputFormat(parsed.strings.format);
   const paths = knowledgeBasePaths();
   const info = {
     version: VERSION,
     api_version: API_VERSION,
     build_revision: BUILD_REVISION,
     runtime: `bun ${Bun.version}`,
-    features: paths ? [...FEATURES, "examples-v1"] : [...FEATURES],
+    features: availableFeatures(paths),
     ...(paths ? { paths } : {}),
   };
   if (format === "json") {
@@ -297,23 +240,8 @@ async function handleVersion(argv: readonly string[]): Promise<number> {
   return 0;
 }
 
-async function handleDoctor(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
-): Promise<number> {
-  const specs: readonly FlagSpec[] = [
-    { name: "format", type: "string", default: "table", description: "table|json" },
-  ];
-  const parsed = parseFlags(argv, specs, "vasco doctor");
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
-    return 2;
-  }
-  if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: vasco doctor [--format=table|json]\n");
-    return 0;
-  }
-  const format = parseOutputFormat(parsed.parsed.strings.format);
+async function handleDoctor({ root: explicitRoot, parsed }: CommandInvocation): Promise<number> {
+  const format = parseOutputFormat(parsed.strings.format);
   const loaded = loadWorkspace(explicitRoot);
   const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
   const tsgoProbe = Bun.spawn(["sh", "-c", "command -v tsgo >/dev/null 2>&1"], {
@@ -382,29 +310,8 @@ async function handleDoctor(
   return loaded.diagnostics.length > 0 ? 1 : 0;
 }
 
-async function handleValidate(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
-): Promise<number> {
-  const specs: readonly FlagSpec[] = [
-    { name: "format", type: "string", default: "table", description: "table|json" },
-    {
-      name: "typecheck",
-      type: "boolean",
-      default: false,
-      description: "also run tsgo --noEmit when available",
-    },
-  ];
-  const parsed = parseFlags(argv, specs, "vasco validate");
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
-    return 2;
-  }
-  if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: vasco validate [--format=table|json] [--typecheck]\n");
-    return 0;
-  }
-  const format = parseOutputFormat(parsed.parsed.strings.format);
+async function handleValidate({ root: explicitRoot, parsed }: CommandInvocation): Promise<number> {
+  const format = parseOutputFormat(parsed.strings.format);
   const loaded = loadWorkspace(explicitRoot);
   const diagnostics: Diagnostic[] = [...loaded.diagnostics];
 
@@ -421,7 +328,7 @@ async function handleValidate(
     );
   }
 
-  if (parsed.parsed.booleans.typecheck && loaded.format === "ts") {
+  if (parsed.booleans.typecheck && loaded.format === "ts") {
     const tsgo = Bun.spawn(["tsgo", "--noEmit"], {
       cwd: loaded.root,
       stdin: "ignore",
@@ -463,35 +370,10 @@ async function handleValidate(
   return 0;
 }
 
-async function handleSetup(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
-): Promise<number> {
-  const specs: readonly FlagSpec[] = [
-    { name: "only", type: "string-list", description: "comma-separated subset of projects" },
-    {
-      name: "no-guards",
-      type: "boolean",
-      default: false,
-      description: "skip installing Git safety guards",
-    },
-  ];
-  const parsed = parseFlags(argv, specs, "vasco setup");
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
-    return 2;
-  }
-  if (parsed.parsed.helpRequested) {
-    process.stdout.write("Usage: vasco setup [--only=a,b] [--no-guards]\n");
-    return 0;
-  }
+async function handleSetup({ root: explicitRoot, parsed }: CommandInvocation): Promise<number> {
   const loaded = requireValidWorkspace(explicitRoot);
-  const names = filterProjectNames(loaded.projectNames, parsed.parsed.lists.only ?? []);
-  const { results, failures } = await setupProjects(
-    loaded,
-    names,
-    !parsed.parsed.booleans["no-guards"],
-  );
+  const names = filterProjectNames(loaded.projectNames, parsed.lists.only ?? []);
+  const { results, failures } = await setupProjects(loaded, names, !parsed.booleans["no-guards"]);
 
   printTable(
     "Setup summary",
@@ -502,74 +384,17 @@ async function handleSetup(
 }
 
 async function handleGuard(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
+  { root: explicitRoot, command: { name: sub }, parsed }: CommandInvocation,
+  action: (repo: string, defaultBranch: string) => Promise<GuardStatus>,
 ): Promise<number> {
-  const sub = argv[0];
-  if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: vasco guard <install|status|remove> [flags]
-
-Subcommands:
-  install   Install or update Vasco Git guards in stable checkouts
-  status    Inspect Vasco Git guard status across stable checkouts
-  remove    Remove only Vasco-managed Git guards (requires --yes)
-`);
-    return 0;
-  }
-  const validSubs = ["install", "status", "remove"] as const;
-  if (!validSubs.includes(sub as "install" | "status" | "remove")) {
-    const suggestion = didYouMean(sub, validSubs);
-    printDiagnostics(
-      [
-        createDiagnostic({
-          code: "UNKNOWN_SUBCOMMAND",
-          file: "<argv>",
-          field: "argv[0]",
-          message: "Unknown `vasco guard` subcommand.",
-          got: sub,
-          expected: validSubs.join(" | "),
-          ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
-          fix:
-            suggestion !== undefined
-              ? `Did you mean \`vasco guard ${suggestion}\`?`
-              : "Run `vasco guard --help`.",
-        }),
-      ],
-      "table",
-    );
-    return 2;
-  }
-
-  const specs: readonly FlagSpec[] = [
-    { name: "only", type: "string-list", description: "comma-separated subset of projects" },
-    {
-      name: "include-workspace",
-      type: "boolean",
-      default: true,
-      description: "also manage guards on workspace root",
-    },
-    { name: "format", type: "string", default: "table", description: "table|json" },
-    { name: "yes", type: "boolean", default: false, description: "confirm removal" },
-  ];
-  const parsed = parseFlags(argv.slice(1), specs, `vasco guard ${sub}`);
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
-    return 2;
-  }
-  if (parsed.parsed.helpRequested) {
-    process.stdout.write(
-      `Usage: vasco guard ${sub} [--only=a,b] [--include-workspace=true|false] [--format=table|json]${sub === "remove" ? " --yes" : ""}\n`,
-    );
-    return 0;
-  }
-  if (sub === "remove" && !parsed.parsed.booleans.yes) {
+  if (action === removeGuards && !parsed.booleans.yes) {
     process.stderr.write("error: refusing to remove Git guards without --yes\n");
     return 1;
   }
 
-  const format = parseOutputFormat(parsed.parsed.strings.format);
+  const format = parseOutputFormat(parsed.strings.format);
   const loaded = requireValidWorkspace(explicitRoot);
-  const only = parsed.parsed.lists.only ?? [];
+  const only = parsed.lists.only ?? [];
   const names = filterProjectNames(loaded.projectNames, only);
   const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
   const wsName = resolveWorkspaceName(loaded, mainRoot);
@@ -580,7 +405,7 @@ Subcommands:
     readonly defaultBranch: string;
   }
   const targets: Target[] = [];
-  if (parsed.parsed.booleans["include-workspace"] && only.length === 0) {
+  if (parsed.booleans["include-workspace"] && only.length === 0) {
     if (existsSync(join(mainRoot, ".git"))) {
       targets.push({ name: wsName, repo: mainRoot, defaultBranch: "" });
     }
@@ -596,12 +421,7 @@ Subcommands:
   const rows: (GuardStatus & { readonly name: string })[] = [];
   let failures = 0;
   for (const t of targets) {
-    const st =
-      sub === "install"
-        ? await installGuards(t.repo, t.defaultBranch)
-        : sub === "status"
-          ? await inspectGuards(t.repo, t.defaultBranch)
-          : await removeGuards(t.repo);
+    const st = await action(t.repo, t.defaultBranch);
     if (st.state === "error") failures++;
     rows.push({ name: t.name, ...st });
   }
@@ -618,211 +438,111 @@ Subcommands:
   return failures > 0 ? 1 : 0;
 }
 
-async function handleProject(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
-): Promise<number> {
-  const sub = argv[0];
-  if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: vasco project <list|path|add|update|rm|sync-index> [flags]
-`);
-    return 0;
-  }
-  const validSubs = ["list", "path", "add", "update", "rm", "sync-index"] as const;
-  if (!validSubs.includes(sub as (typeof validSubs)[number])) {
-    const suggestion = didYouMean(sub, validSubs);
-    printDiagnostics(
-      [
-        createDiagnostic({
-          code: "UNKNOWN_SUBCOMMAND",
-          file: "<argv>",
-          field: "argv[0]",
-          message: "Unknown `vasco project` subcommand.",
-          got: sub,
-          expected: validSubs.join(" | "),
-          ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
-          fix:
-            suggestion !== undefined
-              ? `Did you mean \`vasco project ${suggestion}\`?`
-              : "Run `vasco project --help`.",
-        }),
-      ],
-      "table",
-    );
-    return 2;
-  }
-
-  const rest = argv.slice(1);
-  if (sub === "list") {
-    const parsed = parseFlags(
-      rest,
-      [{ name: "format", type: "string", default: "table", description: "table|json" }],
-      "vasco project list",
-    );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    const format = parseOutputFormat(parsed.parsed.strings.format);
-    const loaded = requireValidWorkspace(explicitRoot);
-    const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
-    const entries = loaded.projectNames.map((name) => {
-      const p = loaded.projects[name];
-      const localPresent = existsSync(join(loaded.root, PROJECTS_DIR, name));
-      const mainPresent = existsSync(join(mainRoot, PROJECTS_DIR, name));
-      return {
-        name,
-        kind: p?.kind ?? "",
-        default_branch: p?.kind === "external" ? p.defaultBranch : "",
-        present: localPresent || (p?.kind === "external" && mainPresent),
-      };
-    });
-    if (format === "json") {
-      printJson(entries);
-    } else {
-      printTable(
-        "Projects",
-        ["name", "kind", "default branch", "present"],
-        entries.map((e) => [e.name, e.kind, e.default_branch, e.present ? "✓" : "·"]),
-      );
-    }
-    return 0;
-  }
-
-  if (sub === "path") {
-    const parsed = parseFlags(rest, [], "vasco project path");
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    if (parsed.parsed.positionals.length !== 1) {
-      process.stderr.write("error: `vasco project path <name>` requires exactly 1 project name\n");
-      return 2;
-    }
-    const loaded = requireValidWorkspace(explicitRoot);
-    const p = await resolveProjectCheckoutPath(loaded, parsed.parsed.positionals[0] ?? "");
-    process.stdout.write(`${p}\n`);
-    return 0;
-  }
-
-  if (sub === "add") {
-    const parsed = parseFlags(
-      rest,
-      [
-        { name: "project", type: "string", description: "project name (required)" },
-        { name: "kind", type: "string", default: "external", description: "external|subdir" },
-        { name: "repo-url", type: "string", description: "Git repository URL" },
-        { name: "default-branch", type: "string", description: "default branch override" },
-      ],
-      "vasco project add",
-    );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    const name = parsed.parsed.strings.project ?? "";
-    if (name.length === 0) {
-      process.stderr.write("error: --project is required\n");
-      return 2;
-    }
-    const loaded = requireValidWorkspace(explicitRoot);
-    const kind = parsed.parsed.strings.kind === "subdir" ? "subdir" : "external";
-    const res = await addProject(loaded.root, {
+async function handleProjectList({
+  root: explicitRoot,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  const format = parseOutputFormat(parsed.strings.format);
+  const loaded = requireValidWorkspace(explicitRoot);
+  const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
+  const entries = loaded.projectNames.map((name) => {
+    const p = loaded.projects[name];
+    const localPresent = existsSync(join(loaded.root, PROJECTS_DIR, name));
+    const mainPresent = existsSync(join(mainRoot, PROJECTS_DIR, name));
+    return {
       name,
-      kind,
-      ...(parsed.parsed.strings["repo-url"] !== undefined
-        ? { repo: parsed.parsed.strings["repo-url"] }
-        : {}),
-      ...(parsed.parsed.strings["default-branch"] !== undefined
-        ? { defaultBranch: parsed.parsed.strings["default-branch"] }
-        : {}),
-    });
-    process.stderr.write(`project ${JSON.stringify(name)} added (${res.defPath})\n`);
-    return 0;
-  }
-
-  if (sub === "rm") {
-    const parsed = parseFlags(
-      rest,
-      [
-        { name: "project", type: "string", description: "project name (required)" },
-        { name: "yes", type: "boolean", default: false, description: "confirm permanent removal" },
-      ],
-      "vasco project rm",
+      kind: p?.kind ?? "",
+      default_branch: p?.kind === "external" ? p.defaultBranch : "",
+      present: localPresent || (p?.kind === "external" && mainPresent),
+    };
+  });
+  if (format === "json") {
+    printJson(entries);
+  } else {
+    printTable(
+      "Projects",
+      ["name", "kind", "default branch", "present"],
+      entries.map((e) => [e.name, e.kind, e.default_branch, e.present ? "✓" : "·"]),
     );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    const name = parsed.parsed.strings.project ?? "";
-    if (name.length === 0) {
-      process.stderr.write("error: --project is required\n");
-      return 2;
-    }
-    if (!parsed.parsed.booleans.yes) {
-      process.stderr.write("error: permanent project removal requires --yes\n");
-      return 1;
-    }
-    const loaded = requireValidWorkspace(explicitRoot);
-    await removeProject(loaded.root, name);
-    process.stderr.write(`project ${JSON.stringify(name)} removed\n`);
-    return 0;
   }
+  return 0;
+}
 
-  if (sub === "sync-index") {
-    const loaded = requireValidWorkspace(explicitRoot);
-    const res = await syncProjectIndex(loaded.root);
-    if (res.diagnostics.length > 0) {
-      printDiagnostics(res.diagnostics, "table");
-      return 1;
-    }
-    process.stderr.write(
-      res.written.length > 0
-        ? `updated ${res.written.join(", ")}\n`
-        : "project-defs/index.ts already up to date\n",
-    );
-    return 0;
-  }
-
-  // sub === "update"
-  const parsed = parseFlags(
-    rest,
-    [
-      { name: "project", type: "string", description: "single project to update" },
-      {
-        name: "all-projects",
-        type: "boolean",
-        default: false,
-        description: "update every registered project",
-      },
-      {
-        name: "no-fetch",
-        type: "boolean",
-        default: false,
-        description: "use cached remote-tracking refs only",
-      },
-      {
-        name: "pull-ff-only",
-        type: "boolean",
-        default: true,
-        description: "fast-forward clean expected branch",
-      },
-      {
-        name: "check",
-        type: "boolean",
-        default: false,
-        description: "report status without modifying checkouts",
-      },
-      { name: "format", type: "string", default: "table", description: "table|json" },
-    ],
-    "vasco project update",
-  );
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
+async function handleProjectPath({
+  root: explicitRoot,
+  command,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  if (!acceptsPositionals(command, parsed.positionals)) {
+    process.stderr.write("error: `vasco project path <name>` requires exactly 1 project name\n");
     return 2;
   }
-  const projArg = parsed.parsed.strings.project ?? "";
-  const allArg = parsed.parsed.booleans["all-projects"] === true;
+  const loaded = requireValidWorkspace(explicitRoot);
+  const p = await resolveProjectCheckoutPath(loaded, parsed.positionals[0] ?? "");
+  process.stdout.write(`${p}\n`);
+  return 0;
+}
+
+async function handleProjectAdd({
+  root: explicitRoot,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  const name = parsed.strings.project ?? "";
+  if (name.length === 0) {
+    process.stderr.write("error: --project is required\n");
+    return 2;
+  }
+  const loaded = requireValidWorkspace(explicitRoot);
+  const kind = parsed.strings.kind === "subdir" ? "subdir" : "external";
+  const res = await addProject(loaded.root, {
+    name,
+    kind,
+    ...(parsed.strings["repo-url"] !== undefined ? { repo: parsed.strings["repo-url"] } : {}),
+    ...(parsed.strings["default-branch"] !== undefined
+      ? { defaultBranch: parsed.strings["default-branch"] }
+      : {}),
+  });
+  process.stderr.write(`project ${JSON.stringify(name)} added (${res.defPath})\n`);
+  return 0;
+}
+
+async function handleProjectRm({ root: explicitRoot, parsed }: CommandInvocation): Promise<number> {
+  const name = parsed.strings.project ?? "";
+  if (name.length === 0) {
+    process.stderr.write("error: --project is required\n");
+    return 2;
+  }
+  if (!parsed.booleans.yes) {
+    process.stderr.write("error: permanent project removal requires --yes\n");
+    return 1;
+  }
+  const loaded = requireValidWorkspace(explicitRoot);
+  await removeProject(loaded.root, name);
+  process.stderr.write(`project ${JSON.stringify(name)} removed\n`);
+  return 0;
+}
+
+async function handleProjectSyncIndex({ root: explicitRoot }: CommandInvocation): Promise<number> {
+  const loaded = requireValidWorkspace(explicitRoot);
+  const res = await syncProjectIndex(loaded.root);
+  if (res.diagnostics.length > 0) {
+    printDiagnostics(res.diagnostics, "table");
+    return 1;
+  }
+  process.stderr.write(
+    res.written.length > 0
+      ? `updated ${res.written.join(", ")}\n`
+      : "project-defs/index.ts already up to date\n",
+  );
+  return 0;
+}
+
+async function handleProjectUpdate({
+  root: explicitRoot,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  const projArg = parsed.strings.project ?? "";
+  const allArg = parsed.booleans["all-projects"] === true;
   if (projArg.length > 0 && allArg) {
     process.stderr.write("error: --project and --all-projects are mutually exclusive\n");
     return 2;
@@ -831,16 +551,16 @@ async function handleProject(
     process.stderr.write("error: pass --project=<name> or --all-projects\n");
     return 2;
   }
-  const format = parseOutputFormat(parsed.parsed.strings.format);
+  const format = parseOutputFormat(parsed.strings.format);
   const loaded = requireValidWorkspace(explicitRoot);
   const names = allArg ? loaded.projectNames : [projArg];
   const results = [];
   let failures = 0;
   for (const name of names) {
     const res = await updateOneProject(loaded, name, {
-      fetch: !parsed.parsed.booleans["no-fetch"],
-      pullFFOnly: parsed.parsed.booleans["pull-ff-only"] !== false,
-      checkOnly: parsed.parsed.booleans.check === true,
+      fetch: !parsed.booleans["no-fetch"],
+      pullFFOnly: parsed.booleans["pull-ff-only"] !== false,
+      checkOnly: parsed.booleans.check === true,
     });
     if (
       res.state === "fetch-failed" ||
@@ -872,33 +592,37 @@ async function handleProject(
   return failures > 0 ? 1 : 0;
 }
 
-async function handleWorktree(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
-): Promise<number> {
-  const sub = argv[0];
-  if (sub === undefined || sub === "--help" || sub === "-h") {
-    process.stdout.write(`Usage: vasco worktree <create|list|remove|gc> [flags]
-`);
-    return 0;
-  }
-  const validSubs = ["create", "list", "remove", "gc"] as const;
-  if (!validSubs.includes(sub as (typeof validSubs)[number])) {
-    const suggestion = didYouMean(sub, validSubs);
+async function handleWorktreeCreate({
+  root: explicitRoot,
+  command,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  const loaded = requireValidWorkspace(explicitRoot);
+  const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
+  const wsName = resolveWorkspaceName(loaded, mainRoot);
+  const allValidProjects = new Set([wsName, ...loaded.projectNames]);
+
+  // Targeted AI-friendly recovery when 2 positionals are passed (the #1 recorded AI mistake!)
+  if (!acceptsPositionals(command, parsed.positionals)) {
+    const p0 = parsed.positionals[0] ?? "";
+    const p1 = parsed.positionals[1] ?? "";
+    const unambiguousSwap =
+      parsed.positionals.length === 2 &&
+      parsed.strings.project === undefined &&
+      allValidProjects.has(p0) &&
+      !allValidProjects.has(p1);
     printDiagnostics(
       [
         createDiagnostic({
-          code: "UNKNOWN_SUBCOMMAND",
+          code: "INVALID_POSITIONAL_ARGS",
           file: "<argv>",
-          field: "argv[0]",
-          message: "Unknown `vasco worktree` subcommand.",
-          got: sub,
-          expected: validSubs.join(" | "),
-          ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
-          fix:
-            suggestion !== undefined
-              ? `Did you mean \`vasco worktree ${suggestion}\`?`
-              : "Run `vasco worktree --help`.",
+          field: "positionals",
+          message: `\`vasco worktree create\` accepts exactly 1 positional argument (<name>) and requires \`--project <project>\`.`,
+          got: `${parsed.positionals.length} positional arg(s)`,
+          expected: "vasco worktree create <name> --project <project>",
+          fix: unambiguousSwap
+            ? `Pass project via flag: \`vasco worktree create ${p1} --project ${p0}\`.`
+            : "Specify a single `<name>` positional argument and pass `--project <registered-project>`.",
         }),
       ],
       "table",
@@ -906,291 +630,146 @@ async function handleWorktree(
     return 2;
   }
 
-  const rest = argv.slice(1);
-  if (sub === "create") {
-    const parsed = parseFlags(
-      rest,
+  const name = parsed.positionals[0] ?? "";
+  const projectName = parsed.strings.project ?? "";
+  if (projectName.length === 0) {
+    printDiagnostics(
       [
-        {
-          name: "project",
-          type: "string",
-          description: "registered project owning the worktree (required)",
-        },
-        {
-          name: "branch",
-          type: "string",
-          description: "local branch to create (default: codex/<name>)",
-        },
-        {
-          name: "from",
-          type: "string",
-          description: "source ref (default: origin/<default-branch>)",
-        },
-        {
-          name: "no-fetch",
-          type: "boolean",
-          default: false,
-          description: "skip git fetch before creating",
-        },
-        {
-          name: "print-path",
-          type: "boolean",
-          default: false,
-          description: "print ONLY the created path to stdout",
-        },
-        { name: "format", type: "string", default: "table", description: "table|json" },
+        createDiagnostic({
+          code: "MISSING_REQUIRED_FLAG",
+          file: "<argv>",
+          field: "--project",
+          message: "`--project` is required for `vasco worktree create`.",
+          fix: `Pass \`--project <project>\`, e.g. \`vasco worktree create ${name} --project ${wsName}\`.`,
+        }),
       ],
-      "vasco worktree create",
+      "table",
     );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    const loaded = requireValidWorkspace(explicitRoot);
-    const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
-    const wsName = resolveWorkspaceName(loaded, mainRoot);
-    const allValidProjects = new Set([wsName, ...loaded.projectNames]);
-
-    // Targeted AI-friendly recovery when 2 positionals are passed (the #1 recorded AI mistake!)
-    if (parsed.parsed.positionals.length !== 1) {
-      const p0 = parsed.parsed.positionals[0] ?? "";
-      const p1 = parsed.parsed.positionals[1] ?? "";
-      const unambiguousSwap =
-        parsed.parsed.positionals.length === 2 &&
-        parsed.parsed.strings.project === undefined &&
-        allValidProjects.has(p0) &&
-        !allValidProjects.has(p1);
-      printDiagnostics(
-        [
-          createDiagnostic({
-            code: "INVALID_POSITIONAL_ARGS",
-            file: "<argv>",
-            field: "positionals",
-            message: `\`vasco worktree create\` accepts exactly 1 positional argument (<name>) and requires \`--project <project>\`.`,
-            got: `${parsed.parsed.positionals.length} positional arg(s)`,
-            expected: "vasco worktree create <name> --project <project>",
-            fix: unambiguousSwap
-              ? `Pass project via flag: \`vasco worktree create ${p1} --project ${p0}\`.`
-              : "Specify a single `<name>` positional argument and pass `--project <registered-project>`.",
-          }),
-        ],
-        "table",
-      );
-      return 2;
-    }
-
-    const name = parsed.parsed.positionals[0] ?? "";
-    const projectName = parsed.parsed.strings.project ?? "";
-    if (projectName.length === 0) {
-      printDiagnostics(
-        [
-          createDiagnostic({
-            code: "MISSING_REQUIRED_FLAG",
-            file: "<argv>",
-            field: "--project",
-            message: "`--project` is required for `vasco worktree create`.",
-            fix: `Pass \`--project <project>\`, e.g. \`vasco worktree create ${name} --project ${wsName}\`.`,
-          }),
-        ],
-        "table",
-      );
-      return 2;
-    }
-
-    const repo = await resolveWorktreeRepo(loaded, projectName);
-    const wtRoot = resolveWorktreeRoot();
-    const from =
-      parsed.parsed.strings.from !== undefined && parsed.parsed.strings.from.length > 0
-        ? parsed.parsed.strings.from
-        : repo.defaultBranch.length > 0
-          ? `origin/${repo.defaultBranch}`
-          : "";
-    if (from.length === 0) {
-      process.stderr.write(
-        `error: cannot determine default branch for ${repo.project}; pass --from or run \`git remote set-head origin --auto\`\n`,
-      );
-      return 1;
-    }
-
-    const created = await createWorktree(repo, wtRoot, name, {
-      ...(parsed.parsed.strings.branch !== undefined
-        ? { branch: parsed.parsed.strings.branch }
-        : {}),
-      from,
-      fetch: !parsed.parsed.booleans["no-fetch"],
-    });
-
-    if (parsed.parsed.booleans["print-path"]) {
-      process.stdout.write(`${created.path}\n`);
-    } else if (parseOutputFormat(parsed.parsed.strings.format) === "json") {
-      printJson({ project: repo.project, name, path: created.path, branch: created.branch });
-    } else {
-      process.stderr.write(
-        `worktree ${repo.project}/${name} created\n  path: ${created.path}\n  branch: ${created.branch}\n`,
-      );
-    }
-    return 0;
-  }
-
-  if (sub === "list") {
-    const parsed = parseFlags(
-      rest,
-      [
-        { name: "format", type: "string", default: "table", description: "table|json" },
-        { name: "project", type: "string", description: "filter by registered project" },
-      ],
-      "vasco worktree list",
-    );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    const format = parseOutputFormat(parsed.parsed.strings.format);
-    const loaded = requireValidWorkspace(explicitRoot);
-    const wtRoot = resolveWorktreeRoot();
-    const projectFilter = parsed.parsed.strings.project;
-    const repos =
-      projectFilter !== undefined && projectFilter.length > 0
-        ? [await resolveWorktreeRepo(loaded, projectFilter)]
-        : await allWorktreeRepos(loaded);
-    const entries = await listWorktrees(wtRoot, repos, projectFilter);
-    if (format === "json") {
-      printJson(entries);
-    } else if (entries.length === 0) {
-      process.stdout.write("(no worktrees)\n");
-    } else {
-      printTable(
-        "Worktrees",
-        ["project", "name", "kind", "branch", "dirty", "merged", "age(d)"],
-        entries.map((e) => [
-          e.project,
-          e.name,
-          e.kind,
-          e.branch,
-          e.dirty ? "✓" : "·",
-          e.merged ? "✓" : "·",
-          String(e.age_days),
-        ]),
-      );
-    }
-    return 0;
-  }
-
-  if (sub === "remove") {
-    const parsed = parseFlags(
-      rest,
-      [
-        { name: "project", type: "string", description: "owning registered project (required)" },
-        {
-          name: "force",
-          type: "boolean",
-          default: false,
-          description: "bypass dirty/unmerged safety checks",
-        },
-        {
-          name: "delete-branch",
-          type: "boolean",
-          default: false,
-          description: "also delete local branch",
-        },
-        { name: "yes", type: "boolean", default: false, description: "confirm removal" },
-      ],
-      "vasco worktree remove",
-    );
-    if (!parsed.ok) {
-      printDiagnostics(parsed.diagnostics, "table");
-      return 2;
-    }
-    if (parsed.parsed.positionals.length !== 1 || !parsed.parsed.strings.project) {
-      process.stderr.write(
-        "error: usage: vasco worktree remove <name> --project <project> --yes\n",
-      );
-      return 2;
-    }
-    if (!parsed.parsed.booleans.yes) {
-      process.stderr.write("error: worktree removal requires --yes\n");
-      return 1;
-    }
-    const loaded = requireValidWorkspace(explicitRoot);
-    const wtRoot = resolveWorktreeRoot();
-    const project = parsed.parsed.strings.project;
-    const name = parsed.parsed.positionals[0] ?? "";
-    const repo = await resolveWorktreeRepo(loaded, project);
-    const entries = await listWorktrees(wtRoot, [repo], project);
-    const match = entries.find((e) => e.name === name && e.kind === "task");
-    if (match === undefined) {
-      process.stderr.write(`error: canonical task worktree ${project}/${name} not found\n`);
-      return 1;
-    }
-    await removeWorktree(match, {
-      force: parsed.parsed.booleans.force === true,
-      deleteBranch: parsed.parsed.booleans["delete-branch"] === true,
-    });
-    process.stderr.write(`removed ${match.project}/${match.name} (${match.path})\n`);
-    return 0;
-  }
-
-  // sub === "gc"
-  const parsed = parseFlags(
-    rest,
-    [
-      {
-        name: "min-age",
-        type: "string",
-        default: "168h",
-        description: "minimum idle age (e.g. 168h, 7d)",
-      },
-      {
-        name: "prune-regenerable",
-        type: "boolean",
-        default: false,
-        description: "allow regenerable caches & nix out-links",
-      },
-      {
-        name: "prune-ignored-path",
-        type: "string-list",
-        description: "exact repo-relative disposable ignored directory (repeatable)",
-      },
-      {
-        name: "prune-ignored-min-age",
-        type: "string",
-        default: "336h",
-        description: "minimum idle age for declared ignored dirs",
-      },
-      {
-        name: "delete-branch",
-        type: "boolean",
-        default: false,
-        description: "also delete merged local branch",
-      },
-      {
-        name: "yes",
-        type: "boolean",
-        default: false,
-        description: "apply removals (default: dry-run)",
-      },
-      { name: "format", type: "string", default: "table", description: "table|json" },
-    ],
-    "vasco worktree gc",
-  );
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
     return 2;
   }
-  const format = parseOutputFormat(parsed.parsed.strings.format);
+
+  const repo = await resolveWorktreeRepo(loaded, projectName);
+  const wtRoot = resolveWorktreeRoot();
+  const from =
+    parsed.strings.from !== undefined && parsed.strings.from.length > 0
+      ? parsed.strings.from
+      : repo.defaultBranch.length > 0
+        ? `origin/${repo.defaultBranch}`
+        : "";
+  if (from.length === 0) {
+    process.stderr.write(
+      `error: cannot determine default branch for ${repo.project}; pass --from or run \`git remote set-head origin --auto\`\n`,
+    );
+    return 1;
+  }
+
+  const created = await createWorktree(repo, wtRoot, name, {
+    ...(parsed.strings.branch !== undefined ? { branch: parsed.strings.branch } : {}),
+    from,
+    fetch: !parsed.booleans["no-fetch"],
+  });
+
+  if (parsed.booleans["print-path"]) {
+    process.stdout.write(`${created.path}\n`);
+  } else if (parseOutputFormat(parsed.strings.format) === "json") {
+    printJson({ project: repo.project, name, path: created.path, branch: created.branch });
+  } else {
+    process.stderr.write(
+      `worktree ${repo.project}/${name} created\n  path: ${created.path}\n  branch: ${created.branch}\n`,
+    );
+  }
+  return 0;
+}
+
+async function handleWorktreeList({
+  root: explicitRoot,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  const format = parseOutputFormat(parsed.strings.format);
+  const loaded = requireValidWorkspace(explicitRoot);
+  const wtRoot = resolveWorktreeRoot();
+  const projectFilter = parsed.strings.project;
+  const repos =
+    projectFilter !== undefined && projectFilter.length > 0
+      ? [await resolveWorktreeRepo(loaded, projectFilter)]
+      : await allWorktreeRepos(loaded);
+  const entries = await listWorktrees(wtRoot, repos, projectFilter);
+  if (format === "json") {
+    printJson(entries);
+  } else if (entries.length === 0) {
+    process.stdout.write("(no worktrees)\n");
+  } else {
+    printTable(
+      "Worktrees",
+      ["project", "name", "kind", "branch", "dirty", "merged", "age(d)"],
+      entries.map((e) => [
+        e.project,
+        e.name,
+        e.kind,
+        e.branch,
+        e.dirty ? "✓" : "·",
+        e.merged ? "✓" : "·",
+        String(e.age_days),
+      ]),
+    );
+  }
+  return 0;
+}
+
+async function handleWorktreeRemove({
+  root: explicitRoot,
+  command,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  if (!acceptsPositionals(command, parsed.positionals) || !parsed.strings.project) {
+    process.stderr.write("error: usage: vasco worktree remove <name> --project <project> --yes\n");
+    return 2;
+  }
+  if (!parsed.booleans.yes) {
+    process.stderr.write("error: worktree removal requires --yes\n");
+    return 1;
+  }
+  const loaded = requireValidWorkspace(explicitRoot);
+  const wtRoot = resolveWorktreeRoot();
+  const project = parsed.strings.project;
+  const name = parsed.positionals[0] ?? "";
+  const repo = await resolveWorktreeRepo(loaded, project);
+  const entries = await listWorktrees(wtRoot, [repo], project);
+  const match = entries.find((e) => e.name === name && e.kind === "task");
+  if (match === undefined) {
+    process.stderr.write(`error: canonical task worktree ${project}/${name} not found\n`);
+    return 1;
+  }
+  await removeWorktree(match, {
+    force: parsed.booleans.force === true,
+    deleteBranch: parsed.booleans["delete-branch"] === true,
+  });
+  process.stderr.write(`removed ${match.project}/${match.name} (${match.path})\n`);
+  return 0;
+}
+
+async function handleWorktreeGc({
+  root: explicitRoot,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  const format = parseOutputFormat(parsed.strings.format);
   const loaded = requireValidWorkspace(explicitRoot);
   const wtRoot = resolveWorktreeRoot();
   const repos = await allWorktreeRepos(loaded);
+  const minAge = parsed.strings["min-age"];
+  const pruneIgnoredMinAge = parsed.strings["prune-ignored-min-age"];
+  if (minAge === undefined || pruneIgnoredMinAge === undefined)
+    throw new Error("Missing declared worktree GC duration defaults.");
   const gcOpts = {
-    minAgeMs: parseDurationMs(parsed.parsed.strings["min-age"] ?? "168h"),
-    deleteBranch: parsed.parsed.booleans["delete-branch"] === true,
-    pruneRegenerable: parsed.parsed.booleans["prune-regenerable"] === true,
-    pruneIgnored: parsed.parsed.lists["prune-ignored-path"] ?? [],
-    pruneIgnoredMinAgeMs: parseDurationMs(parsed.parsed.strings["prune-ignored-min-age"] ?? "336h"),
+    minAgeMs: parseDurationMs(minAge),
+    deleteBranch: parsed.booleans["delete-branch"] === true,
+    pruneRegenerable: parsed.booleans["prune-regenerable"] === true,
+    pruneIgnored: parsed.lists["prune-ignored-path"] ?? [],
+    pruneIgnoredMinAgeMs: parseDurationMs(pruneIgnoredMinAge),
   };
 
   const actions = await planGC(wtRoot, repos, gcOpts);
-  if (!parsed.parsed.booleans.yes) {
+  if (!parsed.booleans.yes) {
     if (format === "json") {
       printJson(
         actions.map((a) => ({
@@ -1233,125 +812,6 @@ async function handleWorktree(
     );
   }
   return res.failed.length > 0 ? 1 : 0;
-}
-
-const specOutputFlags: readonly FlagSpec[] = [
-  { name: "json", type: "boolean", description: "Emit JSON" },
-  { name: "format", type: "string", description: "Output format: json or table" },
-];
-const specIncludeTextFlag: FlagSpec = {
-  name: "include-text",
-  type: "boolean",
-  default: false,
-  description: "Include raw Markdown and metadata source in JSON",
-};
-const specTextOutputFlags = [...specOutputFlags, specIncludeTextFlag];
-const specBaseFlag: FlagSpec = { name: "base", type: "string", description: "Baseline Git ref" };
-
-const specCommands: Readonly<
-  Record<
-    string,
-    {
-      usage: string;
-      min: number;
-      max: number;
-      flags: readonly FlagSpec[];
-      required?: readonly string[];
-    }
-  >
-> = {
-  init: { usage: "", min: 0, max: 0, flags: specOutputFlags },
-  new: {
-    usage:
-      "<slug> --kind=<kind> [--title=<title>] [--area=<area>]... [--target=<path>]... [--ref=<ref>]...",
-    min: 1,
-    max: 1,
-    required: ["kind"],
-    flags: [
-      { name: "kind", type: "string", description: "Change kind" },
-      { name: "title", type: "string", description: "Change title" },
-      { name: "area", type: "string-list", description: "Affected area" },
-      { name: "target", type: "string-list", description: "Living spec target" },
-      { name: "ref", type: "string-list", description: "Related specification" },
-      ...specTextOutputFlags,
-    ],
-  },
-  "delta-init": {
-    usage: "<chg-id> <req-id>...",
-    min: 2,
-    max: Infinity,
-    flags: specTextOutputFlags,
-  },
-  index: { usage: "", min: 0, max: 0, flags: specTextOutputFlags },
-  context: { usage: "<paths...>", min: 1, max: Infinity, flags: specTextOutputFlags },
-  query: { usage: "<term>", min: 1, max: 1, flags: specOutputFlags },
-  status: {
-    usage: "[--base=<ref>]",
-    min: 0,
-    max: 0,
-    flags: [specBaseFlag, ...specTextOutputFlags],
-  },
-  approve: {
-    usage: "<chg-id> --digest=<sha256:...> [--by=<actor>]",
-    min: 1,
-    max: 1,
-    required: ["digest"],
-    flags: [
-      { name: "digest", type: "string", description: "Explicitly reviewed digest" },
-      { name: "by", type: "string", description: "Approver identity" },
-      ...specTextOutputFlags,
-    ],
-  },
-  amend: {
-    usage: "<chg-id> --reason=<why>",
-    min: 1,
-    max: 1,
-    required: ["reason"],
-    flags: [
-      { name: "reason", type: "string", description: "Amendment reason" },
-      ...specTextOutputFlags,
-    ],
-  },
-  close: {
-    usage: "<chg-id> [--apply]",
-    min: 1,
-    max: 1,
-    flags: [
-      { name: "apply", type: "boolean", description: "Integrate delta mechanically" },
-      ...specOutputFlags,
-    ],
-  },
-  history: { usage: "<chg-id>", min: 1, max: 1, flags: specTextOutputFlags },
-  check: {
-    usage: "[--base=<ref>] [--strict] [--fix-anchors]",
-    min: 0,
-    max: 0,
-    flags: [
-      specBaseFlag,
-      { name: "strict", type: "boolean", description: "Fail on warnings" },
-      { name: "fix-anchors", type: "boolean", description: "Repair relocated anchors" },
-      ...specTextOutputFlags,
-    ],
-  },
-  "check-diff": { usage: "<range>", min: 1, max: 1, flags: specOutputFlags },
-  "eval-bundle": {
-    usage: "--stdin",
-    min: 0,
-    max: 0,
-    flags: [
-      { name: "stdin", type: "boolean", description: "Read preloaded JSON bundle from stdin" },
-    ],
-  },
-  audit: { usage: "", min: 0, max: 0, flags: specTextOutputFlags },
-};
-
-function specUsage(sub: string, command: (typeof specCommands)[string]): string {
-  if (!command) return "";
-  const output = command.flags.includes(specOutputFlags[0]!)
-    ? " [--json | --format=json|table]"
-    : "";
-  const text = command.flags.includes(specIncludeTextFlag) ? " [--include-text]" : "";
-  return `vasco spec ${sub}${command.usage ? " " + command.usage : ""}${output}${text}`;
 }
 
 type SpecCliResult =
@@ -1503,67 +963,35 @@ function printSpecCheck(
   });
 }
 
-async function handleSpec(
-  explicitRoot: string | undefined,
-  argv: readonly string[],
-): Promise<number> {
-  const sub = argv[0];
-  if (!sub || sub === "--help" || sub === "-h") {
-    process.stdout.write(
-      "Usage (global --root <dir> supported):\n" +
-        Object.entries(specCommands)
-          .map(([name, command]) => "  " + specUsage(name, command))
-          .join("\n") +
-        "\n",
-    );
-    return 0;
-  }
-  const command = Object.hasOwn(specCommands, sub) ? specCommands[sub] : undefined;
-  const invalid = (
-    message: string,
-    code = "INVALID_SPEC_ARGUMENT",
-    suggestion?: string,
-  ): number => {
+async function handleSpec({
+  root: explicitRoot,
+  command,
+  parsed,
+}: CommandInvocation): Promise<number> {
+  const sub = command.name;
+  const invalid = (message: string): number => {
     printDiagnostics(
       [
         createDiagnostic({
-          code,
+          code: "INVALID_SPEC_ARGUMENT",
           file: "<argv>",
           message,
-          ...(suggestion === undefined ? {} : { didYouMean: suggestion }),
-          fix: command ? `Use \`${specUsage(sub, command)}\`.` : "Run `vasco spec --help`.",
+          fix: `Use \`${commandUsage(command, "spec")}\`.`,
         }),
       ],
       "table",
     );
     return 2;
   };
-  if (!command)
-    return invalid(
-      `Unknown spec subcommand: ${sub}`,
-      "UNKNOWN_COMMAND",
-      didYouMean(sub, Object.keys(specCommands)),
-    );
-  const parsed = parseFlags(argv.slice(1), command.flags, `vasco spec ${sub}`);
-  if (!parsed.ok) {
-    printDiagnostics(parsed.diagnostics, "table");
-    return 2;
-  }
-  const { positionals, strings, booleans, lists, helpRequested } = parsed.parsed;
-  if (helpRequested) {
-    process.stdout.write(
-      `Usage: ${specUsage(sub, command)}\n` +
-        command.flags.map((flag) => `  --${flag.name}  ${flag.description}`).join("\n") +
-        "\n",
-    );
-    return 0;
-  }
-  if (positionals.length < command.min || positionals.length > command.max)
+  const { positionals, strings, booleans, lists } = parsed;
+  if (!acceptsPositionals(command, positionals))
     return invalid("Incorrect number of positional arguments.");
-  for (const flag of command.required ?? []) {
-    if (!strings[flag]) return invalid(`Missing required --${flag}.`);
+  for (const flag of command.flags) {
+    if (flag.required && flag.type === "string" && !strings[flag.name])
+      return invalid(`Missing required --${flag.name}.`);
   }
-  if (strings.format !== undefined && strings.format !== "json" && strings.format !== "table")
+  const formats = command.flags.find((flag) => flag.name === "format")?.choices ?? [];
+  if (strings.format !== undefined && !formats.includes(strings.format))
     return invalid("Expected --format=json or --format=table.");
   const format =
     booleans.json || strings.format === "json" || sub === "eval-bundle" ? "json" : "table";
@@ -1716,102 +1144,73 @@ async function handleSpec(
   }
 }
 
-function handleHook(argv: readonly string[]): number {
-  const sub = argv[0];
-  if (sub === undefined || sub === "-h" || sub === "--help") {
-    process.stdout.write(`Usage:
-  vasco hook pre-tool-use [--policy=combined|git|worktree]
-
-Runs the built-in TypeScript/Bun PreToolUse safety guardrail reading JSON from stdin.
-`);
-    return 0;
-  }
-  if (sub !== "pre-tool-use") {
-    process.stderr.write(
-      `error: unknown hook subcommand ${JSON.stringify(sub)} (expected pre-tool-use)\n`,
-    );
-    return 2;
-  }
-  const rest = argv.slice(1);
-  if (rest.includes("-h") || rest.includes("--help")) {
-    process.stdout.write("Usage: vasco hook pre-tool-use [--policy=combined|git|worktree]\n");
-    return 0;
-  }
-  let policy = "combined";
-  for (let i = 0; i < rest.length; i++) {
-    const arg = rest[i] ?? "";
-    if (arg === "--policy" && i + 1 < rest.length) {
-      policy = rest[i + 1] ?? "combined";
-      i++;
-    } else if (arg.startsWith("--policy=")) {
-      policy = arg.slice("--policy=".length);
-    } else {
-      process.stderr.write(`error: unknown flag ${JSON.stringify(arg)}\n`);
-      return 2;
-    }
-  }
+function handleHook({ command, parsed }: CommandInvocation): number {
+  const policy = parsed.strings.policy;
   if (policy === "combined") return runPreToolUseHookMain();
   if (policy === "git") return runGitHookMain();
   if (policy === "worktree") return runWorktreeHookMain();
+  const choices = command.flags.find((flag) => flag.name === "policy")?.choices ?? [];
+  const expected = [...choices.slice(0, -1), "or " + choices.at(-1)].join(", ");
   process.stderr.write(
-    `error: unknown --policy ${JSON.stringify(policy)} (expected combined, git, or worktree)\n`,
+    `error: unknown --policy ${JSON.stringify(policy)} (expected ${expected})\n`,
   );
   return 2;
 }
 
-export async function runCli(argv: readonly string[]): Promise<number> {
-  const { root, rest } = extractGlobalRoot(argv);
-  const cmd = rest[0];
-  if (cmd === undefined || cmd === "--help" || cmd === "-h") {
-    printRootHelp();
-    return 0;
-  }
-  if (cmd === "--version" || cmd === "-v") {
-    return handleVersion([]);
-  }
+type CliHandler = (invocation: CommandInvocation) => number | Promise<number>;
 
-  const subArgv = rest.slice(1);
-  switch (cmd) {
-    case "version":
-      return handleVersion(subArgv);
-    case "doctor":
-      return handleDoctor(root, subArgv);
-    case "validate":
-      return handleValidate(root, subArgv);
-    case "setup":
-      return handleSetup(root, subArgv);
-    case "guard":
-      return handleGuard(root, subArgv);
-    case "project":
-      return handleProject(root, subArgv);
-    case "worktree":
-      return handleWorktree(root, subArgv);
-    case "spec":
-      return handleSpec(root, subArgv);
-    case "hook":
-      return handleHook(subArgv);
-    default: {
-      const suggestion = didYouMean(cmd, ROOT_COMMANDS);
-      printDiagnostics(
-        [
-          createDiagnostic({
-            code: "UNKNOWN_COMMAND",
-            file: "<argv>",
-            field: "argv[0]",
-            message: "Unknown `vasco` command.",
-            got: cmd,
-            expected: ROOT_COMMANDS.join(" | "),
-            ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
-            fix:
-              suggestion !== undefined
-                ? `Did you mean \`vasco ${suggestion}\`? Run \`vasco --help\` for all commands.`
-                : "Run `vasco --help` to list valid commands.",
-          }),
-        ],
-        "table",
-      );
+const COMMAND_HANDLERS = {
+  version: handleVersion,
+  doctor: handleDoctor,
+  validate: handleValidate,
+  setup: handleSetup,
+  "guard install": (invocation) => handleGuard(invocation, installGuards),
+  "guard status": (invocation) => handleGuard(invocation, inspectGuards),
+  "guard remove": (invocation) => handleGuard(invocation, removeGuards),
+  "project list": handleProjectList,
+  "project path": handleProjectPath,
+  "project add": handleProjectAdd,
+  "project update": handleProjectUpdate,
+  "project rm": handleProjectRm,
+  "project sync-index": handleProjectSyncIndex,
+  "worktree create": handleWorktreeCreate,
+  "worktree list": handleWorktreeList,
+  "worktree remove": handleWorktreeRemove,
+  "worktree gc": handleWorktreeGc,
+  "spec init": handleSpec,
+  "spec new": handleSpec,
+  "spec delta-init": handleSpec,
+  "spec index": handleSpec,
+  "spec context": handleSpec,
+  "spec query": handleSpec,
+  "spec status": handleSpec,
+  "spec approve": handleSpec,
+  "spec amend": handleSpec,
+  "spec close": handleSpec,
+  "spec history": handleSpec,
+  "spec check": handleSpec,
+  "spec check-diff": handleSpec,
+  "spec eval-bundle": handleSpec,
+  "spec audit": handleSpec,
+  "hook pre-tool-use": handleHook,
+  schema: (invocation) =>
+    runSchema(invocation, API_VERSION, availableFeatures(knowledgeBasePaths())),
+} satisfies Readonly<Record<CommandRoute, CliHandler>>;
+
+export async function runCli(argv: readonly string[]): Promise<number> {
+  const invocation = resolveInvocation(argv, VERSION);
+  switch (invocation.kind) {
+    case "help":
+      process.stdout.write(invocation.text);
+      return 0;
+    case "diagnostics":
+      printDiagnostics(invocation.diagnostics, "table");
       return 2;
-    }
+    case "error":
+      process.stderr.write(invocation.text);
+      return 2;
+    case "command":
+      return COMMAND_HANDLERS[invocation.route](invocation);
   }
 }
 

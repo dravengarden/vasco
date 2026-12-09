@@ -1,0 +1,1089 @@
+// Authoritative API v3 command metadata. Order is significant: it also drives
+// help, parser diagnostics, command suggestions, and the machine-readable schema.
+// Keep legacy parsing/help modes here rather than adding a second command list.
+
+import { createDiagnostic, didYouMean, type Diagnostic } from "../dsl/index.ts";
+import { isHelpFlag, HELP_FLAG, parseFlags, type FlagSpec, type ParsedArgs } from "./parser.ts";
+
+export interface ArgumentSpec {
+  readonly name: string;
+  readonly description: string;
+  readonly required: boolean;
+  readonly variadic?: boolean;
+  /** Override the displayed positional syntax for legacy help. */
+  readonly usage?: string;
+}
+
+export interface CommandFlagSpec extends FlagSpec {
+  readonly required?: boolean;
+  /** Advertised values for an enumerated string flag. */
+  readonly choices?: readonly string[];
+  /** Complete usage token, including brackets; empty hides it in legacy usage only. */
+  readonly usage?: string;
+  readonly aliases?: readonly string[];
+}
+
+export type Confirmation = "none" | "dry_run" | "yes_required";
+
+export const EXIT_CODES = {
+  0: "Success",
+  1: "Operation or validation failure (including refused confirmation and legacy format errors)",
+  2: "Invalid CLI invocation",
+} as const;
+
+export interface CommandSpec {
+  readonly name: string;
+  readonly summary: string;
+  /** True if any supported invocation can change files, checkouts, or Git refs. */
+  readonly mutates: boolean;
+  /** Explicit --yes gate, if any; groups defer confirmation to the selected subcommand. */
+  readonly confirmation: Confirmation;
+  readonly args: readonly ArgumentSpec[];
+  readonly flags: readonly CommandFlagSpec[];
+  readonly exitCodes: typeof EXIT_CODES;
+  readonly subcommands?: readonly CommandSpec[];
+  /** Preserve API v3 help, including leaves that historically ignore --help. */
+  readonly help: "usage" | "flags" | "subcommands" | "spec" | "hook" | "ignored";
+  /** Two historical exceptions to ordinary parseFlags handling. */
+  readonly parser?: "ignored" | "hook";
+  readonly notes?: string;
+}
+
+const ROOT_FLAG = {
+  name: "root",
+  type: "string",
+  description: "Workspace root (overrides VASCO_ROOT, legacy fallbacks, and cwd discovery)",
+  usage: "--root <dir>",
+} as const satisfies CommandFlagSpec;
+
+const VERSION_ALIAS = {
+  name: "version",
+  type: "boolean",
+  aliases: ["-v"],
+  description: "Alias for the version command as the first command token",
+} as const satisfies CommandFlagSpec;
+
+export const GLOBAL_FLAGS: readonly CommandFlagSpec[] = [ROOT_FLAG, HELP_FLAG, VERSION_ALIAS];
+
+// Legacy --format accepts yaml (rendered as text/table) and an empty value.
+const tableFormat = {
+  name: "format",
+  type: "string",
+  default: "table",
+  description: "table|json",
+  choices: ["table", "json", "yaml", ""],
+  usage: "[--format=table|json]",
+} as const satisfies CommandFlagSpec;
+const onlyFlag = {
+  name: "only",
+  type: "string-list",
+  description: "comma-separated subset of projects",
+  usage: "[--only=a,b]",
+} as const satisfies CommandFlagSpec;
+const confirmRemoval = {
+  name: "yes",
+  type: "boolean",
+  default: false,
+  description: "confirm removal",
+  required: true,
+} as const satisfies CommandFlagSpec;
+const guardFlags = [
+  onlyFlag,
+  {
+    name: "include-workspace",
+    type: "boolean",
+    default: true,
+    description: "also manage guards on workspace root",
+    usage: "[--include-workspace=true|false]",
+  },
+  tableFormat,
+] as const satisfies readonly CommandFlagSpec[];
+const guardOptionalYes = {
+  name: "yes",
+  type: "boolean",
+  default: false,
+  description: "confirm removal",
+  usage: "",
+} as const satisfies CommandFlagSpec;
+const projectNameFlag = {
+  name: "project",
+  type: "string",
+  description: "project name (required)",
+  required: true,
+} as const satisfies CommandFlagSpec;
+
+const specOutputFlags = [
+  { name: "json", type: "boolean", description: "Emit JSON", usage: "" },
+  {
+    name: "format",
+    type: "string",
+    description: "Output format: json or table",
+    choices: ["json", "table"],
+    usage: "[--json | --format=json|table]",
+  },
+] as const satisfies readonly CommandFlagSpec[];
+const specTextOutputFlags = [
+  ...specOutputFlags,
+  {
+    name: "include-text",
+    type: "boolean",
+    default: false,
+    description: "Include raw Markdown and metadata source in JSON",
+  },
+] as const satisfies readonly CommandFlagSpec[];
+const specBaseFlag = {
+  name: "base",
+  type: "string",
+  description: "Baseline Git ref",
+  usage: "[--base=<ref>]",
+} as const satisfies CommandFlagSpec;
+const changeId = {
+  name: "chg-id",
+  required: true,
+  description: "Change package ID",
+} as const satisfies ArgumentSpec;
+
+export const COMMANDS = [
+  {
+    name: "version",
+    summary: "Print CLI, API, runtime, and source revision versions",
+    mutates: false,
+    confirmation: "none",
+    args: [],
+    flags: [{ ...tableFormat, description: "table|json|yaml" }],
+    exitCodes: EXIT_CODES,
+    help: "usage",
+  },
+  {
+    name: "doctor",
+    summary: "Diagnose workspace root, env precedence, format, and toolchain",
+    mutates: false,
+    confirmation: "none",
+    args: [],
+    flags: [tableFormat],
+    exitCodes: EXIT_CODES,
+    help: "usage",
+  },
+  {
+    name: "validate",
+    summary: "Validate workspace contracts & read-only index parity (zero writes)",
+    mutates: false,
+    confirmation: "none",
+    args: [],
+    flags: [
+      tableFormat,
+      {
+        name: "typecheck",
+        type: "boolean",
+        default: false,
+        description: "also run tsgo --noEmit when available",
+      },
+    ],
+    exitCodes: EXIT_CODES,
+    help: "usage",
+  },
+  {
+    name: "setup",
+    summary: "Bootstrap stable clones for external projects + install Git guards",
+    mutates: true,
+    confirmation: "none",
+    args: [],
+    flags: [
+      onlyFlag,
+      {
+        name: "no-guards",
+        type: "boolean",
+        default: false,
+        description: "skip installing Git safety guards",
+      },
+    ],
+    exitCodes: EXIT_CODES,
+    help: "usage",
+  },
+  {
+    name: "guard",
+    summary: "Install, inspect, or remove runtime-agnostic POSIX Git safety hooks",
+    mutates: true,
+    confirmation: "none",
+    args: [],
+    flags: [],
+    exitCodes: EXIT_CODES,
+    help: "subcommands",
+    subcommands: [
+      {
+        name: "install",
+        summary: "Install or update Vasco Git guards in stable checkouts",
+        mutates: true,
+        confirmation: "none",
+        args: [],
+        flags: [...guardFlags, guardOptionalYes],
+        exitCodes: EXIT_CODES,
+        help: "usage",
+      },
+      {
+        name: "status",
+        summary: "Inspect Vasco Git guard status across stable checkouts",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [...guardFlags, guardOptionalYes],
+        exitCodes: EXIT_CODES,
+        help: "usage",
+      },
+      {
+        name: "remove",
+        summary: "Remove only Vasco-managed Git guards (requires --yes)",
+        mutates: true,
+        confirmation: "yes_required",
+        args: [],
+        flags: [...guardFlags, confirmRemoval],
+        exitCodes: EXIT_CODES,
+        help: "usage",
+      },
+    ],
+  },
+  {
+    name: "project",
+    summary: "Manage registered projects (list, path, add, update, rm, sync-index)",
+    mutates: true,
+    confirmation: "none",
+    args: [],
+    flags: [],
+    exitCodes: EXIT_CODES,
+    help: "usage",
+    subcommands: [
+      {
+        name: "list",
+        summary: "List registered projects and their checkout status",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [tableFormat],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+      },
+      {
+        name: "path",
+        summary: "Print the checkout path of a registered project",
+        mutates: false,
+        confirmation: "none",
+        args: [{ name: "name", required: true, description: "Registered project name" }],
+        flags: [],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+      },
+      {
+        name: "add",
+        summary: "Add a project definition and regenerate the index",
+        mutates: true,
+        confirmation: "none",
+        args: [],
+        flags: [
+          projectNameFlag,
+          { name: "kind", type: "string", default: "external", description: "external|subdir" },
+          { name: "repo-url", type: "string", description: "Git repository URL" },
+          { name: "default-branch", type: "string", description: "default branch override" },
+        ],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+        notes: "External projects require --repo-url; only kind=subdir selects a subdirectory.",
+      },
+      {
+        name: "update",
+        summary: "Refresh project refs and optionally fast-forward stable checkouts",
+        mutates: true,
+        confirmation: "none",
+        args: [],
+        flags: [
+          { name: "project", type: "string", description: "single project to update" },
+          {
+            name: "all-projects",
+            type: "boolean",
+            default: false,
+            description: "update every registered project",
+          },
+          {
+            name: "no-fetch",
+            type: "boolean",
+            default: false,
+            description: "use cached remote-tracking refs only",
+          },
+          {
+            name: "pull-ff-only",
+            type: "boolean",
+            default: true,
+            description: "fast-forward clean expected branch",
+          },
+          {
+            name: "check",
+            type: "boolean",
+            default: false,
+            description: "report status without modifying checkouts",
+          },
+          tableFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+        notes:
+          "Pass exactly one of --project or --all-projects. For read-only inspection, use --check --no-fetch.",
+      },
+      {
+        name: "rm",
+        summary: "Permanently remove a project definition and regenerate the index",
+        mutates: true,
+        confirmation: "yes_required",
+        args: [],
+        flags: [projectNameFlag, { ...confirmRemoval, description: "confirm permanent removal" }],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+      },
+      {
+        name: "sync-index",
+        summary: "Regenerate project-defs/index.ts from authoritative definitions",
+        mutates: true,
+        confirmation: "none",
+        args: [],
+        flags: [],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+        parser: "ignored",
+        notes:
+          "For API v3 compatibility, trailing arguments and flags (including --help) are ignored.",
+      },
+    ],
+  },
+  {
+    name: "worktree",
+    summary: "Manage canonical task worktrees (create, list, remove, gc)",
+    mutates: true,
+    confirmation: "none",
+    args: [],
+    flags: [],
+    exitCodes: EXIT_CODES,
+    help: "usage",
+    subcommands: [
+      {
+        name: "create",
+        summary: "Create a canonical task worktree",
+        mutates: true,
+        confirmation: "none",
+        args: [{ name: "name", required: true, description: "Task worktree name" }],
+        flags: [
+          {
+            name: "project",
+            type: "string",
+            description: "registered project owning the worktree (required)",
+            required: true,
+          },
+          {
+            name: "branch",
+            type: "string",
+            description: "local branch to create (default: codex/<name>)",
+          },
+          {
+            name: "from",
+            type: "string",
+            description: "source ref (default: origin/<default-branch>)",
+          },
+          {
+            name: "no-fetch",
+            type: "boolean",
+            default: false,
+            description: "skip git fetch before creating",
+          },
+          {
+            name: "print-path",
+            type: "boolean",
+            default: false,
+            description: "print ONLY the created path to stdout",
+          },
+          tableFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+      },
+      {
+        name: "list",
+        summary: "List stable and task worktrees with safety status",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [
+          tableFormat,
+          { name: "project", type: "string", description: "filter by registered project" },
+        ],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+      },
+      {
+        name: "remove",
+        summary: "Remove a canonical task worktree",
+        mutates: true,
+        confirmation: "yes_required",
+        args: [{ name: "name", required: true, description: "Task worktree name" }],
+        flags: [
+          {
+            name: "project",
+            type: "string",
+            description: "owning registered project (required)",
+            required: true,
+          },
+          {
+            name: "force",
+            type: "boolean",
+            default: false,
+            description: "bypass dirty/unmerged safety checks",
+          },
+          {
+            name: "delete-branch",
+            type: "boolean",
+            default: false,
+            description: "also delete local branch",
+          },
+          confirmRemoval,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+      },
+      {
+        name: "gc",
+        summary: "Plan or apply conservative garbage collection of idle worktrees",
+        mutates: true,
+        confirmation: "dry_run",
+        args: [],
+        flags: [
+          {
+            name: "min-age",
+            type: "string",
+            default: "168h",
+            description: "minimum idle age (e.g. 168h, 7d)",
+          },
+          {
+            name: "prune-regenerable",
+            type: "boolean",
+            default: false,
+            description: "allow regenerable caches & nix out-links",
+          },
+          {
+            name: "prune-ignored-path",
+            type: "string-list",
+            description: "exact repo-relative disposable ignored directory (repeatable)",
+          },
+          {
+            name: "prune-ignored-min-age",
+            type: "string",
+            default: "336h",
+            description: "minimum idle age for declared ignored dirs",
+          },
+          {
+            name: "delete-branch",
+            type: "boolean",
+            default: false,
+            description: "also delete merged local branch",
+          },
+          {
+            name: "yes",
+            type: "boolean",
+            default: false,
+            description: "apply removals (default: dry-run)",
+          },
+          tableFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "ignored",
+      },
+    ],
+  },
+  {
+    name: "spec",
+    summary: "Manage repository specifications and change packages",
+    mutates: true,
+    confirmation: "none",
+    args: [],
+    flags: [],
+    exitCodes: EXIT_CODES,
+    help: "spec",
+    subcommands: [
+      {
+        name: "init",
+        summary: "Initialize repository specifications",
+        mutates: true,
+        confirmation: "none",
+        args: [],
+        flags: specOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "new",
+        summary: "Create a draft change package",
+        mutates: true,
+        confirmation: "none",
+        args: [{ name: "slug", required: true, description: "Change package slug" }],
+        flags: [
+          { name: "kind", type: "string", description: "Change kind", required: true },
+          { name: "title", type: "string", description: "Change title" },
+          { name: "area", type: "string-list", description: "Affected area" },
+          {
+            name: "target",
+            type: "string-list",
+            description: "Living spec target",
+            usage: "[--target=<path>]...",
+          },
+          { name: "ref", type: "string-list", description: "Related specification" },
+          ...specTextOutputFlags,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "delta-init",
+        summary: "Initialize requirement deltas in a draft change package",
+        mutates: true,
+        confirmation: "none",
+        args: [
+          changeId,
+          { name: "req-id", required: true, variadic: true, description: "Requirement ID" },
+        ],
+        flags: specTextOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "index",
+        summary: "Index Living Specs and active change packages",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: specTextOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "context",
+        summary: "Find specifications and changes relevant to paths",
+        mutates: false,
+        confirmation: "none",
+        args: [
+          {
+            name: "paths",
+            required: true,
+            variadic: true,
+            description: "Repository-relative paths",
+            usage: "<paths...>",
+          },
+        ],
+        flags: specTextOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "query",
+        summary: "Search specifications and changes",
+        mutates: false,
+        confirmation: "none",
+        args: [{ name: "term", required: true, description: "Search term" }],
+        flags: specOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "status",
+        summary: "Report active change package states",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [specBaseFlag, ...specTextOutputFlags],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "approve",
+        summary: "Record approval of an explicitly reviewed change digest",
+        mutates: true,
+        confirmation: "none",
+        args: [changeId],
+        flags: [
+          {
+            name: "digest",
+            type: "string",
+            description: "Explicitly reviewed digest",
+            required: true,
+            usage: "--digest=<sha256:...>",
+          },
+          { name: "by", type: "string", description: "Approver identity", usage: "[--by=<actor>]" },
+          ...specTextOutputFlags,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "amend",
+        summary: "Amend an approved change and record the reason",
+        mutates: true,
+        confirmation: "none",
+        args: [changeId],
+        flags: [
+          {
+            name: "reason",
+            type: "string",
+            description: "Amendment reason",
+            required: true,
+            usage: "--reason=<why>",
+          },
+          ...specTextOutputFlags,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "close",
+        summary: "Close a checkpointed change and stage its package deletion",
+        mutates: true,
+        confirmation: "none",
+        args: [changeId],
+        flags: [
+          { name: "apply", type: "boolean", description: "Integrate delta mechanically" },
+          ...specOutputFlags,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes: "Even without --apply, a successful close stages the package deletion.",
+      },
+      {
+        name: "history",
+        summary: "Read a closed change from Git history",
+        mutates: false,
+        confirmation: "none",
+        args: [changeId],
+        flags: specTextOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "check",
+        summary: "Check specifications and optionally repair relocated anchors",
+        mutates: true,
+        confirmation: "none",
+        args: [],
+        flags: [
+          specBaseFlag,
+          { name: "strict", type: "boolean", description: "Fail on warnings" },
+          { name: "fix-anchors", type: "boolean", description: "Repair relocated anchors" },
+          ...specTextOutputFlags,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes: "Read-only unless --fix-anchors is passed.",
+      },
+      {
+        name: "check-diff",
+        summary: "Check spec lifecycle constraints across a Git range",
+        mutates: false,
+        confirmation: "none",
+        args: [{ name: "range", required: true, description: "Git revision range" }],
+        flags: specOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "eval-bundle",
+        summary: "Evaluate a preloaded spec bundle without repository discovery",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [
+          {
+            name: "stdin",
+            type: "boolean",
+            description: "Read preloaded JSON bundle from stdin",
+            required: true,
+          },
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes: "Always emits JSON, including source text.",
+      },
+      {
+        name: "audit",
+        summary: "Audit specification hygiene and verification evidence",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: specTextOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+    ],
+  },
+  {
+    name: "hook",
+    summary: "Run built-in agent safety hooks (pre-tool-use)",
+    mutates: false,
+    confirmation: "none",
+    args: [],
+    flags: [],
+    exitCodes: EXIT_CODES,
+    help: "hook",
+    subcommands: [
+      {
+        name: "pre-tool-use",
+        summary:
+          "Runs the built-in TypeScript/Bun PreToolUse safety guardrail reading JSON from stdin.",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [
+          {
+            name: "policy",
+            type: "string",
+            default: "combined",
+            description: "Select the hook policy",
+            choices: ["combined", "git", "worktree"],
+            usage: "[--policy=combined|git|worktree]",
+          },
+        ],
+        exitCodes: EXIT_CODES,
+        help: "usage",
+        parser: "hook",
+        notes:
+          "Hook decisions are returned through the hook protocol, including denials on exit 0.",
+      },
+    ],
+  },
+  {
+    name: "schema",
+    summary: "Inspect the machine-readable CLI command registry",
+    mutates: false,
+    confirmation: "none",
+    args: [
+      { name: "cmd", required: false, description: "Command name" },
+      { name: "sub", required: false, description: "Subcommand name" },
+    ],
+    flags: [
+      {
+        name: "format",
+        type: "string",
+        default: "json",
+        description: "json|human",
+        choices: ["json", "human"],
+        usage: "[--format=json|human]",
+      },
+    ],
+    exitCodes: EXIT_CODES,
+    help: "usage",
+  },
+] as const satisfies readonly CommandSpec[];
+
+// A handler must exist for every leaf in this registry, and for no other path.
+type RegisteredRoot = (typeof COMMANDS)[number];
+type LeafRoute<C extends RegisteredRoot> = C extends {
+  readonly subcommands: readonly CommandSpec[];
+}
+  ? `${C["name"]} ${C["subcommands"][number]["name"]}`
+  : C["name"];
+export type CommandRoute = LeafRoute<RegisteredRoot>;
+
+function commandNames(commands: readonly CommandSpec[]): string[] {
+  return commands.map((command) => command.name);
+}
+
+function findCommand(commands: readonly CommandSpec[], name: string): CommandSpec | undefined {
+  return commands.find((command) => command.name === name);
+}
+
+function suggestCommand(commands: readonly CommandSpec[], name: string): string | undefined {
+  return didYouMean(name, commandNames(commands));
+}
+
+export function acceptsPositionals(command: CommandSpec, positionals: readonly string[]): boolean {
+  const min = command.args.filter((arg) => arg.required).length;
+  const max = command.args.some((arg) => arg.variadic) ? Infinity : command.args.length;
+  return positionals.length >= min && positionals.length <= max;
+}
+
+function argumentUsage(arg: ArgumentSpec): string {
+  const value = `<${arg.name}>${arg.variadic ? "..." : ""}`;
+  return arg.usage ?? (arg.required ? value : `[${value}]`);
+}
+
+function flagUsage(flag: CommandFlagSpec): string {
+  if (flag.usage !== undefined) return flag.usage;
+  const value = `--${flag.name}${flag.type === "boolean" ? "" : `=<${flag.name}>`}`;
+  return (flag.required ? value : `[${value}]`) + (flag.type === "string-list" ? "..." : "");
+}
+
+export function commandUsage(command: CommandSpec, parent?: string): string {
+  const label = parent === undefined ? `vasco ${command.name}` : `vasco ${parent} ${command.name}`;
+  if (command.subcommands)
+    return `${label} <${commandNames(command.subcommands).join("|")}> [flags]`;
+  return [label, ...command.args.map(argumentUsage), ...command.flags.map(flagUsage)]
+    .filter(Boolean)
+    .join(" ");
+}
+
+export function renderRootHelp(version: string): string {
+  return `vasco ${version} — multi-repo Git workspace & worktree hygiene CLI (Bun/TS)
+
+Usage:
+  vasco [--root <path>] <command> [subcommand] [flags]
+
+Commands:
+${COMMANDS.map(({ name, summary }) => `  ${name.padEnd(14)}${summary}`).join("\n")}
+
+Global flags:
+  ${ROOT_FLAG.usage.padEnd(14)}${ROOT_FLAG.description}
+  ${[...HELP_FLAG.aliases, `--${HELP_FLAG.name}`].join(", ").padEnd(14)}${HELP_FLAG.description}
+`;
+}
+
+export function renderCommandHelp(command: CommandSpec, parent?: string): string {
+  if (command.subcommands && command.help === "spec") {
+    return (
+      "Usage (global --root <dir> supported):\n" +
+      command.subcommands.map((sub) => `  ${commandUsage(sub, command.name)}\n`).join("")
+    );
+  }
+  if (command.subcommands && command.help === "hook") {
+    return (
+      "Usage:\n" +
+      command.subcommands.map((sub) => `  ${commandUsage(sub, command.name)}\n`).join("") +
+      "\n" +
+      command.subcommands.map((sub) => `${sub.summary}\n`).join("")
+    );
+  }
+  const usage = `Usage: ${commandUsage(command, parent)}\n`;
+  if (command.subcommands && command.help === "subcommands") {
+    return (
+      usage +
+      "\nSubcommands:\n" +
+      command.subcommands.map(({ name, summary }) => `  ${name.padEnd(10)}${summary}\n`).join("")
+    );
+  }
+  if (command.help === "flags")
+    return usage + command.flags.map((flag) => `  --${flag.name}  ${flag.description}\n`).join("");
+  return usage;
+}
+
+function extractGlobalRoot(argv: readonly string[]): {
+  readonly root: string | undefined;
+  readonly rest: readonly string[];
+} {
+  const rest: string[] = [];
+  let root: string | undefined;
+  const flag = `--${ROOT_FLAG.name}`;
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? "";
+    if (arg === flag && i + 1 < argv.length) {
+      root = argv[i + 1];
+      i++;
+      continue;
+    }
+    if (arg.startsWith(flag + "=")) {
+      root = arg.slice(flag.length + 1);
+      continue;
+    }
+    rest.push(arg);
+  }
+  return { root, rest };
+}
+
+export interface CommandInvocation {
+  readonly kind: "command";
+  readonly root: string | undefined;
+  readonly route: CommandRoute;
+  readonly command: CommandSpec;
+  readonly parsed: ParsedArgs;
+}
+
+type UsageError =
+  | { readonly kind: "diagnostics"; readonly diagnostics: readonly Diagnostic[] }
+  | { readonly kind: "error"; readonly text: string };
+
+export type CliInvocation =
+  | CommandInvocation
+  | { readonly kind: "help"; readonly text: string }
+  | UsageError;
+
+function unknownCommand(name: string, parent?: CommandSpec): UsageError {
+  const commands = parent?.subcommands ?? COMMANDS;
+  if (parent?.help === "hook") {
+    return {
+      kind: "error",
+      text: `error: unknown hook subcommand ${JSON.stringify(name)} (expected ${commandNames(commands).join(", ")})\n`,
+    };
+  }
+  const suggestion = suggestCommand(commands, name);
+  const suggest = suggestion === undefined ? {} : { didYouMean: suggestion };
+  const label = parent ? `vasco ${parent.name}` : "vasco";
+  const diagnostic =
+    parent?.help === "spec"
+      ? createDiagnostic({
+          code: "UNKNOWN_COMMAND",
+          file: "<argv>",
+          message: `Unknown spec subcommand: ${name}`,
+          ...suggest,
+          fix: "Run `vasco spec --help`.",
+        })
+      : createDiagnostic({
+          code: parent ? "UNKNOWN_SUBCOMMAND" : "UNKNOWN_COMMAND",
+          file: "<argv>",
+          field: "argv[0]",
+          message: `Unknown \`${label}\` ${parent ? "subcommand" : "command"}.`,
+          got: name,
+          expected: commandNames(commands).join(" | "),
+          ...suggest,
+          fix: parent
+            ? suggestion
+              ? `Did you mean \`${label} ${suggestion}\`?`
+              : `Run \`${label} --help\`.`
+            : suggestion
+              ? `Did you mean \`vasco ${suggestion}\`? Run \`vasco --help\` for all commands.`
+              : "Run `vasco --help` to list valid commands.",
+        });
+  return { kind: "diagnostics", diagnostics: [diagnostic] };
+}
+
+// Hook argv predates parseFlags. Preserve its strict token grammar and plain
+// error text, then use the common parser for the declared string flag/default.
+function checkHookArgv(command: CommandSpec, argv: readonly string[]): UsageError | undefined {
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i] ?? "";
+    const flag = command.flags.find(
+      (spec) => arg === `--${spec.name}` || arg.startsWith(`--${spec.name}=`),
+    );
+    if (flag && arg === `--${flag.name}` && i + 1 < argv.length) {
+      i++;
+      continue;
+    }
+    if (flag && arg.startsWith(`--${flag.name}=`)) continue;
+    return { kind: "error", text: `error: unknown flag ${JSON.stringify(arg)}\n` };
+  }
+}
+
+/** Resolve a CLI path, apply the declared parser and help policy, then dispatch only a known leaf. */
+export function resolveInvocation(argv: readonly string[], version: string): CliInvocation {
+  const { root, rest } = extractGlobalRoot(argv);
+  const first = rest[0];
+  if (first === undefined || isHelpFlag(first))
+    return { kind: "help", text: renderRootHelp(version) };
+
+  const versionAlias =
+    first === `--${VERSION_ALIAS.name}` || VERSION_ALIAS.aliases.some((alias) => alias === first);
+  let command = findCommand(COMMANDS, versionAlias ? VERSION_ALIAS.name : first);
+  if (!command) return unknownCommand(first);
+  let tail = versionAlias ? [] : rest.slice(1);
+  let parent: string | undefined;
+  if (command.subcommands) {
+    const sub = tail[0];
+    if (sub === undefined || isHelpFlag(sub) || (command.help === "spec" && sub === ""))
+      return { kind: "help", text: renderCommandHelp(command) };
+    const child = findCommand(command.subcommands, sub);
+    if (!child) return unknownCommand(sub, command);
+    parent = command.name;
+    command = child;
+    tail = tail.slice(1);
+  }
+  // Both segments came from registry lookups, not arbitrary argv.
+  const route = (parent ? `${parent} ${command.name}` : command.name) as CommandRoute;
+  if (command.parser === "hook") {
+    if (tail.some(isHelpFlag)) return { kind: "help", text: renderCommandHelp(command, parent) };
+    const error = checkHookArgv(command, tail);
+    if (error) return error;
+  }
+  const result = parseFlags(
+    command.parser === "ignored" ? [] : tail,
+    command.flags,
+    `vasco ${route}`,
+  );
+  if (!result.ok) return { kind: "diagnostics", diagnostics: result.diagnostics };
+  if (result.parsed.helpRequested && command.help !== "ignored")
+    return { kind: "help", text: renderCommandHelp(command, parent) };
+  return { kind: "command", root, route, command, parsed: result.parsed };
+}
+
+export interface CommandSchema {
+  readonly name: string;
+  readonly summary: string;
+  readonly mutates: boolean;
+  readonly confirmation: Confirmation;
+  readonly args: readonly ArgumentSpec[];
+  readonly flags: readonly CommandFlagSpec[];
+  readonly exitCodes: typeof EXIT_CODES;
+  readonly usage: string;
+  readonly help: "supported" | "ignored";
+  readonly notes?: string;
+  readonly subcommands?: readonly CommandSchema[];
+}
+
+export interface CliSchema {
+  readonly api_version: number;
+  readonly features: readonly string[];
+  readonly global_flags: readonly CommandFlagSpec[];
+  readonly exit_codes: typeof EXIT_CODES;
+  readonly commands: readonly CommandSchema[];
+}
+
+export function describeCommand(command: CommandSpec, parent?: string): CommandSchema {
+  return {
+    name: command.name,
+    summary: command.summary,
+    mutates: command.mutates,
+    confirmation: command.confirmation,
+    args: command.args,
+    flags: command.flags,
+    exitCodes: command.exitCodes,
+    usage: commandUsage(command, parent),
+    help: command.help === "ignored" ? "ignored" : "supported",
+    ...(command.notes === undefined ? {} : { notes: command.notes }),
+    ...(command.subcommands === undefined
+      ? {}
+      : { subcommands: command.subcommands.map((sub) => describeCommand(sub, command.name)) }),
+  };
+}
+
+export function describeCli(apiVersion: number, features: readonly string[]): CliSchema {
+  return {
+    api_version: apiVersion,
+    features,
+    global_flags: GLOBAL_FLAGS,
+    exit_codes: EXIT_CODES,
+    commands: COMMANDS.map((command) => describeCommand(command)),
+  };
+}
+
+/** Schema targets use exactly the same lookup and suggestion candidates as dispatch. */
+export function describeTarget(
+  name: string,
+  sub?: string,
+):
+  | { readonly ok: true; readonly schema: CommandSchema }
+  | { readonly ok: false; readonly diagnostic: Diagnostic } {
+  const command = findCommand(COMMANDS, name);
+  if (command && sub === undefined) return { ok: true, schema: describeCommand(command) };
+  const child =
+    command && sub !== undefined ? findCommand(command.subcommands ?? [], sub) : undefined;
+  if (command && child) return { ok: true, schema: describeCommand(child, command.name) };
+
+  const commands = command ? (command.subcommands ?? []) : COMMANDS;
+  const unknown = command ? (sub ?? "") : name;
+  const suggestion = suggestCommand(commands, unknown);
+  const prefix = command ? `vasco schema ${command.name}` : "vasco schema";
+  return {
+    ok: false,
+    diagnostic: createDiagnostic({
+      code: "UNKNOWN_COMMAND",
+      file: "<argv>",
+      field: command ? "positionals[1]" : "positionals[0]",
+      message: command
+        ? `Unknown \`vasco ${command.name}\` subcommand.`
+        : "Unknown `vasco` command.",
+      got: unknown,
+      expected: commands.length ? commandNames(commands).join(" | ") : "no subcommands",
+      ...(suggestion === undefined ? {} : { didYouMean: suggestion }),
+      fix: suggestion
+        ? `Did you mean \`${prefix} ${suggestion}\`?`
+        : `Run \`${prefix}\` to inspect available commands.`,
+    }),
+  };
+}

@@ -1,0 +1,506 @@
+import { describe, expect, test } from "bun:test";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  acceptsPositionals,
+  COMMANDS,
+  commandUsage,
+  describeCli,
+  describeTarget,
+  EXIT_CODES,
+  GLOBAL_FLAGS,
+  renderCommandHelp,
+  resolveInvocation,
+  type CliSchema,
+  type CommandInvocation,
+  type CommandSpec,
+  type Confirmation,
+} from "../src/cli/registry.ts";
+import { record, withSandbox, type Invocation } from "./contract-freeze-support.ts";
+
+// Independent inventory of API v3 paths, mutation gates, positional shapes,
+// and flag order. A registry omission must not pass merely because discovery
+// and dispatch both consult the same incomplete list.
+const specOutput = "json format";
+const specText = specOutput + " include-text";
+const guardFlags = "only include-workspace format yes";
+const EXPECTED = [
+  ["version", false, "none", "", "format"],
+  ["doctor", false, "none", "", "format"],
+  ["validate", false, "none", "", "format typecheck"],
+  ["setup", true, "none", "", "only no-guards"],
+  ["guard", true, "none", "", ""],
+  ["guard install", true, "none", "", guardFlags],
+  ["guard status", false, "none", "", guardFlags],
+  ["guard remove", true, "yes_required", "", guardFlags],
+  ["project", true, "none", "", ""],
+  ["project list", false, "none", "", "format"],
+  ["project path", false, "none", "name", ""],
+  ["project add", true, "none", "", "project kind repo-url default-branch"],
+  ["project update", true, "none", "", "project all-projects no-fetch pull-ff-only check format"],
+  ["project rm", true, "yes_required", "", "project yes"],
+  ["project sync-index", true, "none", "", ""],
+  ["worktree", true, "none", "", ""],
+  ["worktree create", true, "none", "name", "project branch from no-fetch print-path format"],
+  ["worktree list", false, "none", "", "format project"],
+  ["worktree remove", true, "yes_required", "name", "project force delete-branch yes"],
+  [
+    "worktree gc",
+    true,
+    "dry_run",
+    "",
+    "min-age prune-regenerable prune-ignored-path prune-ignored-min-age delete-branch yes format",
+  ],
+  ["spec", true, "none", "", ""],
+  ["spec init", true, "none", "", specOutput],
+  ["spec new", true, "none", "slug", "kind title area target ref " + specText],
+  ["spec delta-init", true, "none", "chg-id req-id...", specText],
+  ["spec index", false, "none", "", specText],
+  ["spec context", false, "none", "paths...", specText],
+  ["spec query", false, "none", "term", specOutput],
+  ["spec status", false, "none", "", "base " + specText],
+  ["spec approve", true, "none", "chg-id", "digest by " + specText],
+  ["spec amend", true, "none", "chg-id", "reason " + specText],
+  ["spec close", true, "none", "chg-id", "apply " + specOutput],
+  ["spec history", false, "none", "chg-id", specText],
+  ["spec check", true, "none", "", "base strict fix-anchors " + specText],
+  ["spec check-diff", false, "none", "range", specOutput],
+  ["spec eval-bundle", false, "none", "", "stdin"],
+  ["spec audit", false, "none", "", specText],
+  ["hook", false, "none", "", ""],
+  ["hook pre-tool-use", false, "none", "", "policy"],
+  ["schema", false, "none", "?cmd ?sub", "format"],
+] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];
+
+interface Entry {
+  readonly path: string;
+  readonly parent: string | undefined;
+  readonly spec: CommandSpec;
+}
+
+function flatten(commands: readonly CommandSpec[], parent?: string): Entry[] {
+  return commands.flatMap((spec) => [
+    { path: parent ? parent + " " + spec.name : spec.name, parent, spec },
+    ...flatten(spec.subcommands ?? [], spec.name),
+  ]);
+}
+
+const entries = flatten(COMMANDS);
+const leaves = entries.filter(({ spec }) => spec.subcommands === undefined);
+
+function declared(path: string): CommandSpec {
+  const entry = entries.find((candidate) => candidate.path === path);
+  if (!entry) throw new Error("Missing registry entry: " + path);
+  return entry.spec;
+}
+
+function resolveLeaf(path: string, ...args: string[]): CommandInvocation {
+  const result = resolveInvocation([...path.split(" "), ...args], "test");
+  if (result.kind !== "command")
+    throw new Error("Expected leaf invocation of " + path + ": " + JSON.stringify(result));
+  expect<string>(result.route).toBe(path);
+  expect(result.command).toBe(declared(path));
+  return result;
+}
+
+function parseJson(raw: Invocation): unknown {
+  expect(raw.code).toBe(0);
+  expect(raw.stderr).toBe("");
+  return JSON.parse(raw.stdout) as unknown;
+}
+
+function target(cmd: string, sub: string) {
+  const result = describeTarget(cmd, sub);
+  if (!result.ok) throw new Error(result.diagnostic.message);
+  return result.schema;
+}
+
+describe("typed CLI registry", () => {
+  test("complete ordered command tree with explicit mutation and confirmation metadata", () => {
+    expect(
+      entries.map(({ path, spec }) => [
+        path,
+        spec.mutates,
+        spec.confirmation,
+        spec.args
+          .map((arg) => (arg.required ? "" : "?") + arg.name + (arg.variadic ? "..." : ""))
+          .join(" "),
+        spec.flags.map((flag) => flag.name).join(" "),
+      ]),
+    ).toEqual(EXPECTED.map((expected) => [...expected]));
+    expect(new Set(entries.map(({ path }) => path)).size).toBe(entries.length);
+    expect(Object.keys(EXIT_CODES)).toEqual(["0", "1", "2"]);
+    expect(EXIT_CODES[0]).toBe("Success");
+    expect(EXIT_CODES[1]).toContain("Operation or validation failure");
+    expect(EXIT_CODES[2]).toBe("Invalid CLI invocation");
+    for (const { spec } of entries) {
+      expect(spec.summary.trim().length).toBeGreaterThan(0);
+      expect(spec.exitCodes).toEqual(EXIT_CODES);
+      expect(new Set(spec.flags.map((flag) => flag.name)).size).toBe(spec.flags.length);
+      expect(new Set(spec.args.map((arg) => arg.name)).size).toBe(spec.args.length);
+      for (const [index, arg] of spec.args.entries()) {
+        expect(arg.description.length).toBeGreaterThan(0);
+        if (arg.variadic) expect(index).toBe(spec.args.length - 1);
+        if (!arg.required)
+          expect(spec.args.slice(index + 1).every((following) => !following.required)).toBe(true);
+      }
+      for (const flag of spec.flags) {
+        expect(flag.description.length).toBeGreaterThan(0);
+        if (flag.default !== undefined) expect<string>(typeof flag.default).toBe(flag.type);
+        if (flag.choices) expect(flag.type).toBe("string");
+      }
+      if (spec.subcommands) {
+        expect(spec.mutates).toBe(spec.subcommands.some((child) => child.mutates));
+        expect(spec.confirmation).toBe("none");
+        expect(spec.subcommands.every((child) => child.subcommands === undefined)).toBe(true);
+      }
+      if (spec.confirmation !== "none") {
+        const yes = spec.flags.find((flag) => flag.name === "yes");
+        expect(spec.mutates).toBe(true);
+        expect(yes?.type).toBe("boolean");
+        expect(yes?.default).toBe(false);
+        expect(yes?.required === true).toBe(spec.confirmation === "yes_required");
+      }
+    }
+  });
+
+  test("registry argument shapes drive existing arity checks, including optional and variadic args", () => {
+    for (const path of ["project path", "worktree create", "worktree remove", "spec approve"]) {
+      expect(acceptsPositionals(declared(path), [])).toBe(false);
+      expect(acceptsPositionals(declared(path), ["one"])).toBe(true);
+      expect(acceptsPositionals(declared(path), ["one", "two"])).toBe(false);
+    }
+    expect(acceptsPositionals(declared("spec delta-init"), ["chg-123456"])).toBe(false);
+    expect(
+      acceptsPositionals(declared("spec delta-init"), ["chg-123456", "req-123456", "req-234567"]),
+    ).toBe(true);
+    expect(acceptsPositionals(declared("spec context"), [])).toBe(false);
+    expect(acceptsPositionals(declared("spec context"), ["a", "b", "c"])).toBe(true);
+    expect(acceptsPositionals(declared("spec init"), ["extra"])).toBe(false);
+    for (const args of [[], ["version"], ["spec", "index"]])
+      expect(acceptsPositionals(declared("schema"), args)).toBe(true);
+    expect(acceptsPositionals(declared("schema"), ["spec", "index", "extra"])).toBe(false);
+    for (const [path, flag] of [
+      ["project add", "project"],
+      ["project rm", "project"],
+      ["worktree create", "project"],
+      ["worktree remove", "project"],
+      ["spec new", "kind"],
+      ["spec approve", "digest"],
+      ["spec amend", "reason"],
+      ["spec eval-bundle", "stdin"],
+    ] as const) {
+      expect(declared(path).flags.find((spec) => spec.name === flag)?.required).toBe(true);
+    }
+  });
+
+  test("dispatch parses each declared flag and default through the same registry", () => {
+    for (const { path, spec } of leaves) {
+      const defaults = resolveLeaf(path).parsed;
+      for (const flag of spec.flags) {
+        const token = "--" + flag.name;
+        if (flag.type === "boolean") {
+          expect(defaults.booleans[flag.name]).toBe(flag.default === true);
+          expect(resolveLeaf(path, token).parsed.booleans[flag.name]).toBe(true);
+          expect(resolveLeaf(path, token + "=false").parsed.booleans[flag.name]).toBe(false);
+          expect(resolveLeaf(path, token, "--no-" + flag.name).parsed.booleans[flag.name]).toBe(
+            false,
+          );
+        } else if (flag.type === "string") {
+          const value = flag.choices?.[0] ?? "sample";
+          expect<string | boolean | undefined>(defaults.strings[flag.name]).toBe(flag.default);
+          expect(resolveLeaf(path, token + "=" + value).parsed.strings[flag.name]).toBe(value);
+          expect(resolveLeaf(path, token, value).parsed.strings[flag.name]).toBe(value);
+        } else {
+          expect(defaults.lists[flag.name]).toEqual([]);
+          expect(
+            resolveLeaf(path, token + "=first", token, "second").parsed.lists[flag.name],
+          ).toEqual(["first", "second"]);
+        }
+      }
+      const unknown = resolveInvocation([...path.split(" "), "--unregistered-flag"], "test");
+      if (spec.parser === "ignored") {
+        // sync-index historically ignores all trailing argv.
+        expect(unknown.kind).toBe("command");
+      } else if (spec.parser === "hook") {
+        expect(unknown).toEqual({
+          kind: "error",
+          text: 'error: unknown flag "--unregistered-flag"\n',
+        });
+      } else {
+        if (unknown.kind !== "diagnostics") throw new Error("Unknown flag accepted by " + path);
+        expect(unknown.diagnostics.length).toBe(1);
+        expect(unknown.diagnostics[0]?.code).toBe("UNKNOWN_FLAG");
+        expect(unknown.diagnostics[0]?.file).toBe("<argv>");
+        expect(unknown.diagnostics[0]?.expected).toBe(
+          spec.flags.length ? spec.flags.map((flag) => "--" + flag.name).join(", ") : "no flags",
+        );
+      }
+    }
+    expect(resolveLeaf("setup", "--only=a,b", "--only", "c").parsed.lists.only).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
+    expect(
+      resolveLeaf("worktree gc", "--prune-ignored-path=a,b", "--prune-ignored-path=c").parsed.lists[
+        "prune-ignored-path"
+      ],
+    ).toEqual(["a,b", "c"]);
+  });
+
+  test("legacy help, root extraction and parser precedence remain explicit", () => {
+    const explicit = resolveInvocation(
+      ["--root", "first", "spec", "--root=second", "index", "--json"],
+      "test",
+    );
+    if (explicit.kind !== "command") throw new Error("Expected spec index invocation.");
+    expect(explicit.route).toBe("spec index");
+    expect(explicit.root).toBe("second");
+    expect(explicit.parsed.booleans.json).toBe(true);
+    const alias = resolveInvocation(["-v", "--format=json", "--unknown"], "test");
+    if (alias.kind !== "command") throw new Error("Expected version alias.");
+    expect(alias.route).toBe("version");
+    expect(alias.parsed.strings.format).toBe("table");
+    expect(resolveInvocation(["version", "--help", "--unknown"], "test").kind).toBe("diagnostics");
+    expect(resolveInvocation(["hook", "pre-tool-use", "--unknown", "--help"], "test").kind).toBe(
+      "help",
+    );
+    expect(resolveInvocation(["hook", "pre-tool-use", "--policy"], "test")).toEqual({
+      kind: "error",
+      text: 'error: unknown flag "--policy"\n',
+    });
+    expect(resolveInvocation(["hook", "pre-tool-use", "--"], "test").kind).toBe("error");
+    expect(
+      resolveLeaf("project sync-index", "--help", "--unknown", "extra").parsed.positionals,
+    ).toEqual([]);
+    for (const { path, spec } of leaves.filter((entry) => entry.spec.help === "ignored")) {
+      expect(resolveLeaf(path, "--help").parsed.helpRequested).toBe(spec.parser !== "ignored");
+    }
+    // Root and subcommand suggestions use the same registry candidates.
+    const flag = resolveInvocation(["worktree", "create", "--print-pat"], "test");
+    if (flag.kind !== "diagnostics") throw new Error("Expected flag suggestion.");
+    expect(flag.diagnostics[0]?.didYouMean).toBe("--print-path");
+    for (const [args, suggestion, code] of [
+      [["schem"], "schema", "UNKNOWN_COMMAND"],
+      [["spec", "indx"], "index", "UNKNOWN_COMMAND"],
+      [["worktree", "creat"], "create", "UNKNOWN_SUBCOMMAND"],
+    ] as const) {
+      const result = resolveInvocation(args, "test");
+      if (result.kind !== "diagnostics") throw new Error("Expected command suggestion.");
+      expect(result.diagnostics[0]?.didYouMean).toBe(suggestion);
+      expect(result.diagnostics[0]?.code).toBe(code);
+    }
+  });
+
+  test("all supported CLI help is rendered from registry metadata", () => {
+    withSandbox({ setup: "empty" }, (sandbox) => {
+      const root = sandbox.invoke({ argv: ["--help"] });
+      expect(root.code).toBe(0);
+      expect(root.stderr).toBe("");
+      for (const command of COMMANDS)
+        expect(root.stdout).toContain(command.name.padEnd(14) + command.summary);
+      for (const { path, parent, spec } of entries) {
+        if (spec.help === "ignored") continue; // Frozen cases cover actual ignored-help operations.
+        const raw = sandbox.invoke({ argv: [...path.split(" "), "--help"] });
+        expect(raw.code).toBe(0);
+        expect(raw.stderr).toBe("");
+        expect(raw.stdout).toBe(renderCommandHelp(spec, parent));
+        const allowed = new Set([
+          ...GLOBAL_FLAGS.map((flag) => flag.name),
+          ...flatten([spec]).flatMap((entry) => entry.spec.flags.map((flag) => flag.name)),
+        ]);
+        for (const match of raw.stdout.matchAll(/--([a-z][a-z-]*)/g))
+          expect(allowed.has(match[1] ?? "")).toBe(true);
+        if (spec.help === "flags")
+          for (const flag of spec.flags)
+            expect(raw.stdout).toContain(`  --${flag.name}  ${flag.description}\n`);
+        if (spec.help === "usage" && !spec.subcommands)
+          expect(raw.stdout).toBe(`Usage: ${commandUsage(spec, parent)}\n`);
+      }
+    });
+  });
+});
+
+describe("vasco schema CLI", () => {
+  test("default JSON is deterministic, complete, read-only and independent of workspace discovery", () => {
+    const invalidWorkspace = "not a workspace contract\n";
+    withSandbox({ setup: "empty", files: { "vasco.config.ts": invalidWorkspace } }, (sandbox) => {
+      const raw = sandbox.invoke({ argv: ["schema"] });
+      const schema = parseJson(raw) as CliSchema;
+      expect(Object.keys(schema)).toEqual([
+        "api_version",
+        "features",
+        "global_flags",
+        "exit_codes",
+        "commands",
+      ]);
+      expect(schema.api_version).toBe(3);
+      expect(schema.features).toContain("cli-schema-v1");
+      const version = record(parseJson(sandbox.invoke({ argv: ["version", "--format=json"] })));
+      expect<unknown>(schema.features).toEqual(version.features);
+      expect(schema.global_flags.map((flag) => flag.name)).toEqual(["root", "help", "version"]);
+      expect(schema.global_flags.find((flag) => flag.name === "help")?.aliases).toEqual(["-h"]);
+      expect(schema.global_flags.find((flag) => flag.name === "version")?.aliases).toEqual(["-v"]);
+      expect(schema).toEqual(describeCli(3, schema.features));
+      expect(schema.exit_codes).toEqual(EXIT_CODES);
+      expect(schema.commands.map((command) => command.name)).toEqual(
+        EXPECTED.filter(([path]) => !path.includes(" ")).map(([path]) => path),
+      );
+      for (const argv of [
+        ["schema", "--format=json"],
+        ["--root", "$ROOT", "schema", "--format", "json"],
+        ["schema", "--root=$TMP/missing"],
+      ]) {
+        const again = sandbox.invoke({ argv });
+        expect(again).toEqual(raw);
+      }
+
+      // Each targeted schema is exactly the corresponding node in the tree,
+      // not a separate DTO that could omit flags/help or select the wrong leaf.
+      for (const command of schema.commands) {
+        const targeted = parseJson(sandbox.invoke({ argv: ["schema", command.name] }));
+        expect(targeted).toEqual(command);
+        for (const sub of command.subcommands ?? []) {
+          const subTarget = parseJson(
+            sandbox.invoke({
+              argv: ["--root", "$ROOT", "schema", command.name, sub.name, "--format=json"],
+            }),
+          );
+          expect(subTarget).toEqual(sub);
+        }
+      }
+      expect(readdirSync(sandbox.root)).toEqual(["vasco.config.ts"]);
+      expect(readFileSync(join(sandbox.root, "vasco.config.ts"), "utf8")).toBe(invalidWorkspace);
+    });
+  });
+
+  test("targeted JSON exposes useful required flags, defaults, variadics, and legacy help", () => {
+    const create = target("worktree", "create");
+    expect(create.args).toEqual([
+      { name: "name", required: true, description: "Task worktree name" },
+    ]);
+    expect(create.flags.find((flag) => flag.name === "project")?.required).toBe(true);
+    expect(create.flags.find((flag) => flag.name === "format")?.default).toBe("table");
+    expect(create.help).toBe("ignored");
+    const gc = target("worktree", "gc");
+    expect(gc.mutates).toBe(true);
+    expect(gc.confirmation).toBe("dry_run");
+    expect(gc.flags.find((flag) => flag.name === "min-age")?.default).toBe("168h");
+    expect(gc.flags.find((flag) => flag.name === "prune-ignored-path")?.type).toBe("string-list");
+    const delta = target("spec", "delta-init");
+    expect(delta.args[1]?.variadic).toBe(true);
+    expect(delta.help).toBe("supported");
+    const approve = target("spec", "approve");
+    expect(approve.flags.find((flag) => flag.name === "digest")?.required).toBe(true);
+    expect(approve.usage).toContain("--digest=<sha256:...>");
+  });
+
+  test("human root, command, and subcommand schemas describe their metadata", () => {
+    withSandbox({ setup: "empty" }, (sandbox) => {
+      const human = (...args: string[]): string => {
+        const result = sandbox.invoke({ argv: ["schema", ...args, "--format=human"] });
+        expect(result.code).toBe(0);
+        expect(result.stderr).toBe("");
+        return result.stdout;
+      };
+      const all = human();
+      expect(all).toContain("Vasco CLI schema (API 3)");
+      expect(all).toContain("cli-schema-v1");
+      expect(all).toContain("Global flags:");
+      expect(all).toContain("Exit codes:");
+      for (const { path, spec } of entries)
+        expect(all).toContain(
+          `  ${path}  ${spec.summary} (mutates: ${spec.mutates}; confirmation: ${spec.confirmation})`,
+        );
+      const group = human("worktree");
+      expect(group).toContain("Usage: vasco worktree <create|list|remove|gc> [flags]");
+      expect(group).toContain("Subcommands:");
+      expect(group).toContain("confirmation: yes_required");
+      expect(group).toContain("confirmation: dry_run");
+      const create = human("worktree", "create");
+      expect(create).toContain("Usage: vasco worktree create <name> --project=<project>");
+      expect(create).toContain("name  Task worktree name (required)");
+      expect(create).toContain(
+        "--project  registered project owning the worktree (required) (string; required)",
+      );
+      expect(create).toContain('default: "table"');
+      expect(create).toContain("Legacy --help is ignored");
+      expect(human("spec", "delta-init")).toContain("Requirement ID (required; repeatable)");
+      expect(human("schema")).toContain('default: "json"');
+      expect(human("worktree", "create")).toBe(create);
+    });
+  });
+
+  test("unknown targets exit 2 with registry-based UNKNOWN_COMMAND diagnostics and suggestions", () => {
+    withSandbox({ setup: "empty" }, (sandbox) => {
+      for (const [args, suggestion, expected] of [
+        [
+          ["versoin"],
+          "version",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema",
+        ],
+        [
+          ["schmea"],
+          "schema",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema",
+        ],
+        [
+          ["spec", "indx"],
+          "index",
+          "init | new | delta-init | index | context | query | status | approve | amend | close | history | check | check-diff | eval-bundle | audit",
+        ],
+        [["worktree", "creat", "--format=human"], "create", "create | list | remove | gc"],
+        [["hook", "pre-tool-us"], "pre-tool-use", "pre-tool-use"],
+      ] as const) {
+        const result = sandbox.invoke({ argv: ["schema", ...args] });
+        expect(result.code).toBe(2);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain("[UNKNOWN_COMMAND] <argv>#positionals[");
+        expect(result.stderr).toContain("  expected: " + expected + "\n");
+        expect(result.stderr).toContain("  suggest:  " + suggestion + "\n");
+        expect(result.stderr).toContain("Did you mean `vasco schema ");
+      }
+      for (const args of [
+        ["zzzzzzzzzz"],
+        ["__proto__"],
+        ["spec", "constructor"],
+        ["version", "extra"],
+      ]) {
+        const result = sandbox.invoke({ argv: ["schema", ...args] });
+        expect(result.code).toBe(2);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain("[UNKNOWN_COMMAND]");
+        expect(result.stderr).not.toContain("  suggest:");
+      }
+      const leaf = sandbox.invoke({ argv: ["schema", "version", "extra"] });
+      expect(leaf.stderr).toContain("expected: no subcommands");
+    });
+  });
+
+  test("schema usage errors preserve CLI parsing conventions", () => {
+    withSandbox({ setup: "empty" }, (sandbox) => {
+      for (const [argv, code] of [
+        [["schema", "--format=xml"], "INVALID_FORMAT"],
+        [["schema", "--format="], "INVALID_FORMAT"],
+        [["schema", "spec", "index", "extra"], "INVALID_POSITIONAL_ARGS"],
+        [["schema", "--format"], "MISSING_FLAG_VALUE"],
+        [["schema", "--formt=json"], "UNKNOWN_FLAG"],
+        [["schema", "--help", "--unknown"], "UNKNOWN_FLAG"],
+      ] as const) {
+        const result = sandbox.invoke({ argv });
+        expect(result.code).toBe(2);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toContain(`[${code}] <argv>`);
+      }
+      const typo = sandbox.invoke({ argv: ["schema", "--formt=json"] });
+      expect(typo.stderr).toContain("suggest:  --format");
+      for (const help of ["-h", "--help"]) {
+        const result = sandbox.invoke({ argv: ["schema", help] });
+        expect(result.code).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe("Usage: vasco schema [<cmd>] [<sub>] [--format=json|human]\n");
+      }
+    });
+  });
+});
