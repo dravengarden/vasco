@@ -1,3 +1,7 @@
+---
+description: Normative scope, repository hygiene, and product invariants for Vasco.
+---
+
 # Vasco core requirements
 
 Normative scope and product invariants for **Vasco**.
@@ -40,7 +44,16 @@ managers, cloud provisioning, and agent memory/transcript syncing.
 
 ## LR-5: Indexed documentation and automated verification
 
-Every Markdown page under `docs/` must be indexed in `docs/INDEX.md`
-(`scripts/check-docs-index.sh`), and `nix develop -c just verify` must pass on
-every commit. Examples and conventions must be self-contained, free of
-private material, and checked in CI and the installed knowledge base.
+Every Markdown page under `docs/` must be reachable from `docs/INDEX.md` by
+valid Markdown links, directly or through linked pages (including nested
+indexes). Filename mentions, code examples, and directory listings do not
+establish reachability. The product gate (`scripts/check-docs-index.sh`) uses
+the same index check as `vasco check`, including in Git-less source snapshots.
+
+Repositories should include full `vasco check` in their CI hygiene gate;
+`--changed` is a local reporting filter, never a CI gate. Spec validation
+remains independent of documentation links and navigation. Warnings can be
+made blocking with `--strict`; advisories are always non-blocking. The
+product's `nix develop -c just verify` must pass on every commit. Examples and
+conventions must be self-contained, free of private material, and checked in
+CI and the installed knowledge base.

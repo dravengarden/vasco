@@ -1,14 +1,20 @@
-// Only Waves 1a/1b's explicitly declared additions are allowed. Adjust the expected
+// Only Waves 1a/1b/2's explicitly declared additions are allowed. Adjust the expected
 // observation, not the actual output: missing/reordered baseline entries,
 // duplicate additions, unexpected new fields, and all other drift still fail.
 import { record, type CliContract, type FrozenScenario } from "./contract-freeze-support.ts";
 
-const ADDITIVE_FEATURES = ["cli-schema-v1", "doc-graph-v1"];
-const ADDITIVE_COMMANDS = ["schema", "doc"];
+const ADDITIVE_FEATURES = ["cli-schema-v1", "doc-graph-v1", "doc-index-v1"];
+const ADDITIVE_COMMANDS = ["schema", "doc", "check"];
 const ADDITIVE_HELP_LINES = [
   "  schema        Inspect the machine-readable CLI command registry",
   "  doc           Explore repository Markdown and specification references",
+  "  check         Check specification and documentation hygiene across the repository",
 ];
+const SPEC_CHECK_USAGE =
+  "vasco spec check [--base=<ref>] [--strict] [--fix-anchors] [--json | --format=json|table] [--include-text]";
+const CHECK_ANCHORS_USAGE = "  vasco spec check-anchors <anchor...> [--format=human|json]\n";
+const REQUIRE_SPECS_HELP =
+  "  --require-specs  Require a specs/ directory even without tracked specs in the baseline\n";
 
 export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliContract {
   const { argv, expected } = step;
@@ -52,6 +58,42 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
         (line) => `${line} | ${ADDITIVE_COMMANDS.join(" | ")}`,
       ),
     };
+  }
+  if (argv[0] === "spec" && "text" in expected.stdout) {
+    if (argv[1] === "--help")
+      return {
+        ...expected,
+        stdout: {
+          text:
+            expected.stdout.text.replace(
+              SPEC_CHECK_USAGE + "\n",
+              SPEC_CHECK_USAGE + " [--require-specs]\n",
+            ) + CHECK_ANCHORS_USAGE,
+        },
+      };
+    if (argv[1] === "check" && argv[2] === "--help")
+      return {
+        ...expected,
+        stdout: {
+          text:
+            expected.stdout.text.replace(
+              SPEC_CHECK_USAGE + "\n",
+              SPEC_CHECK_USAGE + " [--require-specs]\n",
+            ) + REQUIRE_SPECS_HELP,
+        },
+      };
+    if (
+      argv[1] === "check" &&
+      expected.code === 2 &&
+      expected.stderr.includes("Unknown flag for `vasco spec check`.")
+    )
+      return {
+        ...expected,
+        stderr: expected.stderr.replace(
+          "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text\n",
+          "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text, --require-specs\n",
+        ),
+      };
   }
   return expected;
 }

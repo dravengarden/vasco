@@ -48,6 +48,8 @@ export interface MarkdownDocument {
   readonly links: readonly DocLink[];
   readonly body: readonly DocBody[];
   readonly autoIndexSpans: readonly LineSpan[];
+  /** Fences terminated by a container boundary or EOF, without a closing marker. */
+  readonly unclosedFences: readonly LineSpan[];
 }
 
 function sourceLines(text: string): { lines: string[]; offsets: number[] } {
@@ -289,10 +291,12 @@ export function scanMarkdown(text: string): MarkdownDocument {
   const blocks: Block[] = [];
   const anchors: DocAnchor[] = [];
   const autoIndexSpans: LineSpan[] = [];
+  const unclosedFences: LineSpan[] = [];
   const markerStarts: number[] = [];
   let containers: Container[] = [];
   let paragraph: LogicalLine[] = [];
   let literal: Literal | undefined;
+  let fenceLine = 0;
   let htmlLines: LogicalLine[] | undefined;
 
   const flushHtml = () => {
@@ -349,6 +353,8 @@ export function scanMarkdown(text: string): MarkdownDocument {
         flush();
         containers = containers.slice(0, matched);
         flushHtml();
+        if (literal?.kind === "fence")
+          unclosedFences.push({ startLine: fenceLine, endLine: line - 1 });
         literal = undefined;
       }
     }
@@ -408,6 +414,7 @@ export function scanMarkdown(text: string): MarkdownDocument {
     if (fence !== undefined) {
       flush();
       literal = fence;
+      fenceLine = line;
       continue;
     }
     const html = htmlStart(content, paragraph.length > 0);
@@ -440,6 +447,8 @@ export function scanMarkdown(text: string): MarkdownDocument {
   }
   flush();
   flushHtml();
+  if (literal?.kind === "fence")
+    unclosedFences.push({ startLine: fenceLine, endLine: lines.length });
 
   const headings: Omit<DocHeading, "lineCount">[] = [];
   const links: DocLink[] = [];
@@ -483,5 +492,6 @@ export function scanMarkdown(text: string): MarkdownDocument {
     links,
     body,
     autoIndexSpans: autoIndexSpans.toSorted((a, b) => a.startLine - b.startLine),
+    unclosedFences,
   };
 }

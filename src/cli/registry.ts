@@ -137,6 +137,11 @@ const specBaseFlag = {
   description: "Baseline Git ref",
   usage: "[--base=<ref>]",
 } as const satisfies CommandFlagSpec;
+const requireSpecsFlag = {
+  name: "require-specs",
+  type: "boolean",
+  description: "Require a specs/ directory even without tracked specs in the baseline",
+} as const satisfies CommandFlagSpec;
 const changeId = {
   name: "chg-id",
   required: true,
@@ -679,6 +684,7 @@ export const COMMANDS = [
           { name: "strict", type: "boolean", description: "Fail on warnings" },
           { name: "fix-anchors", type: "boolean", description: "Repair relocated anchors" },
           ...specTextOutputFlags,
+          requireSpecsFlag,
         ],
         exitCodes: EXIT_CODES,
         help: "flags",
@@ -719,6 +725,25 @@ export const COMMANDS = [
         confirmation: "none",
         args: [],
         flags: specTextOutputFlags,
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "check-anchors",
+        summary: "Preflight proposed verification anchors without executing tests or editing specs",
+        mutates: false,
+        confirmation: "none",
+        args: [
+          {
+            name: "anchor",
+            required: true,
+            variadic: true,
+            description:
+              "test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>",
+            usage: "<anchor...>",
+          },
+        ],
+        flags: [docFormat],
         exitCodes: EXIT_CODES,
         help: "flags",
       },
@@ -902,6 +927,35 @@ export const COMMANDS = [
         help: "flags",
       },
     ],
+  },
+  {
+    name: "check",
+    summary: "Check specification and documentation hygiene across the repository",
+    mutates: false,
+    confirmation: "none",
+    args: [],
+    flags: [
+      {
+        name: "only",
+        type: "string",
+        description: "Comma-separated subset of spec,doc,index,fmt (default: all)",
+        usage: "[--only=spec,doc,index,fmt]",
+      },
+      {
+        name: "changed",
+        type: "boolean",
+        description:
+          "Report changed (working tree vs HEAD, including untracked) and related files; --base adds the branch diff. CI gates must run full vasco check, never --changed.",
+      },
+      specBaseFlag,
+      { name: "strict", type: "boolean", description: "Fail on warnings; advisories never block" },
+      requireSpecsFlag,
+      docFormat,
+    ],
+    exitCodes: EXIT_CODES,
+    help: "flags",
+    notes:
+      "Checks the full graphs before filtering. CI gates must run full vasco check, never --changed.",
   },
 ] as const satisfies readonly CommandSpec[];
 

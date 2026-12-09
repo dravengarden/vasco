@@ -28,6 +28,7 @@ export {
   evaluateLoaded,
   type LoadSpecOptions,
   type LoadedSpecBundle,
+  type LiveEvalBundleResult,
 } from "./bundle.ts";
 export {
   indexSpecs,
@@ -40,7 +41,13 @@ export {
   type SpecQueryResult,
   type SpecQueryMatch,
 } from "./indexer.ts";
-export { checkSpecs, type CheckSpecOptions, type CheckSpecResult } from "./check.ts";
+export {
+  checkSpecs,
+  checkAnchors,
+  type CheckSpecOptions,
+  type CheckSpecResult,
+  type CheckAnchorsResult,
+} from "./check.ts";
 export {
   checkDiff,
   verifyClosedArchive,

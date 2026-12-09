@@ -23,6 +23,9 @@ import {
 } from "./cli/registry.ts";
 import { runSchema } from "./cli/schema.ts";
 import { runDoc } from "./cli/doc.ts";
+import { runCheck, runCheckAnchors, printAdvisories } from "./cli/check.ts";
+import { validateWorkspace } from "./cli/validate.ts";
+import type { Advisory } from "./dsl/diagnostics.ts";
 import {
   isBrokenPipe,
   parseOutputFormat,
@@ -34,7 +37,6 @@ import {
 import { inspectGuards, installGuards, removeGuards, type GuardStatus } from "./core/guard.ts";
 import {
   addProject,
-  checkProjectIndexParity,
   isNormalCheckout,
   removeProject,
   resolveProjectCheckoutPath,
@@ -92,6 +94,7 @@ const FEATURES = [
   "spec-v1",
   "cli-schema-v1",
   "doc-graph-v1",
+  "doc-index-v1",
 ] as const;
 
 // Diagnostics were already emitted; unwind to the stdio drain instead of
@@ -314,41 +317,7 @@ async function handleDoctor({ root: explicitRoot, parsed }: CommandInvocation): 
 
 async function handleValidate({ root: explicitRoot, parsed }: CommandInvocation): Promise<number> {
   const format = parseOutputFormat(parsed.strings.format);
-  const loaded = loadWorkspace(explicitRoot);
-  const diagnostics: Diagnostic[] = [...loaded.diagnostics];
-
-  if (loaded.diagnostics.length === 0) {
-    diagnostics.push(...checkProjectIndexParity(loaded));
-  } else {
-    diagnostics.push(
-      createDiagnostic({
-        code: "SKIPPED_DEPENDENT_CHECK",
-        file: ".",
-        message: "Skipped dependent index parity check due to workspace parse errors.",
-        fix: "Fix the reported workspace/project manifest errors above and re-run `vasco validate`.",
-      }),
-    );
-  }
-
-  if (parsed.booleans.typecheck && loaded.format === "ts") {
-    const tsgo = Bun.spawn(["tsgo", "--noEmit"], {
-      cwd: loaded.root,
-      stdin: "ignore",
-      stdout: "pipe",
-      stderr: "pipe",
-    });
-    const code = await tsgo.exited;
-    if (code !== 0) {
-      diagnostics.push(
-        createDiagnostic({
-          code: "TSGO_TYPECHECK_FAILED",
-          file: "tsconfig.json",
-          message: "`tsgo --noEmit` reported TypeScript type errors.",
-          fix: "Run `tsgo --noEmit` in the workspace root and resolve the reported type errors.",
-        }),
-      );
-    }
-  }
+  const { loaded, diagnostics } = await validateWorkspace(explicitRoot, parsed.booleans.typecheck);
 
   // Keep lintContractJsdoc imported & reachable for DSL schema checks.
   void lintContractJsdoc;
@@ -816,7 +785,7 @@ async function handleWorktreeGc({
   return res.failed.length > 0 ? 1 : 0;
 }
 
-type SpecCliResult =
+type SpecCliResult = (
   | ReturnType<typeof spec.initSpecs>
   | spec.ChangePackage
   | spec.SpecIndexResult
@@ -827,7 +796,8 @@ type SpecCliResult =
   | spec.CloseSpecResult
   | spec.ArchivedChange
   | spec.CheckDiffResult
-  | Awaited<ReturnType<typeof spec.auditSpecs>>;
+  | Awaited<ReturnType<typeof spec.auditSpecs>>
+) & { readonly advisories?: readonly Advisory[] };
 
 // Project only the raw source fields out of CLI responses; never change the
 // core index or strip arbitrary keys from maps (e.g. an area named "text").
@@ -1003,6 +973,7 @@ async function handleSpec({
     else {
       table(result);
       if (diagnostics.length) printDiagnostics(diagnostics, format);
+      printAdvisories(result.advisories);
     }
     return ("ok" in result && result.ok === false) || hasDiagnosticErrors(diagnostics) ? 1 : 0;
   };
@@ -1096,6 +1067,7 @@ async function handleSpec({
             ...base,
             strict: booleans.strict === true,
             fixAnchors: booleans["fix-anchors"] === true,
+            requireSpecs: booleans["require-specs"] === true,
           }),
           (result) =>
             printSpecCheck(
@@ -1114,16 +1086,22 @@ async function handleSpec({
             ...specDiagnosticCounts(result.diagnostics),
           }),
         );
-      case "audit":
-        return output(await spec.auditSpecs(root), (result) =>
-          printSpecCheck(
-            "spec audit",
-            result.evaluation.index,
-            result.diagnostics,
-            !hasDiagnosticErrors(result.diagnostics),
-            0,
-          ),
+      case "audit": {
+        const audit = await spec.auditSpecs(root);
+        const evaluation: spec.LiveEvalBundleResult = audit.evaluation;
+        const { advisories, ...rest } = evaluation;
+        return output(
+          { ...audit, evaluation: rest, ...(advisories === undefined ? {} : { advisories }) },
+          (result) =>
+            printSpecCheck(
+              "spec audit",
+              result.evaluation.index,
+              result.diagnostics,
+              !hasDiagnosticErrors(result.diagnostics),
+              0,
+            ),
         );
+      }
       default:
         return invalid("Unknown spec subcommand.");
     }
@@ -1194,6 +1172,7 @@ const COMMAND_HANDLERS = {
   "spec check-diff": handleSpec,
   "spec eval-bundle": handleSpec,
   "spec audit": handleSpec,
+  "spec check-anchors": runCheckAnchors,
   "hook pre-tool-use": handleHook,
   schema: (invocation) =>
     runSchema(invocation, API_VERSION, availableFeatures(knowledgeBasePaths())),
@@ -1201,6 +1180,7 @@ const COMMAND_HANDLERS = {
   "doc show": runDoc,
   "doc find": runDoc,
   "doc refs": runDoc,
+  check: runCheck,
 } satisfies Readonly<Record<CommandRoute, CliHandler>>;
 
 export async function runCli(argv: readonly string[]): Promise<number> {

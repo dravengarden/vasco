@@ -1,24 +1,89 @@
 // Live deterministic check, optional anchor relocation repair, and range guard.
-import { hasDiagnosticErrors, type Diagnostic } from "../dsl/diagnostics.ts";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  createDiagnostic,
+  hasDiagnosticErrors,
+  sortDiagnostics,
+  type Advisory,
+  type Diagnostic,
+} from "../dsl/diagnostics.ts";
+import { validateAnchors } from "./anchors.ts";
 import {
   evaluateLoaded,
+  gitIssue,
+  loadAnchorSources,
   loadSpecBundle,
   uniqueDiagnostics,
+  type LiveEvalBundleResult,
   type LoadSpecOptions,
+  type LoadedSpecBundle,
 } from "./bundle.ts";
-import { fileIssue, readRepoText, replaceRepoText } from "./filesystem.ts";
-import type { AnchorFix, EvalBundleResult } from "./model.ts";
+import { fileIssue, readRepoText, replaceRepoText, repoEntry } from "./filesystem.ts";
+import { readTree, resolveCommit } from "./git-data.ts";
+import type { Anchor, AnchorFix } from "./model.ts";
+import { SPEC_ROOT } from "./paths.ts";
 import { checkDiff, type CheckDiffResult } from "./write-barrier.ts";
 
 export interface CheckSpecOptions extends LoadSpecOptions {
   readonly strict?: boolean;
   readonly fixAnchors?: boolean;
+  readonly requireSpecs?: boolean;
 }
 
-export interface CheckSpecResult extends EvalBundleResult {
+export interface CheckSpecResult extends LiveEvalBundleResult {
   readonly ok: boolean;
   readonly fixedAnchors: readonly AnchorFix[];
   readonly writeBarrier?: CheckDiffResult;
+}
+
+/** Include all files, not just recognized Living Specs or Git-listed files.
+ * Empty descendant directories do not constitute an existing spec tree. */
+function containsFiles(dir: string): boolean {
+  return readdirSync(dir, { withFileTypes: true }).some(
+    (entry) => !entry.isDirectory() || containsFiles(join(dir, entry.name)),
+  );
+}
+
+/** Root removal is a live-check policy, not part of the pure spec index. */
+async function checkSpecRoot(
+  loaded: LoadedSpecBundle,
+  options: CheckSpecOptions,
+): Promise<readonly Diagnostic[]> {
+  const diagnostics: Diagnostic[] = [];
+  try {
+    const entry = repoEntry(loaded.root, SPEC_ROOT);
+    if (entry === undefined && options.requireSpecs === true)
+      diagnostics.push(
+        createDiagnostic({
+          code: "SPEC_ROOT_MISSING",
+          file: SPEC_ROOT,
+          message: "This check requires a specs/ directory.",
+          fix: "Restore the spec root or initialize it with vasco spec init.",
+        }),
+      );
+    if (entry?.isDirectory() && containsFiles(join(loaded.root, SPEC_ROOT))) return diagnostics;
+  } catch (error) {
+    return [...diagnostics, fileIssue(SPEC_ROOT, error as Error)];
+  }
+  try {
+    const baseline =
+      options.base === undefined
+        ? loaded.headTree
+        : await readTree(loaded.root, await resolveCommit(loaded.root, options.base), [SPEC_ROOT]);
+    if ([...baseline.keys()].some((path) => path.startsWith(SPEC_ROOT + "/")))
+      diagnostics.push(
+        createDiagnostic({
+          code: "SPEC_ROOT_REMOVED",
+          file: SPEC_ROOT,
+          message: "The Git baseline contains specs/ files, but the working tree contains none.",
+          fix: "Restore the tracked spec files; do not remove the entire spec root.",
+        }),
+      );
+  } catch (error) {
+    diagnostics.push(gitIssue(error as Error));
+  }
+  return diagnostics;
 }
 
 function fixedText(text: string, fixes: readonly AnchorFix[]): string {
@@ -73,6 +138,7 @@ export async function checkSpecs(
   const diagnostics = uniqueDiagnostics([
     ...evaluated.diagnostics,
     ...repairDiagnostics,
+    ...(await checkSpecRoot(loaded, options)),
     ...(barrier?.diagnostics ?? []),
   ]);
   return {
@@ -84,4 +150,38 @@ export async function checkSpecs(
     fixedAnchors,
     ...(barrier !== undefined ? { writeBarrier: barrier } : {}),
   };
+}
+
+export interface CheckAnchorsResult {
+  readonly ok: boolean;
+  readonly diagnostics: readonly Diagnostic[];
+  readonly anchorFixes: readonly AnchorFix[];
+  readonly advisories?: readonly Advisory[];
+}
+
+/** Preflight proposed anchors independently of existing spec metadata.
+ * No modules/check recipes are executed and no fixes are applied. */
+export async function checkAnchors(
+  root: string,
+  anchors: readonly Anchor[],
+): Promise<CheckAnchorsResult> {
+  const files = Object.create(null) as Record<string, string>;
+  const advisories: Advisory[] = [];
+  try {
+    await loadAnchorSources(root, files, anchors, advisories);
+    const { diagnostics, fixes } = validateAnchors(anchors, files);
+    return {
+      ok: !hasDiagnosticErrors(diagnostics),
+      diagnostics: sortDiagnostics(diagnostics),
+      anchorFixes: fixes,
+      ...(advisories.length > 0 ? { advisories: sortDiagnostics(advisories) } : {}),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      diagnostics: [gitIssue(error as Error)],
+      anchorFixes: [],
+      ...(advisories.length > 0 ? { advisories: sortDiagnostics(advisories) } : {}),
+    };
+  }
 }

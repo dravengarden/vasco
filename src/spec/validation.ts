@@ -279,8 +279,8 @@ function requiredAreaWarnings(index: SpecIndex, touched: readonly string[]): rea
     const sourceCount = new Set(
       touched.filter((path) => area.paths.some((glob) => matchSpecGlob(path, glob))),
     ).size;
-    const contractTouched = touched.some((path) =>
-      area.specs.some((prefix) => pathWithin(path, prefix)),
+    const contractTouched = touched.some(
+      (path) => path !== "specs/README.md" && area.specs.some((prefix) => pathWithin(path, prefix)),
     );
     if (sourceCount < 2 && !contractTouched) continue;
     if (

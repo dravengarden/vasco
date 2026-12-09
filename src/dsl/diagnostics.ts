@@ -23,6 +23,9 @@ export interface Diagnostic {
   readonly file: string;
   /** Optional dot/bracket field path (e.g. `"provider.name"`) or argv position (`"argv[2]"`). */
   readonly field?: string;
+  /** Optional one-based source location for file-scoped checks. */
+  readonly line?: number;
+  readonly column?: number;
   /** Concise summary constructed from trusted templates and sanitized parameters. */
   readonly message: string;
   /** Redacted, length-bounded, control-char-escaped representation of the offending value. */
@@ -35,12 +38,17 @@ export interface Diagnostic {
   readonly fix: string;
 }
 
+/** Non-blocking hygiene information, deliberately outside DiagnosticSeverity. */
+export type Advisory = Omit<Diagnostic, "severity">;
+
 /** Input options for {@link createDiagnostic}. */
 export interface CreateDiagnosticInput {
   readonly code: string;
   readonly severity?: DiagnosticSeverity;
   readonly file: string;
   readonly field?: string;
+  readonly line?: number;
+  readonly column?: number;
   readonly message: string;
   /** Raw value to sanitize/redact (pass `sensitive: true` or sensitive field paths to force redaction). */
   readonly got?: string;
@@ -100,13 +108,18 @@ export function isSensitiveField(field: string | undefined): boolean {
   return SENSITIVE_PATH_PATTERN.test(field);
 }
 
+/** Use the same file key when selecting already-sanitized diagnostic records. */
+export function diagnosticFile(path: string): string {
+  return sanitizeDiagnosticText(path.replace(/\\/g, "/"), MAX_FIELD_LEN);
+}
+
 /**
  * Construct a redacted, length-bounded {@link Diagnostic}.
  * Both text and JSON renderers receive the same sanitized payload.
  */
 export function createDiagnostic(input: CreateDiagnosticInput): Diagnostic {
   const sensitive = input.sensitive === true || isSensitiveField(input.field);
-  const file = sanitizeDiagnosticText(input.file.replace(/\\/g, "/"), MAX_FIELD_LEN);
+  const file = diagnosticFile(input.file);
   const field =
     input.field !== undefined ? sanitizeDiagnosticText(input.field, MAX_FIELD_LEN) : undefined;
   const message = sanitizeDiagnosticText(input.message, MAX_MESSAGE_LEN);
@@ -131,12 +144,20 @@ export function createDiagnostic(input: CreateDiagnosticInput): Diagnostic {
     severity: input.severity ?? "error",
     file,
     ...(field !== undefined ? { field } : {}),
+    ...(input.line !== undefined ? { line: input.line } : {}),
+    ...(input.column !== undefined ? { column: input.column } : {}),
     message,
     ...(got !== undefined ? { got } : {}),
     ...(expected !== undefined ? { expected } : {}),
     ...(suggestion !== undefined ? { didYouMean: suggestion } : {}),
     fix,
   };
+}
+
+/** Construct an advisory using the same sanitization boundary as diagnostics. */
+export function createAdvisory(input: Omit<CreateDiagnosticInput, "severity">): Advisory {
+  const { severity: _severity, ...advisory } = createDiagnostic(input);
+  return advisory;
 }
 
 /** Compute Levenshtein edit distance between two short strings. */
@@ -203,7 +224,7 @@ export function didYouMean(input: string, allowed: readonly string[]): string | 
 }
 
 /** Deterministically sort diagnostics by file, field, code, and message. */
-export function sortDiagnostics(diagnostics: readonly Diagnostic[]): readonly Diagnostic[] {
+export function sortDiagnostics<T extends Advisory>(diagnostics: readonly T[]): readonly T[] {
   return diagnostics.toSorted((a, b) => {
     if (a.file !== b.file) return a.file < b.file ? -1 : 1;
     const fa = a.field ?? "";
@@ -211,16 +232,29 @@ export function sortDiagnostics(diagnostics: readonly Diagnostic[]): readonly Di
     if (fa !== fb) return fa < fb ? -1 : 1;
     if (a.code !== b.code) return a.code < b.code ? -1 : 1;
     if (a.message !== b.message) return a.message < b.message ? -1 : 1;
-    return 0;
+    return (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0);
   });
 }
 
 /** Format diagnostics as readable, AI-self-repairing multi-line plain text. */
 export function formatDiagnosticsText(diagnostics: readonly Diagnostic[]): string {
+  return formatFindingsText(diagnostics);
+}
+
+export function formatAdvisoriesText(advisories: readonly Advisory[]): string {
+  return formatFindingsText(advisories);
+}
+
+function formatFindingsText(diagnostics: readonly Advisory[]): string {
   const sorted = sortDiagnostics(diagnostics);
   const blocks: string[] = [];
   for (const d of sorted) {
-    const location = d.field !== undefined ? `${d.file}#${d.field}` : d.file;
+    const location =
+      d.field !== undefined
+        ? `${d.file}#${d.field}`
+        : d.line !== undefined
+          ? `${d.file}:${d.line}${d.column === undefined ? "" : `:${d.column}`}`
+          : d.file;
     const lines: string[] = [`[${d.code}] ${location}`, `  message:  ${d.message}`];
     if (d.got !== undefined) {
       lines.push(`  got:      ${d.got}`);

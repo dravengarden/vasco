@@ -3,6 +3,7 @@
 
 import type { SpecConfig } from "../dsl/spec-contracts.ts";
 import { isSpecRepoPath } from "../dsl/spec-contracts.ts";
+import { anchorFileHint } from "../spec/anchors.ts";
 import { parseSpecMarkdown } from "../spec/markdown.ts";
 import type {
   Anchor,
@@ -365,7 +366,7 @@ export class DocQueryError extends Error {
 /** Normalize a repository-relative path without walking above the root or
  * interpreting it as a host path. Root-relative links are rooted at the repo.
  */
-function repoPath(raw: string, base = ""): string | undefined {
+function repoPath(raw: string, base = "", allowRoot = false): string | undefined {
   if (raw.includes("\\") || raw.startsWith("//")) return undefined;
   const parts = raw.startsWith("/") ? [] : base.split("/").filter(Boolean);
   for (const part of raw.split("/")) {
@@ -376,7 +377,7 @@ function repoPath(raw: string, base = ""): string | undefined {
     else parts.push(part);
   }
   const path = parts.join("/");
-  return isSpecRepoPath(path) ? path : undefined;
+  return (allowRoot && path === "") || isSpecRepoPath(path) ? path : undefined;
 }
 
 function knownPath(graph: DocGraph, target: string): string | undefined {
@@ -710,15 +711,21 @@ export interface DocRefsResult {
   readonly coveredAreas: readonly string[];
 }
 
-function localLink(doc: DocumentNode, link: DocLink): MarkdownReference | undefined {
+export function isExternalDocLink(destination: string): boolean {
+  return /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(destination);
+}
+
+/** Resolve a local link even when its target does not exist. Deleted paths
+ * remain useful edges for changed-file filtering. */
+export function localLink(doc: DocumentNode, link: DocLink): MarkdownReference | undefined {
   const raw = link.destination;
-  if (/^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(raw)) return undefined;
+  if (isExternalDocLink(raw)) return undefined;
   const hash = raw.indexOf("#");
   const path = (hash < 0 ? raw : raw.slice(0, hash)).split("?", 1)[0] ?? "";
   const targetFile =
     path === ""
       ? doc.file
-      : repoPath(decodeDestination(path), doc.file.split("/").slice(0, -1).join("/"));
+      : repoPath(decodeDestination(path), doc.file.split("/").slice(0, -1).join("/"), true);
   if (targetFile === undefined) return undefined;
   const fragment = hash < 0 ? "" : decodeDestination(raw.slice(hash + 1));
   return {
@@ -735,8 +742,7 @@ function fileSelection(selected: Selection): boolean {
 
 function anchorTargetsPath(anchor: Anchor, path: string): boolean {
   if (anchor.kind !== "test" && anchor.kind !== "story") return false;
-  const separator = anchor.value.indexOf("::");
-  return separator > 0 && anchor.value.slice(0, separator) === path;
+  return anchorFileHint(anchor.value)?.path === path;
 }
 
 /** Incoming structural references; do not run checks or infer bare test

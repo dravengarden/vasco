@@ -4,9 +4,20 @@ import { createDiagnostic, type Diagnostic } from "../dsl/diagnostics.ts";
 import { isSpecRepoPath } from "../dsl/spec-contracts.ts";
 import type { Anchor, AnchorFix } from "./model.ts";
 
+const SOURCE_EXTENSION = /\.(?:rs|go|py|swift|[cm]?[jt]sx?)$/;
+
+/** A runner identity may itself contain ::. Only its first separator, after
+ * a recognized source extension, introduces a file hint. */
+export function anchorFileHint(value: string): { path: string; name: string } | undefined {
+  const separator = value.indexOf("::");
+  if (separator < 0) return undefined;
+  const path = value.slice(0, separator);
+  return SOURCE_EXTENSION.test(path) ? { path, name: value.slice(separator + 2) } : undefined;
+}
+
 export function isAnchorSource(path: string): boolean {
   return (
-    /\.(?:rs|go|[cm]?[jt]sx?)$/.test(path) ||
+    SOURCE_EXTENSION.test(path) ||
     /(?:^|\/)(?:Cargo\.toml|package\.json|[Jj]ustfile|\.justfile)$/.test(path)
   );
 }
@@ -16,7 +27,65 @@ interface Token {
   readonly text: string;
 }
 
-type Language = "rust" | "js" | "go";
+type Language = "rust" | "js" | "go" | "python" | "swift";
+
+function blockCommentEnd(source: string, start: number, nested: boolean): number {
+  let depth = 1;
+  let i = start + 2;
+  while (i < source.length && depth > 0) {
+    if (nested && source.startsWith("/*", i)) {
+      depth++;
+      i += 2;
+    } else if (source.startsWith("*/", i)) {
+      depth--;
+      i += 2;
+    } else i++;
+  }
+  return i;
+}
+
+function lineCommentEnd(source: string, start: number): number {
+  const end = source.indexOf("\n", start);
+  return end < 0 ? source.length : end;
+}
+
+/** Swift extended delimiters and multiline strings are opaque, including
+ * interpolation expressions (which may themselves contain strings). */
+function swiftStringEnd(source: string, start: number, nesting = 0): number | undefined {
+  const opening = /^(#*)("""|")/.exec(source.slice(start));
+  if (opening === null) return undefined;
+  if (nesting > 64) return source.length;
+  const hashes = opening[1] ?? "";
+  const close = (opening[2] ?? '"') + hashes;
+  const escape = "\\" + hashes;
+  let i = start + opening[0].length;
+  while (i < source.length) {
+    if (source.startsWith(close, i)) return i + close.length;
+    if (!source.startsWith(escape, i)) {
+      i++;
+      continue;
+    }
+    i += escape.length;
+    if (source[i] !== "(") {
+      i++;
+      continue;
+    }
+    let depth = 1;
+    i++;
+    while (i < source.length && depth > 0) {
+      const quoted = swiftStringEnd(source, i, nesting + 1);
+      if (quoted !== undefined) i = quoted;
+      else if (source.startsWith("/*", i)) i = blockCommentEnd(source, i, true);
+      else if (source.startsWith("//", i)) i = lineCommentEnd(source, i);
+      else {
+        if (source[i] === "(") depth++;
+        else if (source[i] === ")") depth--;
+        i++;
+      }
+    }
+  }
+  return source.length;
+}
 
 function lexSource(source: string, language: Language): readonly Token[] {
   const tokens: Token[] = [];
@@ -28,23 +97,20 @@ function lexSource(source: string, language: Language): readonly Token[] {
       continue;
     }
     if (source.startsWith("//", i)) {
-      const end = source.indexOf("\n", i);
-      i = end < 0 ? source.length : end + 1;
+      i = lineCommentEnd(source, i);
       continue;
     }
     if (source.startsWith("/*", i)) {
-      let depth = 1;
-      i += 2;
-      while (i < source.length && depth > 0) {
-        if (language === "rust" && source.startsWith("/*", i)) {
-          depth++;
-          i += 2;
-        } else if (source.startsWith("*/", i)) {
-          depth--;
-          i += 2;
-        } else i++;
-      }
+      i = blockCommentEnd(source, i, language === "rust" || language === "swift");
       continue;
+    }
+    if (language === "swift" && (ch === '"' || ch === "#")) {
+      const end = swiftStringEnd(source, i);
+      if (end !== undefined) {
+        i = end;
+        tokens.push({ kind: "string", text: "" });
+        continue;
+      }
     }
     if (language === "rust" && (ch === "r" || ch === "b" || ch === "c")) {
       const raw = /^(?:br|cr|r)(#*)"/.exec(source.slice(i));
@@ -243,6 +309,191 @@ function goTests(tokens: readonly Token[]): readonly TestDeclaration[] {
   });
 }
 
+// Python logical statements preserve indentation while treating strings and
+// comments (including raw/formatted triple-quoted strings) as opaque tokens.
+function pythonStringEnd(source: string, start: number, nesting = 0): number | undefined {
+  const opening = /^(br|rb|fr|rf|[rubf])?("""|'''|"|')/i.exec(source.slice(start));
+  if (opening === null) return undefined;
+  if (nesting > 64) return source.length;
+  const quote = opening[2] ?? '"';
+  const formatted = /f/i.test(opening[1] ?? "");
+  let i = start + opening[0].length;
+  while (i < source.length) {
+    if (source.startsWith(quote, i)) return i + quote.length;
+    if (source[i] === "\\")
+      i += 2; // Raw Python strings also escape their delimiter.
+    else if (formatted && source.startsWith("{{", i)) i += 2;
+    else if (formatted && source[i] === "{") {
+      // Skip replacement fields, including quoted strings inside expressions.
+      let depth = 1;
+      i++;
+      while (i < source.length && depth > 0) {
+        const quoted = pythonStringEnd(source, i, nesting + 1);
+        if (quoted !== undefined) i = quoted;
+        else if (source[i] === "#") i = lineCommentEnd(source, i);
+        else {
+          if (source[i] === "{") depth++;
+          else if (source[i] === "}") depth--;
+          i++;
+        }
+      }
+    } else i++;
+  }
+  return source.length;
+}
+
+interface PythonStatement {
+  readonly indent: number;
+  readonly tokens: readonly Token[];
+}
+
+function pythonStatements(text: string): readonly PythonStatement[] {
+  const source = text.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
+  const statements: PythonStatement[] = [];
+  let tokens: Token[] = [];
+  let depth = 0;
+  let lineStart = 0;
+  let indent = 0;
+  for (let i = 0; i < source.length;) {
+    const ch = source[i] ?? "";
+    if (ch === "\n") {
+      if (depth === 0 && tokens.length > 0) {
+        statements.push({ indent, tokens });
+        tokens = [];
+      }
+      lineStart = ++i;
+    } else if (source.startsWith("\\\n", i)) {
+      i += 2;
+      lineStart = i;
+    } else if (/\s/.test(ch)) i++;
+    else if (ch === "#") i = lineCommentEnd(source, i);
+    else {
+      if (tokens.length === 0) {
+        indent = 0;
+        for (const space of source.slice(lineStart, i))
+          indent += space === "\t" ? 8 - (indent % 8) : 1;
+      }
+      const quoted = pythonStringEnd(source, i);
+      if (quoted !== undefined) {
+        tokens.push({ kind: "string", text: "" });
+        i = quoted;
+      } else if (/[\p{L}\p{N}_]/u.test(ch)) {
+        let end = i + 1;
+        while (/[\p{L}\p{N}_]/u.test(source[end] ?? "")) end++;
+        tokens.push({ kind: "word", text: source.slice(i, end) });
+        i = end;
+      } else {
+        if ("([{".includes(ch)) depth++;
+        else if (")]}".includes(ch)) depth = Math.max(0, depth - 1);
+        tokens.push({ kind: "symbol", text: ch });
+        i++;
+      }
+    }
+  }
+  if (tokens.length > 0) statements.push({ indent, tokens });
+  return statements;
+}
+
+function skippedPythonDecorator(tokens: readonly Token[]): boolean {
+  const matches = (prefix: readonly string[]) =>
+    prefix.every((word, i) => isToken(tokens, i, word));
+  return (
+    (matches(["@", "pytest", ".", "mark", "."]) &&
+      ["skip", "skipif"].some((name) => isToken(tokens, 5, name))) ||
+    (matches(["@", "unittest", "."]) && isToken(tokens, 3, "skip"))
+  );
+}
+
+function pythonTests(source: string): readonly TestDeclaration[] {
+  const tests: TestDeclaration[] = [];
+  const scopes: { indent: number; name: string; kind: "class" | "def"; skipped: boolean }[] = [];
+  let decoratorIndent = -1;
+  let skipped = false;
+  for (const { indent, tokens } of pythonStatements(source)) {
+    while (scopes.length > 0 && (scopes.at(-1)?.indent ?? -1) >= indent) scopes.pop();
+    if (decoratorIndent !== indent) skipped = false;
+    if (isToken(tokens, 0, "@")) {
+      decoratorIndent = indent;
+      skipped ||= skippedPythonDecorator(tokens);
+      continue;
+    }
+    const ignored = skipped || scopes.some((scope) => scope.skipped);
+    decoratorIndent = -1;
+    skipped = false;
+    const at = isToken(tokens, 0, "async") ? 1 : 0;
+    const name = tokens[at + 1];
+    if (name?.kind !== "word") continue;
+    if (isToken(tokens, at, "class")) {
+      scopes.push({ indent, name: name.text, kind: "class", skipped: ignored });
+    } else if (isToken(tokens, at, "def") && isToken(tokens, at + 2, "(")) {
+      if (
+        !ignored &&
+        name.text.startsWith("test_") &&
+        !scopes.some((scope) => scope.kind === "def")
+      )
+        tests.push({ name: name.text, modules: scopes.map((scope) => scope.name) });
+      scopes.push({ indent, name: name.text, kind: "def", skipped: ignored });
+    }
+  }
+  return tests;
+}
+
+function swiftTests(tokens: readonly Token[]): readonly TestDeclaration[] {
+  const tests: TestDeclaration[] = [];
+  let annotated = false;
+  let disabled = false;
+  const modifiers = new Set([
+    "public",
+    "private",
+    "fileprivate",
+    "internal",
+    "package",
+    "open",
+    "static",
+    "class",
+    "final",
+    "override",
+    "mutating",
+    "nonmutating",
+    "nonisolated",
+    "distributed",
+    "isolated",
+    "dynamic",
+  ]);
+  for (let i = 0; i < tokens.length; i++) {
+    if (isToken(tokens, i, "@") && tokens[i + 1]?.kind === "word") {
+      const isTest = isToken(tokens, i + 1, "Test");
+      annotated ||= isTest;
+      i++;
+      if (isToken(tokens, i + 1, "(")) {
+        const end = balancedEnd(tokens, i + 1, "(", ")");
+        if (isTest)
+          for (let j = i + 2; j < end; j++)
+            if (isToken(tokens, j, ".") && isToken(tokens, j + 1, "disabled")) disabled = true;
+        i = end - 1;
+      }
+      continue;
+    }
+    const token = tokens[i];
+    if (token?.kind === "word" && modifiers.has(token.text)) {
+      if (isToken(tokens, i + 1, "(")) i = balancedEnd(tokens, i + 1, "(", ")") - 1;
+      continue;
+    }
+    const name = tokens[i + 1];
+    if (
+      !disabled &&
+      isToken(tokens, i, "func") &&
+      name?.kind === "word" &&
+      (annotated || name.text.startsWith("test")) &&
+      isToken(tokens, i + 2, "(")
+    )
+      tests.push({ name: name.text, modules: [] });
+    annotated = false;
+    disabled = false;
+  }
+  return tests;
+}
+
 function findPackage(
   path: string,
   files: Readonly<Record<string, string>>,
@@ -284,7 +535,7 @@ function findPackage(
 
 interface TestSymbol {
   readonly path: string;
-  readonly name: string;
+  readonly fileIdentities: readonly string[];
   readonly identities: readonly string[];
 }
 
@@ -299,11 +550,26 @@ function testSymbols(
       ? "go"
       : /\.[cm]?[jt]sx?$/.test(path)
         ? "js"
-        : undefined;
+        : path.endsWith(".py")
+          ? "python"
+          : path.endsWith(".swift")
+            ? "swift"
+            : undefined;
   if (language === undefined) return [];
-  const tokens = lexSource(text, language);
+  const tokens =
+    language === "python"
+      ? []
+      : lexSource(language === "swift" ? text.replace(/\r\n?/g, "\n") : text, language);
   const declarations =
-    language === "rust" ? rustTests(tokens) : language === "go" ? goTests(tokens) : jsTests(tokens);
+    language === "rust"
+      ? rustTests(tokens)
+      : language === "go"
+        ? goTests(tokens)
+        : language === "python"
+          ? pythonTests(text)
+          : language === "swift"
+            ? swiftTests(tokens)
+            : jsTests(tokens);
   if (declarations.length === 0) return [];
   const pkg = findPackage(path, files, language);
   const relativeModules = pkg.relative.replace(/\.[^./]+$/, "").split("/");
@@ -315,7 +581,10 @@ function testSymbols(
   const packageName =
     pkg.name ?? (language === "go" && goPackage >= 0 ? tokens[goPackage + 1]?.text : undefined);
   return declarations.map((decl) => {
-    const identities = new Set([decl.name]);
+    const fileIdentities = [decl.name];
+    if (language === "python" && decl.modules.length > 0)
+      fileIdentities.push([...decl.modules, decl.name].join("::"));
+    const identities = new Set(fileIdentities);
     const moduleVariants = [decl.modules];
     // Conventional Rust test modules may be addressed by their owning module,
     // as well as by the full runner identity. Ambiguous aliases still fail.
@@ -339,7 +608,7 @@ function testSymbols(
         }
       }
     }
-    return { path, name: decl.name, identities: [...identities] };
+    return { path, fileIdentities, identities: [...identities] };
   });
 }
 
@@ -407,7 +676,7 @@ function anchorDiagnostic(
     code,
     severity,
     file: anchor.path,
-    field: `line ${anchor.line}`,
+    field: anchor.path === "<argv>" ? `argv[${anchor.line - 1}]` : `line ${anchor.line}`,
     message,
     fix,
   });
@@ -456,9 +725,9 @@ export function validateAnchors(
         );
       continue;
     }
-    const separator = anchor.value.indexOf("::");
-    const hint = separator < 0 ? "" : anchor.value.slice(0, separator);
-    const name = separator < 0 ? "" : anchor.value.slice(separator + 2);
+    const fileHint = anchorFileHint(anchor.value);
+    const hint = fileHint?.path ?? "";
+    const name = fileHint?.name ?? "";
     if (anchor.kind === "story") {
       if (
         !isSpecRepoPath(hint) ||
@@ -478,8 +747,7 @@ export function validateAnchors(
       continue;
     }
 
-    const fileHint = /\.(?:rs|go|[cm]?[jt]sx?)$/.test(hint);
-    if (fileHint) {
+    if (fileHint !== undefined) {
       if (!isSpecRepoPath(hint) || name === "") {
         diagnostics.push(
           anchorDiagnostic(
@@ -491,7 +759,7 @@ export function validateAnchors(
         );
         continue;
       }
-      const candidates = tests.filter((symbol) => symbol.name === name);
+      const candidates = tests.filter((symbol) => symbol.fileIdentities.includes(name));
       const exact = candidates.filter((symbol) => symbol.path === hint);
       if (exact.length === 1) continue;
       if (exact.length === 0 && candidates.length === 1 && candidates[0] !== undefined) {
@@ -501,7 +769,9 @@ export function validateAnchors(
             anchor,
             "RELOCATED_TEST_ANCHOR",
             `Test moved to ${candidates[0].path}.`,
-            "Run vasco spec check --fix-anchors to update the file hint.",
+            anchor.path === "<argv>"
+              ? `Use test:${replacement} in the proposed anchor.`
+              : "Run vasco spec check --fix-anchors to update the file hint.",
             "warning",
           ),
         );

@@ -63,10 +63,11 @@ const EXPECTED = [
   ["spec amend", true, "none", "chg-id", "reason " + specText],
   ["spec close", true, "none", "chg-id", "apply " + specOutput],
   ["spec history", false, "none", "chg-id", specText],
-  ["spec check", true, "none", "", "base strict fix-anchors " + specText],
+  ["spec check", true, "none", "", "base strict fix-anchors " + specText + " require-specs"],
   ["spec check-diff", false, "none", "range", specOutput],
   ["spec eval-bundle", false, "none", "", "stdin"],
   ["spec audit", false, "none", "", specText],
+  ["spec check-anchors", false, "none", "anchor...", "format"],
   ["hook", false, "none", "", ""],
   ["hook pre-tool-use", false, "none", "", "policy"],
   ["schema", false, "none", "?cmd ?sub", "format"],
@@ -75,6 +76,7 @@ const EXPECTED = [
   ["doc show", false, "none", "target", "span-only format"],
   ["doc find", false, "none", "", "text scope area status kind unverified in format"],
   ["doc refs", false, "none", "target", "format"],
+  ["check", false, "none", "", "only changed base strict require-specs format"],
 ] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];
 
 interface Entry {
@@ -443,17 +445,17 @@ describe("vasco schema CLI", () => {
         [
           ["versoin"],
           "version",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check",
         ],
         [
           ["schmea"],
           "schema",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check",
         ],
         [
           ["spec", "indx"],
           "index",
-          "init | new | delta-init | index | context | query | status | approve | amend | close | history | check | check-diff | eval-bundle | audit",
+          "init | new | delta-init | index | context | query | status | approve | amend | close | history | check | check-diff | eval-bundle | audit | check-anchors",
         ],
         [["worktree", "creat", "--format=human"], "create", "create | list | remove | gc"],
         [["hook", "pre-tool-us"], "pre-tool-use", "pre-tool-use"],

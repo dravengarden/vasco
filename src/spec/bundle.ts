@@ -3,11 +3,17 @@
 import { realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { gitReadOut } from "../core/git.ts";
-import { createDiagnostic, sortDiagnostics, type Diagnostic } from "../dsl/diagnostics.ts";
+import {
+  createAdvisory,
+  createDiagnostic,
+  sortDiagnostics,
+  type Advisory,
+  type Diagnostic,
+} from "../dsl/diagnostics.ts";
 import { parseInertTsContract } from "../dsl/inert-parser.ts";
 import { isPlainObject, isProjectName } from "../dsl/schema.ts";
 import { isSpecRepoPath } from "../dsl/spec-contracts.ts";
-import { isAnchorSource } from "./anchors.ts";
+import { anchorFileHint, isAnchorSource } from "./anchors.ts";
 import { fileIssue, readRepoText, readSpecFiles, repoEntry, type SpecFiles } from "./filesystem.ts";
 import {
   closedChangeTrailers,
@@ -19,7 +25,7 @@ import {
   touchedSpecPaths,
   type GitTree,
 } from "./git-data.ts";
-import type { EvalBundleResult, SpecBundle, SpecIndex } from "./model.ts";
+import type { Anchor, EvalBundleResult, SpecBundle, SpecIndex } from "./model.ts";
 import { isLivingSpecPath, SPEC_CONFIG_PATH } from "./paths.ts";
 import { evalBundle, indexBundle, parseSpecConfig } from "./pure.ts";
 
@@ -40,6 +46,11 @@ export interface LoadedSpecBundle {
   readonly headTree: GitTree;
   readonly bundle: SpecBundle;
   readonly diagnostics: readonly Diagnostic[];
+  readonly advisories?: readonly Advisory[];
+}
+
+export interface LiveEvalBundleResult extends EvalBundleResult {
+  readonly advisories?: readonly Advisory[];
 }
 
 export function uniqueDiagnostics(diagnostics: readonly Diagnostic[]): readonly Diagnostic[] {
@@ -90,16 +101,14 @@ async function loadHeadFiles(
   return files;
 }
 
-async function loadAnchorSources(
+/** Evidence is optional and never executed. Use the same safe reader for
+ * discovered source files, explicit hints, manifests, and recipe files. */
+export async function loadAnchorSources(
   root: string,
-  source: SpecFiles,
-  index: SpecIndex,
-  diagnostics: Diagnostic[],
+  files: Record<string, string>,
+  anchors: readonly Anchor[],
+  advisories: Advisory[],
 ): Promise<void> {
-  const anchors = [
-    ...index.livingSpecs.flatMap((spec) => spec.anchors),
-    ...index.changes.flatMap((change) => change.anchors),
-  ];
   if (anchors.length === 0) return;
   const paths = new Set<string>();
   if (anchors.some((anchor) => anchor.kind === "test")) {
@@ -112,21 +121,29 @@ async function loadAnchorSources(
   }
   for (const anchor of anchors) {
     if (anchor.kind !== "story" && anchor.kind !== "test") continue;
-    const hint = anchor.value.slice(0, anchor.value.indexOf("::"));
-    if (
-      anchor.value.includes("::") &&
-      isSpecRepoPath(hint) &&
-      (anchor.kind === "story" || isAnchorSource(hint))
-    )
-      paths.add(hint);
+    const hint = anchorFileHint(anchor.value);
+    if (hint !== undefined && isSpecRepoPath(hint.path)) paths.add(hint.path);
   }
-  for (const path of paths) {
-    if (Object.hasOwn(source.files, path)) continue;
+  for (const path of [...paths].toSorted()) {
+    if (Object.hasOwn(files, path)) continue;
     try {
+      // repoEntry lstats every component, rejecting symlinks before opening
+      // the final file. Do not read directories, special files or inaccessible
+      // evidence, even on a host running with elevated privileges.
+      const entry = repoEntry(root, path);
+      if (entry === undefined) continue;
+      if (!entry.isFile() || (entry.mode & 0o444) === 0) throw new Error("Not readable evidence.");
       const text = readRepoText(root, path);
-      if (text !== undefined) source.files[path] = text;
-    } catch (error) {
-      diagnostics.push(fileIssue(path, error as Error));
+      if (text !== undefined) files[path] = text;
+    } catch {
+      advisories.push(
+        createAdvisory({
+          code: "ANCHOR_SOURCE_SKIPPED",
+          file: path,
+          message: "Skipped anchor evidence that is not an accessible regular UTF-8 file.",
+          fix: "Use accessible, non-symlink UTF-8 source files for verification anchors.",
+        }),
+      );
     }
   }
 }
@@ -261,6 +278,7 @@ export async function loadSpecBundle(
   const realRoot = realpathSync(root);
   const source = readSpecFiles(realRoot);
   const diagnostics = [...source.diagnostics];
+  const advisories: Advisory[] = [];
   const parsed = indexBundle(source.files);
   let head: string | undefined;
   let tree: GitTree = new Map();
@@ -278,7 +296,15 @@ export async function loadSpecBundle(
       closed = (await closedChangeTrailers(realRoot, head)).map((entry) => entry.id);
     }
     headFiles = await loadHeadFiles(realRoot, tree, source, diagnostics);
-    await loadAnchorSources(realRoot, source, parsed.index, diagnostics);
+    await loadAnchorSources(
+      realRoot,
+      source.files,
+      [
+        ...parsed.index.livingSpecs.flatMap((spec) => spec.anchors),
+        ...parsed.index.changes.flatMap((change) => change.anchors),
+      ],
+      advisories,
+    );
     if (workspaceRefs === undefined)
       workspaceRefs = await resolveWorkspaceRefs(realRoot, parsed.index, closed, diagnostics);
     if (
@@ -312,13 +338,15 @@ export async function loadSpecBundle(
     headTree: tree,
     bundle,
     diagnostics,
+    ...(advisories.length > 0 ? { advisories: sortDiagnostics(advisories) } : {}),
   };
 }
 
-export function evaluateLoaded(loaded: LoadedSpecBundle): EvalBundleResult {
+export function evaluateLoaded(loaded: LoadedSpecBundle): LiveEvalBundleResult {
   const evaluated = evalBundle(loaded.bundle);
   return {
     ...evaluated,
     diagnostics: uniqueDiagnostics([...loaded.diagnostics, ...evaluated.diagnostics]),
+    ...(loaded.advisories === undefined ? {} : { advisories: loaded.advisories }),
   };
 }

@@ -222,6 +222,7 @@ export async function checkDiff(root: string, range: string): Promise<CheckDiffR
         }
         const paths = (await changedCommitPaths(root, commit, merge)).filter(
           (path) =>
+            path !== "specs/README.md" &&
             !isSpecChangePath(path) &&
             !isSpecScaffoldPlaceholder(path) &&
             [...protectedPaths].some((prefix) => pathWithin(path, prefix)),
