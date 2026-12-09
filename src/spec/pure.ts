@@ -38,6 +38,7 @@ import {
   changeDirectoryId,
   DEFAULT_CONFIG,
   isLivingSpecPath,
+  isSpecScaffoldPlaceholder,
   pathWithin,
   SPEC_CHANGES_DIR,
   SPEC_CONFIG_PATH,
@@ -253,6 +254,7 @@ function buildIndex(
   const livingSpecs = buildLivingSpecs(files, config, diagnostics);
   const directories = new Set<string>();
   for (const path of Object.keys(files)) {
+    if (isSpecScaffoldPlaceholder(path)) continue;
     if (pathWithin(path, "specs/archive")) {
       diagnostics.push(
         createDiagnostic({

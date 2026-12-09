@@ -11,7 +11,7 @@ import type {
 } from "./model.ts";
 import { normalizeSpecMarkdown } from "./digest.ts";
 import { validateAnchors } from "./anchors.ts";
-import { isLivingSpecPath, matchSpecGlob, pathWithin } from "./paths.ts";
+import { isLivingSpecPath, matchSpecGlob, pathWithin, SPEC_CONFIG_PATH } from "./paths.ts";
 
 export type RequirementsById = ReadonlyMap<string, readonly Requirement[]>;
 
@@ -305,6 +305,33 @@ function requiredAreaWarnings(index: SpecIndex, touched: readonly string[]): rea
   return diagnostics;
 }
 
+function missingAreaSpecWarnings(index: SpecIndex): readonly Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const specPaths = [
+    ...index.livingSpecs.map((spec) => spec.path),
+    ...index.changes.flatMap((change) => change.meta.targets),
+  ];
+  for (const [areaName, area] of Object.entries(index.config.areas ?? {})) {
+    for (const specPath of area.specs) {
+      // Area registrations may be directory prefixes as well as exact
+      // Markdown files. A Living Spec or active target under a registered
+      // directory likewise fulfills that registration.
+      if (specPaths.some((path) => pathWithin(path, specPath))) continue;
+      diagnostics.push(
+        createDiagnostic({
+          code: "MISSING_AREA_SPEC",
+          severity: "warning",
+          file: SPEC_CONFIG_PATH,
+          field: `areas.${areaName}.specs`,
+          message: `Area "${areaName}" references missing Living Spec "${specPath}".`,
+          fix: "Create the Living Spec, target it from an active change, or fix the path in specs/vasco-spec.ts.",
+        }),
+      );
+    }
+  }
+  return diagnostics;
+}
+
 /** Deterministic check. All data, including HEAD and history evidence, is supplied by the caller. */
 export function validateSpecIndex(
   index: SpecIndex,
@@ -386,6 +413,7 @@ export function validateSpecIndex(
   }
   diagnostics.push(
     ...overlapWarnings(index.changes),
+    ...missingAreaSpecWarnings(index),
     ...requiredAreaWarnings(index, bundle.touchedPaths ?? []),
   );
   const anchors = validateAnchors(

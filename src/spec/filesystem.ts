@@ -19,6 +19,7 @@ import { decodeSpecText } from "./digest.ts";
 import {
   changeDirectoryId,
   isLivingSpecPath,
+  isSpecScaffoldPlaceholder,
   protectedSpecPaths,
   SPEC_CHANGES_DIR,
   SPEC_CONFIG_PATH,
@@ -171,6 +172,7 @@ export function readSpecFiles(root: string): SpecFiles {
       if (!changes.isDirectory()) throw new Error("specs/changes must be a directory.");
       for (const child of readdirSync(join(root, SPEC_CHANGES_DIR), { withFileTypes: true })) {
         const dir = `${SPEC_CHANGES_DIR}/${child.name}`;
+        if (child.isFile() && isSpecScaffoldPlaceholder(dir)) continue;
         if (!child.isDirectory() || changeDirectoryId(dir) === undefined) {
           diagnostics.push(
             createDiagnostic({

@@ -1,7 +1,7 @@
 // Explicit mutations only: scaffold, draft, digest-bound human approval,
 // amendment intent, and checkpoint-verified close. Never commits automatically.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gitReadOut, runGit } from "../core/git.ts";
 import {
@@ -10,7 +10,7 @@ import {
   sortDiagnostics,
   type Diagnostic,
 } from "../dsl/diagnostics.ts";
-import { isProjectName } from "../dsl/schema.ts";
+import { isProjectName, type JsonValue } from "../dsl/schema.ts";
 import {
   isSpecTimestamp,
   SPEC_CHANGE_ID_PATTERN,
@@ -126,6 +126,30 @@ function helperImport(root: string): string {
   return "vasco/dsl";
 }
 
+// Render JSON-compatible literals in the same ASCII identifier grammar the
+// inert parser accepts. Keep string values quoted and escaped by JSON itself.
+function renderTsLiteral(value: JsonValue, indent = "", column = 0): string {
+  const inner = indent + "  ";
+  if (Array.isArray(value)) {
+    const items = value.map((entry) => renderTsLiteral(entry, inner, inner.length));
+    const inline = `[${items.join(", ")}]`;
+    if (items.length === 0 || (!inline.includes("\n") && column + inline.length + 1 <= 100))
+      return inline;
+    return `[\n${items.map((item) => `${inner}${item},`).join("\n")}\n${indent}]`;
+  }
+  if (value !== null && typeof value === "object") {
+    const entries = Object.entries(value);
+    if (entries.length === 0) return "{}";
+    const lines = entries.map(([key, entry]) => {
+      const property = /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(key) ? key : JSON.stringify(key);
+      const prefix = `${inner}${property}: `;
+      return `${prefix}${renderTsLiteral(entry as JsonValue, inner, prefix.length)},`;
+    });
+    return `{\n${lines.join("\n")}\n${indent}}`;
+  }
+  return JSON.stringify(value);
+}
+
 /** Emit only the allowed one-import, one-literal-export contract shape. */
 export function renderSpecChange(
   meta: SpecChange,
@@ -133,7 +157,9 @@ export function renderSpecChange(
   exportName = "default",
 ): string {
   const declaration = exportName === "default" ? "export default" : `export const ${exportName} =`;
-  return `import { defineSpecChange } from ${JSON.stringify(modulePath)};\n\n${declaration} defineSpecChange(${JSON.stringify(meta, null, 2)});\n`;
+  const { refs, ...withoutRefs } = meta;
+  const data = JSON.parse(JSON.stringify(refs?.length ? meta : withoutRefs)) as JsonValue;
+  return `import { defineSpecChange } from ${JSON.stringify(modulePath)};\n\n${declaration} defineSpecChange(${renderTsLiteral(data)});\n`;
 }
 
 function checkedChange(
@@ -163,20 +189,46 @@ Current system truth, organized by module:
 - [Active changes](changes/) — in-flight deltas
 
 Closed changes are archived in Git history via Vasco-Closed trailers, not in an archive folder.
+
+Vasco parses \`"vasco/dsl"\` imports statically; no runtime package is needed.
+For whole-repo \`tsc\` or \`tsgo\` runs, exclude \`specs/\` or map \`"vasco/dsl"\` to a local DSL module.
 `;
 
-/** Scaffold the zero-config layout without overwriting an existing map or spec. */
+const SPEC_CONFIG_TEMPLATE = `import { defineSpecConfig } from "vasco/dsl";
+
+export default defineSpecConfig({
+  version: 1,
+  visibility: "private",
+  areas: {},
+  bloatLimits: {
+    maxLines: 300,
+    maxReqs: 25,
+  },
+});
+`;
+
+/** Scaffold the layout without overwriting an existing map, config or spec. */
 export function initSpecs(root: string): { readonly created: readonly string[] } {
   const created: string[] = [];
   for (const dir of [...DEFAULT_PROTECTED_PATHS, SPEC_CHANGES_DIR]) {
     if (repoEntry(root, dir) === undefined) created.push(dir);
     ensureRepoDir(root, dir);
+    if (readdirSync(join(root, dir)).length === 0) {
+      const placeholder = `${dir}/.gitkeep`;
+      createRepoText(root, placeholder, "");
+      created.push(placeholder);
+    }
   }
   if (repoEntry(root, "specs/README.md") === undefined) {
     createRepoText(root, "specs/README.md", SPEC_README);
     created.push("specs/README.md");
   } else if (repoEntry(root, "specs/README.md")?.isFile() !== true)
     throw new Error("specs/README.md must be a regular file.");
+  if (repoEntry(root, SPEC_CONFIG_PATH) === undefined) {
+    createRepoText(root, SPEC_CONFIG_PATH, SPEC_CONFIG_TEMPLATE);
+    created.push(SPEC_CONFIG_PATH);
+  } else if (repoEntry(root, SPEC_CONFIG_PATH)?.isFile() !== true)
+    throw new Error(`${SPEC_CONFIG_PATH} must be a regular file.`);
   return { created };
 }
 
@@ -233,7 +285,7 @@ export async function newSpec(
     areas: options.areas ?? [],
     targets: options.targets ?? [],
     created: timestamp(options.now),
-    ...(options.refs !== undefined ? { refs: options.refs } : {}),
+    ...(options.refs?.length ? { refs: options.refs } : {}),
   };
   for (const target of meta.targets) {
     if (!isLivingSpecPath(target, index.config))

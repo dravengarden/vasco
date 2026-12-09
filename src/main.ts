@@ -17,7 +17,14 @@ import { runGitHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-git.ts
 import { runWorktreeHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use-worktree.ts";
 import { runPreToolUseHookMain } from "../plugins/vasco-hooks/hooks/pre-tool-use.ts";
 import { parseFlags, type FlagSpec } from "./cli/parser.ts";
-import { parseOutputFormat, printDiagnostics, printJson, printTable } from "./cli/output.ts";
+import {
+  isBrokenPipe,
+  parseOutputFormat,
+  prepareOutputDrain,
+  printDiagnostics,
+  printJson,
+  printTable,
+} from "./cli/output.ts";
 import { gitOut } from "./core/git.ts";
 import { inspectGuards, installGuards, removeGuards, type GuardStatus } from "./core/guard.ts";
 import {
@@ -151,11 +158,15 @@ function extractGlobalRoot(argv: readonly string[]): {
   return root !== undefined ? { root, rest } : { rest };
 }
 
+// Diagnostics were already emitted; unwind to the stdio drain instead of
+// exiting immediately and risking truncation of a large error report.
+class ReportedCliError extends Error {}
+
 function requireValidWorkspace(explicitRoot?: string): LoadedWorkspace {
   const loaded = loadWorkspace(explicitRoot);
   if (loaded.diagnostics.length > 0) {
     printDiagnostics(loaded.diagnostics, "table");
-    process.exit(1);
+    throw new ReportedCliError();
   }
   return loaded;
 }
@@ -1501,6 +1512,13 @@ const specOutputFlags: readonly FlagSpec[] = [
   { name: "json", type: "boolean", description: "Emit JSON" },
   { name: "format", type: "string", description: "Output format: json or table" },
 ];
+const specIncludeTextFlag: FlagSpec = {
+  name: "include-text",
+  type: "boolean",
+  default: false,
+  description: "Include raw Markdown and metadata source in JSON",
+};
+const specTextOutputFlags = [...specOutputFlags, specIncludeTextFlag];
 const specBaseFlag: FlagSpec = { name: "base", type: "string", description: "Baseline Git ref" };
 
 const specCommands: Readonly<
@@ -1515,7 +1533,7 @@ const specCommands: Readonly<
     }
   >
 > = {
-  init: { usage: "", min: 0, max: 0, flags: [] },
+  init: { usage: "", min: 0, max: 0, flags: specOutputFlags },
   new: {
     usage:
       "<slug> --kind=<kind> [--title=<title>] [--area=<area>]... [--target=<path>]... [--ref=<ref>]...",
@@ -1528,13 +1546,24 @@ const specCommands: Readonly<
       { name: "area", type: "string-list", description: "Affected area" },
       { name: "target", type: "string-list", description: "Living spec target" },
       { name: "ref", type: "string-list", description: "Related specification" },
+      ...specTextOutputFlags,
     ],
   },
-  "delta-init": { usage: "<chg-id> <req-id>...", min: 2, max: Infinity, flags: [] },
-  index: { usage: "", min: 0, max: 0, flags: specOutputFlags },
-  context: { usage: "<paths...>", min: 1, max: Infinity, flags: specOutputFlags },
+  "delta-init": {
+    usage: "<chg-id> <req-id>...",
+    min: 2,
+    max: Infinity,
+    flags: specTextOutputFlags,
+  },
+  index: { usage: "", min: 0, max: 0, flags: specTextOutputFlags },
+  context: { usage: "<paths...>", min: 1, max: Infinity, flags: specTextOutputFlags },
   query: { usage: "<term>", min: 1, max: 1, flags: specOutputFlags },
-  status: { usage: "[--base=<ref>]", min: 0, max: 0, flags: [specBaseFlag, ...specOutputFlags] },
+  status: {
+    usage: "[--base=<ref>]",
+    min: 0,
+    max: 0,
+    flags: [specBaseFlag, ...specTextOutputFlags],
+  },
   approve: {
     usage: "<chg-id> --digest=<sha256:...> [--by=<actor>]",
     min: 1,
@@ -1543,6 +1572,7 @@ const specCommands: Readonly<
     flags: [
       { name: "digest", type: "string", description: "Explicitly reviewed digest" },
       { name: "by", type: "string", description: "Approver identity" },
+      ...specTextOutputFlags,
     ],
   },
   amend: {
@@ -1550,7 +1580,10 @@ const specCommands: Readonly<
     min: 1,
     max: 1,
     required: ["reason"],
-    flags: [{ name: "reason", type: "string", description: "Amendment reason" }],
+    flags: [
+      { name: "reason", type: "string", description: "Amendment reason" },
+      ...specTextOutputFlags,
+    ],
   },
   close: {
     usage: "<chg-id> [--apply]",
@@ -1561,7 +1594,7 @@ const specCommands: Readonly<
       ...specOutputFlags,
     ],
   },
-  history: { usage: "<chg-id>", min: 1, max: 1, flags: specOutputFlags },
+  history: { usage: "<chg-id>", min: 1, max: 1, flags: specTextOutputFlags },
   check: {
     usage: "[--base=<ref>] [--strict] [--fix-anchors]",
     min: 0,
@@ -1570,7 +1603,7 @@ const specCommands: Readonly<
       specBaseFlag,
       { name: "strict", type: "boolean", description: "Fail on warnings" },
       { name: "fix-anchors", type: "boolean", description: "Repair relocated anchors" },
-      ...specOutputFlags,
+      ...specTextOutputFlags,
     ],
   },
   "check-diff": { usage: "<range>", min: 1, max: 1, flags: specOutputFlags },
@@ -1582,12 +1615,165 @@ const specCommands: Readonly<
       { name: "stdin", type: "boolean", description: "Read preloaded JSON bundle from stdin" },
     ],
   },
-  audit: { usage: "", min: 0, max: 0, flags: specOutputFlags },
+  audit: { usage: "", min: 0, max: 0, flags: specTextOutputFlags },
 };
 
 function specUsage(sub: string, command: (typeof specCommands)[string]): string {
   if (!command) return "";
-  return `vasco spec ${sub}${command.usage ? " " + command.usage : ""}${command.flags.includes(specOutputFlags[0]!) ? " [--json | --format=json|table]" : ""}`;
+  const output = command.flags.includes(specOutputFlags[0]!)
+    ? " [--json | --format=json|table]"
+    : "";
+  const text = command.flags.includes(specIncludeTextFlag) ? " [--include-text]" : "";
+  return `vasco spec ${sub}${command.usage ? " " + command.usage : ""}${output}${text}`;
+}
+
+type SpecCliResult =
+  | ReturnType<typeof spec.initSpecs>
+  | spec.ChangePackage
+  | spec.SpecIndexResult
+  | spec.SpecContextResult
+  | spec.SpecQueryResult
+  | spec.EvalBundleResult
+  | spec.CheckSpecResult
+  | spec.CloseSpecResult
+  | spec.ArchivedChange
+  | spec.CheckDiffResult
+  | Awaited<ReturnType<typeof spec.auditSpecs>>;
+
+// Project only the raw source fields out of CLI responses; never change the
+// core index or strip arbitrary keys from maps (e.g. an area named "text").
+function compactRequirement({
+  markdown: _markdown,
+  body: _body,
+  ...block
+}: spec.Requirement | spec.DeltaEntry) {
+  return block;
+}
+
+function compactChange({
+  text: _text,
+  metadataText: _metadataText,
+  deltas,
+  ...change
+}: spec.ChangePackage) {
+  return { ...change, deltas: deltas.map(compactRequirement) };
+}
+
+function compactSpecCollections(result: Pick<spec.SpecIndex, "livingSpecs" | "changes">): object {
+  return {
+    ...result,
+    livingSpecs: result.livingSpecs.map(({ text: _text, requirements, ...living }) => ({
+      ...living,
+      requirements: requirements.map(compactRequirement),
+    })),
+    changes: result.changes.map(compactChange),
+  };
+}
+
+function compactSpecOutput(result: SpecCliResult): object {
+  if ("evaluation" in result)
+    return { ...result, evaluation: compactSpecOutput(result.evaluation) };
+  if ("index" in result) return { ...result, index: compactSpecCollections(result.index) };
+  if ("livingSpecs" in result) return compactSpecCollections(result);
+  if ("change" in result) return { ...result, change: compactChange(result.change) };
+  if ("markdownPath" in result) return compactChange(result);
+  return result;
+}
+
+function printSpecFields(
+  title: string,
+  fields: Readonly<Record<string, string | number | boolean>>,
+): void {
+  printTable(
+    title,
+    ["Field", "Value"],
+    Object.entries(fields).map(([key, value]) => [key, String(value)]),
+  );
+}
+
+function specChangeFields(change: spec.ChangePackage) {
+  return {
+    id: change.meta.id,
+    title: change.meta.title,
+    kind: change.meta.kind,
+    state: change.state,
+    dir: change.dir,
+    digest: change.digest,
+    areas: change.meta.areas.join(", "),
+    targets: change.meta.targets.join(", "),
+  };
+}
+
+function printSpecChange(change: spec.ChangePackage): void {
+  printSpecFields("Change package", specChangeFields(change));
+}
+
+function printSpecStatus(
+  status: readonly Pick<spec.ChangeStatus, "id" | "kind" | "state" | "digest" | "title">[],
+): void {
+  printTable(
+    "Active Changes",
+    ["id", "kind", "state", "digest", "title"],
+    status.map((change) => [change.id, change.kind, change.state, change.digest, change.title]),
+  );
+}
+
+function printSpecIndex({ index }: spec.SpecIndexResult): void {
+  printTable(
+    "Living Specs",
+    ["path", "title", "areas", "requirements", "lines"],
+    index.livingSpecs.map((living) => [
+      living.path,
+      living.title,
+      living.areas.join(", "),
+      String(living.requirements.length),
+      String(living.lineCount),
+    ]),
+  );
+  printSpecStatus(
+    index.changes.map((change) => ({
+      ...change.meta,
+      state: change.state,
+      digest: change.digest,
+    })),
+  );
+}
+
+function printSpecContext(result: spec.SpecContextResult): void {
+  printSpecFields("Matched context", { areas: result.areas.join(", ") || "(none)" });
+  printTable(
+    "Living Specs",
+    ["path", "title"],
+    result.livingSpecs.map((living) => [living.path, living.title]),
+  );
+  printTable(
+    "Active Changes",
+    ["id", "state", "title"],
+    result.changes.map((change) => [change.meta.id, change.state, change.meta.title]),
+  );
+}
+
+function specDiagnosticCounts(diagnostics: readonly Diagnostic[]) {
+  return {
+    errors: diagnostics.filter((diagnostic) => diagnostic.severity === "error").length,
+    warnings: diagnostics.filter((diagnostic) => diagnostic.severity === "warning").length,
+  };
+}
+
+function printSpecCheck(
+  title: string,
+  index: spec.SpecIndex,
+  diagnostics: readonly Diagnostic[],
+  ok: boolean,
+  fixedAnchors: number,
+): void {
+  printSpecFields(title, {
+    ok,
+    livingSpecs: index.livingSpecs.length,
+    changes: index.changes.length,
+    ...specDiagnosticCounts(diagnostics),
+    fixedAnchors,
+  });
 }
 
 async function handleSpec(
@@ -1654,38 +1840,36 @@ async function handleSpec(
     return invalid("Expected --format=json or --format=table.");
   const format =
     booleans.json || strings.format === "json" || sub === "eval-bundle" ? "json" : "table";
-  const output = (
-    result: object & { readonly diagnostics?: readonly Diagnostic[]; readonly ok?: boolean },
-  ): number => {
-    if (format === "json") printJson(result);
+  const output = <T extends SpecCliResult>(result: T, table: (result: T) => void): number => {
+    const diagnostics = "diagnostics" in result ? result.diagnostics : [];
+    if (format === "json") printJson(booleans["include-text"] ? result : compactSpecOutput(result));
     else {
-      const rows = Object.entries(result)
-        .filter(([key]) => key !== "diagnostics")
-        .flatMap(([key, value]) =>
-          Array.isArray(value)
-            ? value.map((entry: unknown) => [
-                key,
-                typeof entry === "string" ? entry : JSON.stringify(entry),
-              ])
-            : [[key, typeof value === "string" ? value : JSON.stringify(value)]],
-        );
-      printTable(`spec ${sub}`, ["Field", "Value"], rows);
-      if (result.diagnostics?.length) printDiagnostics(result.diagnostics, format);
+      table(result);
+      if (diagnostics.length) printDiagnostics(diagnostics, format);
     }
-    return result.ok === false || hasDiagnosticErrors(result.diagnostics ?? []) ? 1 : 0;
+    return ("ok" in result && result.ok === false) || hasDiagnosticErrors(diagnostics) ? 1 : 0;
   };
   try {
     // This entrypoint deliberately bypasses all workspace and repository discovery.
     if (sub === "eval-bundle") {
       if (!booleans.stdin) return invalid("eval-bundle requires --stdin.");
-      return output(spec.evalBundle(JSON.parse(readFileSync(0, "utf8")) as spec.SpecBundle));
+      // Matrix consumes the complete EvalBundleResult, including all source.
+      const result = spec.evalBundle(JSON.parse(readFileSync(0, "utf8")) as spec.SpecBundle);
+      printJson(result);
+      return hasDiagnosticErrors(result.diagnostics) ? 1 : 0;
     }
     const root = await spec.resolveSpecRepoRoot(resolve(explicitRoot ?? process.cwd()));
     const id = positionals[0] ?? "";
     const base = strings.base === undefined ? {} : { base: strings.base };
     switch (sub) {
       case "init":
-        return output(spec.initSpecs(root));
+        return output(spec.initSpecs(root), ({ created }) =>
+          printTable(
+            "Created paths",
+            ["path"],
+            created.map((path) => [path]),
+          ),
+        );
       case "new":
         return output(
           await spec.newSpec(root, id, {
@@ -1693,32 +1877,62 @@ async function handleSpec(
             ...(strings.title === undefined ? {} : { title: strings.title }),
             areas: lists.area ?? [],
             targets: lists.target ?? [],
-            refs: lists.ref ?? [],
+            ...(lists.ref?.length ? { refs: lists.ref } : {}),
           }),
+          printSpecChange,
         );
       case "delta-init":
-        return output(await spec.deltaInit(root, id, positionals.slice(1)));
+        return output(await spec.deltaInit(root, id, positionals.slice(1)), printSpecChange);
       case "index":
-        return output(spec.indexSpecs(root));
+        return output(spec.indexSpecs(root), printSpecIndex);
       case "context":
-        return output(spec.context(root, positionals));
+        return output(spec.context(root, positionals), printSpecContext);
       case "query":
-        return output(spec.query(root, id));
+        return output(spec.query(root, id), ({ matches }) =>
+          printTable(
+            "Matches",
+            ["kind", "id", "path", "title", "areas"],
+            matches.map((match) => [
+              match.kind,
+              match.id ?? "",
+              match.path,
+              match.title,
+              match.areas.join(", "),
+            ]),
+          ),
+        );
       case "status":
-        return output(await spec.specStatus(root, base));
+        return output(await spec.specStatus(root, base), ({ status }) => printSpecStatus(status));
       case "approve":
         return output(
           await spec.approveSpec(root, id, {
             digest: strings.digest ?? "",
             ...(strings.by === undefined ? {} : { by: strings.by }),
           }),
+          printSpecChange,
         );
       case "amend":
-        return output(spec.amendSpec(root, id, { reason: strings.reason ?? "" }));
+        return output(spec.amendSpec(root, id, { reason: strings.reason ?? "" }), printSpecChange);
       case "close":
-        return output(await spec.closeSpec(root, id, { apply: booleans.apply === true }));
+        return output(
+          await spec.closeSpec(root, id, { apply: booleans.apply === true }),
+          (result) =>
+            printSpecFields("Closed change", {
+              id: result.id,
+              checkpointCommit: result.checkpointCommit,
+              appliedPaths: result.appliedPaths.join(", "),
+              trailer: result.trailer,
+            }),
+        );
       case "history":
-        return output(await spec.specHistory(root, id));
+        return output(await spec.specHistory(root, id), (result) =>
+          printSpecFields("Archived change", {
+            ...specChangeFields(result.change),
+            closingCommit: result.closingCommit,
+            checkpointCommit: result.checkpointCommit,
+            trailer: `Vasco-Closed: ${result.id}`,
+          }),
+        );
       case "check":
         return output(
           await spec.checkSpecs(root, {
@@ -1726,15 +1940,38 @@ async function handleSpec(
             strict: booleans.strict === true,
             fixAnchors: booleans["fix-anchors"] === true,
           }),
+          (result) =>
+            printSpecCheck(
+              "spec check",
+              result.index,
+              result.diagnostics,
+              result.ok,
+              result.fixedAnchors.length,
+            ),
         );
       case "check-diff":
-        return output(await spec.checkDiff(root, id));
+        return output(await spec.checkDiff(root, id), (result) =>
+          printSpecFields("spec check-diff", {
+            ok: result.ok,
+            checkedCommits: result.checkedCommits.length,
+            ...specDiagnosticCounts(result.diagnostics),
+          }),
+        );
       case "audit":
-        return output(await spec.auditSpecs(root));
+        return output(await spec.auditSpecs(root), (result) =>
+          printSpecCheck(
+            "spec audit",
+            result.evaluation.index,
+            result.diagnostics,
+            !hasDiagnosticErrors(result.diagnostics),
+            0,
+          ),
+        );
       default:
         return invalid("Unknown spec subcommand.");
     }
   } catch (error) {
+    if (isBrokenPipe(error)) throw error;
     printDiagnostics(
       error instanceof spec.SpecOperationError
         ? error.diagnostics
@@ -1857,12 +2094,19 @@ export async function runCli(argv: readonly string[]): Promise<number> {
 void dirname;
 
 if (import.meta.main) {
-  runCli(process.argv.slice(2))
-    .then((code) => {
-      process.exit(code);
-    })
-    .catch((err) => {
-      process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
-      process.exit(1);
-    });
+  const drainOutput = prepareOutputDrain();
+  try {
+    process.exitCode = await runCli(process.argv.slice(2));
+  } catch (err) {
+    process.exitCode = isBrokenPipe(err) ? 0 : 1;
+    if (!isBrokenPipe(err) && !(err instanceof ReportedCliError)) {
+      try {
+        process.stderr.write(`error: ${err instanceof Error ? err.message : String(err)}\n`);
+      } catch (error) {
+        if (!isBrokenPipe(error)) throw error;
+      }
+    }
+  } finally {
+    await drainOutput();
+  }
 }

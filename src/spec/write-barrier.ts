@@ -23,6 +23,7 @@ import {
 import type { ChangePackage } from "./model.ts";
 import {
   changeDirectoryId,
+  isSpecScaffoldPlaceholder,
   pathWithin,
   protectedSpecPaths,
   requireApproval,
@@ -222,6 +223,7 @@ export async function checkDiff(root: string, range: string): Promise<CheckDiffR
         const paths = (await changedCommitPaths(root, commit, merge)).filter(
           (path) =>
             !isSpecChangePath(path) &&
+            !isSpecScaffoldPlaceholder(path) &&
             [...protectedPaths].some((prefix) => pathWithin(path, prefix)),
         );
         const trailers = await readSpecTrailers(root, commit);

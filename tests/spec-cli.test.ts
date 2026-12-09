@@ -1,9 +1,23 @@
 import { expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import process from "node:process";
-import type { EvalBundleResult, SpecIndexResult, CloseSpecResult } from "../src/spec/index.ts";
+import { formatDiagnosticsText } from "../src/dsl/diagnostics.ts";
+import type { SpecConfig } from "../src/dsl/spec-contracts.ts";
+import {
+  auditSpecs,
+  checkSpecs,
+  evalBundle,
+  indexSpecs,
+  renderSpecChange,
+  type ChangePackage,
+  type EvalBundleResult,
+  type SpecIndexResult,
+  type SpecContextResult,
+  type SpecBundle,
+  type CloseSpecResult,
+} from "../src/spec/index.ts";
 
 const entry = resolve("src/main.ts");
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -36,6 +50,94 @@ function git(root: string, ...args: string[]): string {
   return result.stdout.toString().trim();
 }
 
+function initRepo(root: string): void {
+  git(root, "init", "-b", "main");
+  git(root, "config", "user.name", "Fixture Reviewer");
+  git(root, "config", "user.email", "fixture@example.invalid");
+  git(root, "config", "core.hooksPath", "/dev/null");
+  git(root, "config", "commit.gpgSign", "false");
+}
+
+function write(root: string, path: string, text: string): void {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  writeFileSync(join(root, path), text, "utf8");
+}
+
+function writeConfig(root: string, config: SpecConfig): void {
+  write(
+    root,
+    "specs/vasco-spec.ts",
+    `import { defineSpecConfig } from "vasco/dsl";\nexport default defineSpecConfig(${JSON.stringify(config, null, 2)});\n`,
+  );
+}
+
+async function readPipe(pipe: Bun.Subprocess["stdout"]): Promise<string> {
+  if (typeof pipe !== "object" || pipe === null) throw new Error("Expected a pipe.");
+  const reader = pipe.getReader();
+  const decoder = new TextDecoder();
+  let out = "";
+  try {
+    for (;;) {
+      const result = await reader.read();
+      if (result.done) break;
+      out += decoder.decode(result.value, { stream: true });
+    }
+    return out + decoder.decode();
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function pipeCommand(root: string, cmd: string[], input?: string) {
+  const child = Bun.spawn(cmd, {
+    cwd: root,
+    env,
+    stdin: input === undefined ? "ignore" : new TextEncoder().encode(input),
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  // Give the child time to fill the OS pipe before consuming its output.
+  await new Promise<void>((done) => setTimeout(done, 50));
+  const [code, out, err] = await Promise.all([
+    child.exited,
+    readPipe(child.stdout),
+    readPipe(child.stderr),
+  ]);
+  return { code, out, err };
+}
+
+// Independent expectation for the fixture's JSON: all structured fields,
+// including maps with area names like "text", survive the CLI projection.
+function metadataOnly(value: unknown): unknown {
+  return JSON.parse(
+    JSON.stringify(value, (key, fieldValue: unknown) =>
+      typeof fieldValue === "string" && ["text", "metadataText", "markdown", "body"].includes(key)
+        ? undefined
+        : fieldValue,
+    ),
+  );
+}
+
+function expectCompactTable(out: string, ...fields: string[]): void {
+  expect(out.length < 4096).toBe(true);
+  expect(out).not.toMatch(/[ \t]+$/m);
+  expect(out).not.toMatch(/[\t\r]/);
+  expect(out).not.toContain("SOURCE_SENTINEL");
+  expect(out).not.toContain('"metadataText":');
+  expect(out).not.toContain('"requirements":');
+  for (const field of fields) expect(out).toContain(field);
+}
+
+function expectChangeJson(root: string, args: string[], includeText: boolean): ChangePackage {
+  const response = JSON.parse(
+    ok(root, ...args, "--format=json", ...(includeText ? ["--include-text"] : [])),
+  ) as Pick<ChangePackage, "meta">;
+  const full = indexSpecs(root).index.changes.find((change) => change.meta.id === response.meta.id);
+  if (!full) throw new Error("Expected a persisted change.");
+  expect(response as unknown).toEqual(includeText ? full : metadataOnly(full));
+  return full;
+}
+
 test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
   const root = mkdtempSync(join(tmpdir(), "vasco-spec-cli-"));
   try {
@@ -43,6 +145,7 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
     expect(JSON.parse(version.out).api_version).toBe(2);
     expect(JSON.parse(version.out).features).toContain("spec-v1");
     expect(invoke(root, ["--help"]).out).toContain("spec");
+    expect(invoke(root, ["work-item", "--help"]).out).toContain("<list|new|show|path|validate|rm>");
     for (const sub of [
       "init",
       "new",
@@ -63,6 +166,18 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
       expect(ok(root, "--help")).toContain(sub);
       expect(ok(root, sub, "--help")).toContain("vasco spec " + sub);
     }
+    for (const sub of [
+      "new",
+      "delta-init",
+      "index",
+      "context",
+      "approve",
+      "amend",
+      "check",
+      "audit",
+    ]) {
+      expect(ok(root, sub, "--help")).toContain("--include-text");
+    }
     const result = invoke(root, ["spec", "eval-bundle", "--stdin"], '{"files":{}}');
     expect(result.code).toBe(0);
     expect(JSON.parse(result.out).diagnostics).toEqual([]);
@@ -80,15 +195,58 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
   }
 });
 
+test("all six work-item CLI commands retain API v2 behavior with drained output", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-cli-work-item-"));
+  try {
+    const missing = invoke(root, ["work-item", "list"]);
+    expect(missing.code).toBe(1);
+    expect(missing.err).toBeTruthy();
+    write(root, "lasso.toml", 'name = "fixture"\nruntimes = ["codex"]\n');
+    write(root, "project-defs/registry.toml", "version = 1\n");
+    const path = join(root, "work-items/active/fixture-item");
+    const created = invoke(root, [
+      "work-item",
+      "new",
+      "fixture-item",
+      "--title=Fixture item",
+      "--recipe=bug",
+    ]);
+    expect(created.code).toBe(0);
+    expect(created.out).toBe(path + "\n");
+    const listed = invoke(root, ["work-item", "list", "--format=json"]);
+    expect(listed.code).toBe(0);
+    expect(JSON.parse(listed.out)).toEqual([
+      { id: "fixture-item", title: "Fixture item", recipe: "bug", blocked: false },
+    ]);
+    const shown = invoke(root, ["work-item", "show", "fixture-item", "--format=json"]);
+    expect(shown.code).toBe(0);
+    expect(JSON.parse(shown.out).id).toBe("fixture-item");
+    expect(invoke(root, ["work-item", "path", "fixture-item"])).toEqual({
+      code: 0,
+      out: path + "\n",
+      err: "",
+    });
+    expect(JSON.parse(invoke(root, ["work-item", "validate", "--format=json"]).out)).toEqual({
+      ok: true,
+      diagnostics: [],
+    });
+    expect(invoke(root, ["work-item", "rm", "fixture-item", "--yes"]).code).toBe(0);
+    expect(JSON.parse(invoke(root, ["work-item", "list", "--format=json"]).out)).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("spec CLI repository lifecycle and archive trailers", () => {
   const root = mkdtempSync(join(tmpdir(), "vasco-spec-cli-"));
   try {
-    git(root, "init", "-b", "main");
-    git(root, "config", "user.name", "Fixture Reviewer");
-    git(root, "config", "user.email", "fixture@example.invalid");
-    git(root, "config", "core.hooksPath", "/dev/null");
-    git(root, "config", "commit.gpgSign", "false");
-    ok(root, "init");
+    initRepo(root);
+    expectCompactTable(
+      ok(root, "init"),
+      "Created paths",
+      "specs/changes/.gitkeep",
+      "specs/vasco-spec.ts",
+    );
     ok(root, "init");
     const target = "specs/domains/behavior.md";
     writeFileSync(
@@ -98,17 +256,26 @@ test("spec CLI repository lifecycle and archive trailers", () => {
     git(root, "add", "-A");
     git(root, "commit", "-m", "Seed", "-m", "Vasco-Editorial: adoption");
     const base = git(root, "rev-parse", "HEAD");
-    ok(
-      root,
-      "new",
-      "delta",
-      "--kind=feature",
-      "--title=New behavior",
-      "--area=ui",
-      "--area=core",
-      "--target=" + target,
+    expectCompactTable(
+      ok(
+        root,
+        "new",
+        "delta",
+        "--kind=feature",
+        "--title=New behavior",
+        "--area=ui",
+        "--area=core",
+        "--target=" + target,
+      ),
+      "id",
+      "kind",
+      "state",
+      "dir",
+      "digest",
+      "areas",
+      "targets",
     );
-    const index = JSON.parse(ok(root, "index", "--json")) as SpecIndexResult;
+    const index = JSON.parse(ok(root, "index", "--json", "--include-text")) as SpecIndexResult;
     const draft = index.index.changes[0]!;
     const id = draft.meta.id;
     expect(draft.meta.title).toBe("New behavior");
@@ -116,19 +283,27 @@ test("spec CLI repository lifecycle and archive trailers", () => {
     expect(ok(root, "index", "--format=table")).toContain(id);
     expect(ok(root, "context", target, "--format=json")).toContain(id);
     expect(ok(root, "query", "CR-13", "--json")).toContain("req-ab12cd");
-    ok(root, "delta-init", id, "req-ab12cd");
+    expectCompactTable(ok(root, "delta-init", id, "req-ab12cd"), id, draft.dir, "digest");
     const file = join(root, draft.markdownPath);
     writeFileSync(file, readFileSync(file, "utf8").replace("Old contract.", "New contract."));
     const status = () =>
-      JSON.parse(ok(root, "status", "--base=" + base, "--json")) as EvalBundleResult;
+      JSON.parse(ok(root, "status", "--base=" + base, "--json")) as Pick<
+        EvalBundleResult,
+        "status" | "digests"
+      >;
     const digest = status().digests[id]!;
     expect(status().status[0]?.state).toBe("Draft");
     expect(invoke(root, ["spec", "approve", id, "--digest=wrong"]).err).toContain(
       "APPROVAL_DIGEST_MISMATCH",
     );
-    ok(root, "approve", id, "--digest=" + digest, "--by=Fixture Reviewer");
+    expectCompactTable(
+      ok(root, "approve", id, "--digest=" + digest, "--by=Fixture Reviewer"),
+      id,
+      "Approved",
+      digest,
+    );
     expect(status().status[0]?.state).toBe("Approved");
-    ok(root, "amend", id, "--reason=Fixture revision");
+    expectCompactTable(ok(root, "amend", id, "--reason=Fixture revision"), id, "Amended");
     expect(status().status[0]?.state).toBe("Amended");
     ok(root, "approve", id, "--digest=" + status().digests[id]);
     expect(invoke(root, ["spec", "close", id, "--apply", "--json"]).code).toBe(1);
@@ -146,7 +321,427 @@ test("spec CLI repository lifecycle and archive trailers", () => {
     git(root, "commit", "-m", "Close", "-m", closed.trailer);
     expect(JSON.parse(ok(root, "history", id, "--json")).checkpointCommit).toBe(checkpoint);
     expect(JSON.parse(ok(root, "check-diff", base + "..HEAD", "--format=json")).ok).toBe(true);
+    expectCompactTable(ok(root, "history", id), id, checkpoint, closed.trailer, target);
+    expectCompactTable(ok(root, "check-diff", base + "..HEAD"), "ok", "true", "checkedCommits");
     expect(invoke(root, ["spec", "check-diff", "bad", "--json"]).code).toBe(1);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("table cells normalize line breaks and tabs before measuring widths and never pad the last column", () => {
+  const headers = ["first\nheader", "last\tcolumn"];
+  const rows = [
+    ["wide\r\n\tcell", "long\n\tlast   "],
+    ["two  spaces", "preserved"],
+    ["short", "x"],
+    ["empty", ""],
+  ];
+  const script = `import { printTable } from ${JSON.stringify(resolve("src/cli/output.ts"))};
+printTable("Test", ${JSON.stringify(headers)}, ${JSON.stringify(rows)});
+printTable("Empty last column", ["id", ""], [["a", ""]]);`;
+  const result = Bun.spawnSync(["bun", "-e", script], { env, stdout: "pipe", stderr: "pipe" });
+  expect(result.exitCode).toBe(0);
+  const out = result.stdout.toString();
+  expectCompactTable(
+    out,
+    "first header",
+    "last column",
+    "wide cell",
+    "long last",
+    "short",
+    "two  spaces",
+  );
+  const [first, second] = out.split("Empty last column\n");
+  expect(first?.trimEnd().split("\n").length).toBe(7);
+  expect(first).toMatch(/short +x\nempty\n$/);
+  expect(second).toBe("id\n--\na\n");
+});
+
+test("spec CLI defaults to metadata-only JSON, supports full source on demand and renders compact tables", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-spec-output-"));
+  try {
+    initRepo(root);
+    ok(root, "init");
+    const target = "specs/domains/behavior.md";
+    const body = "SOURCE_SENTINEL " + "normative prose ".repeat(4096);
+    const living =
+      "# Behavior\t overview\n\n" +
+      "### req-ab12cd (CR-13): Stable behavior\n" +
+      body +
+      "\n- Verified-by: manual:Inspect the receipt\n\n" +
+      "### req-123456: Second behavior\nOther content.\n";
+    write(root, target, living);
+    writeConfig(root, {
+      version: 1,
+      areas: {
+        text: { paths: ["src/**"], specs: [target] },
+        body: { paths: ["lib/**"], specs: [target] },
+      },
+    });
+    git(root, "add", "-A");
+    git(root, "commit", "-m", "Seed", "-m", "Vasco-Editorial: adoption");
+    const base = git(root, "rev-parse", "HEAD");
+
+    const draft = expectChangeJson(
+      root,
+      ["new", "draft", "--kind=bug", "--area=text", "--target=" + target],
+      false,
+    );
+    expect(draft.meta.refs).toBe(undefined);
+    expect(draft.metadataText).toContain("\n  version: 1,\n");
+    expect(draft.metadataText).not.toMatch(/^ +refs:/m);
+    const extra = expectChangeJson(
+      root,
+      ["new", "extra", "--kind=other", "--ref=" + draft.meta.id],
+      true,
+    );
+    expect(extra.meta.refs).toEqual([draft.meta.id]);
+    const id = draft.meta.id;
+    const initialized = expectChangeJson(root, ["delta-init", id, "req-ab12cd"], false);
+    expect(initialized.deltas[0]?.body).toContain("SOURCE_SENTINEL");
+    const fullInit = expectChangeJson(root, ["delta-init", id, "req-123456"], true);
+    expect(fullInit.deltas.length).toBe(2);
+    const approve = ["approve", id, "--digest=" + fullInit.digest, "--by=Fixture Reviewer"];
+    expect(expectChangeJson(root, approve, false).state).toBe("Approved");
+    expect(expectChangeJson(root, ["amend", id, "--reason=First revision"], false).state).toBe(
+      "Amended",
+    );
+    expect(expectChangeJson(root, approve, true).state).toBe("Approved");
+    expect(expectChangeJson(root, ["amend", id, "--reason=Second revision"], true).state).toBe(
+      "Amended",
+    );
+
+    for (const args of [
+      ["index"],
+      ["context", target],
+      ["status"],
+      ["check", "--base=" + base],
+      ["audit"],
+    ]) {
+      const compact = ok(root, ...args, "--json");
+      const full = ok(root, ...args, "--format=json", "--include-text");
+      expect(full).toContain("SOURCE_SENTINEL");
+      expect(full.length).toBeGreaterThan(64 * 1024);
+      expect(compact.length < 16 * 1024).toBe(true);
+      expect(compact).not.toContain("SOURCE_SENTINEL");
+      expect(JSON.parse(compact) as unknown).toEqual(metadataOnly(JSON.parse(full)));
+      expect(
+        JSON.parse(ok(root, ...args, "--format=json", "--include-text=false")) as unknown,
+      ).toEqual(JSON.parse(compact));
+    }
+
+    expectCompactTable(
+      ok(root, "index"),
+      "Living Specs",
+      "Active Changes",
+      "requirements",
+      "lines",
+      "Behavior overview",
+      id,
+    );
+    expectCompactTable(
+      ok(root, "context", target),
+      "areas",
+      "Living Specs",
+      "Active Changes",
+      target,
+      id,
+    );
+    expectCompactTable(
+      ok(root, "query", "Behavior"),
+      "Matches",
+      "kind",
+      "id",
+      "path",
+      "title",
+      "areas",
+      "req-ab12cd",
+    );
+    expectCompactTable(
+      ok(root, "status"),
+      "Active Changes",
+      "kind",
+      "state",
+      "digest",
+      "title",
+      id,
+    );
+    expectCompactTable(
+      ok(root, "check"),
+      "ok",
+      "livingSpecs",
+      "changes",
+      "errors",
+      "warnings",
+      "fixedAnchors",
+    );
+    const audit = invoke(root, ["spec", "audit"]);
+    expect(audit.code).toBe(0);
+    expectCompactTable(
+      audit.out,
+      "ok",
+      "livingSpecs",
+      "changes",
+      "errors",
+      "warnings",
+      "fixedAnchors",
+    );
+    expect(audit.err).toContain("AUDIT_MANUAL_ANCHOR");
+
+    // Close and history summaries stay compact while the archived snapshot
+    // remains available in full on demand.
+    expect(
+      expectChangeJson(
+        root,
+        ["approve", extra.meta.id, "--digest=" + extra.digest, "--by=Fixture Reviewer"],
+        false,
+      ).state,
+    ).toBe("Approved");
+    git(root, "add", "-A");
+    git(root, "commit", "-m", "Checkpoint");
+    const checkpoint = git(root, "rev-parse", "HEAD");
+    const trailer = "Vasco-Closed: " + extra.meta.id;
+    expectCompactTable(
+      ok(root, "close", extra.meta.id),
+      extra.meta.id,
+      checkpoint,
+      "appliedPaths",
+      trailer,
+    );
+    git(root, "commit", "-m", "Close", "-m", trailer);
+    expectCompactTable(ok(root, "history", extra.meta.id), extra.meta.id, checkpoint, trailer);
+    const history = JSON.parse(ok(root, "history", extra.meta.id, "--json", "--include-text"));
+    expect(history.change.text).toBe(extra.text);
+    expect(JSON.parse(ok(root, "history", extra.meta.id, "--json")) as unknown).toEqual(
+      metadataOnly(history),
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("spec check and eval-bundle drain complete large JSON via real pipes, including early-closing readers", async () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-spec-pipe-"));
+  try {
+    initRepo(root);
+    const files: Record<string, string> = {};
+    const docCount = 20;
+    const reqCount = 20;
+    for (let doc = 0; doc < docCount; doc++) {
+      const path = `specs/domains/module-${doc.toString().padStart(2, "0")}.md`;
+      const blocks = Array.from({ length: reqCount }, (_, req) => {
+        const n = doc * reqCount + req;
+        return (
+          `### req-${n.toString(16).padStart(6, "0")} (CR-${n}): Requirement ${n}\n` +
+          "A complete normative contract for the pipe regression. ".repeat(4) +
+          "\n- Verified-by: manual:Inspect the integration receipt\n"
+        );
+      });
+      files[path] = `# Module ${doc}\n\n` + blocks.join("\n");
+    }
+    const dir = "specs/changes/chg-ab12cd-pipe";
+    const markdownPath = dir + "/spec.md";
+    const created = new Date().toISOString();
+    files[markdownPath] =
+      "# Pipe change\n\n## Delta\n\n### ADDED req-abcdef: Additional contract\n" +
+      "Relocated verification.\n- Verified-by: test:src/old.rs::pipe_works\n";
+    files[dir + "/spec.ts"] = renderSpecChange({
+      version: 1,
+      id: "chg-ab12cd",
+      title: "Pipe change",
+      kind: "feature",
+      areas: ["domains"],
+      targets: ["specs/domains/module-00.md"],
+      created,
+    });
+    files["src/new.rs"] = "#[test] fn pipe_works() {}\n";
+    for (const [path, content] of Object.entries(files)) write(root, path, content);
+    const bundle: SpecBundle = {
+      files,
+      headFiles: {},
+      now: created,
+      touchedPaths: [markdownPath],
+      blobOids: { [markdownPath]: git(root, "hash-object", markdownPath) },
+    };
+
+    const shell = (script: string) =>
+      pipeCommand(root, ["bash", "-o", "pipefail", "-e", "-c", script, "vasco-pipe", entry, root]);
+    const check = await pipeCommand(root, [
+      "bun",
+      entry,
+      "--root",
+      root,
+      "spec",
+      "check",
+      "--json",
+    ]);
+    expect(check.code).toBe(0);
+    expect(check.err).toBe("");
+    expect(check.out.length).toBeGreaterThan(64 * 1024);
+    const expectedCheck = await checkSpecs(root);
+    expect(expectedCheck.anchorFixes.length).toBe(1);
+    expect(expectedCheck.index.livingSpecs.flatMap((spec) => spec.requirements).length).toBe(
+      docCount * reqCount,
+    );
+    expect(JSON.parse(check.out) as unknown).toEqual(metadataOnly(expectedCheck));
+
+    const machine = await pipeCommand(
+      root,
+      ["bun", entry, "spec", "eval-bundle", "--stdin"],
+      JSON.stringify(bundle),
+    );
+    expect(machine.code).toBe(0);
+    expect(machine.err).toBe("");
+    expect(machine.out.length).toBeGreaterThan(64 * 1024);
+    const full = JSON.parse(machine.out) as EvalBundleResult;
+    expect(full).toEqual(evalBundle(bundle));
+    expect(Object.keys(full).toSorted()).toEqual([
+      "anchorFixes",
+      "diagnostics",
+      "digests",
+      "index",
+      "status",
+    ]);
+    expect(full.index.changes[0]?.text).toBe(files[markdownPath]);
+    expect(full.index.changes[0]?.metadataText).toBe(files[dir + "/spec.ts"]);
+    expect(full.index.changes[0]?.deltas[0]?.body).toContain("Relocated verification.");
+    expect(full.index.livingSpecs[0]?.requirements[0]?.markdown).toContain(
+      "complete normative contract",
+    );
+    expect(full.status[0]?.blobOid).toBe(bundle.blobOids?.[markdownPath]);
+    expect(full.status[0]?.touched).toBe(true);
+    expect(full.anchorFixes).toEqual(expectedCheck.anchorFixes);
+
+    const substitution = await shell(
+      'out="$(bun "$1" --root "$2" spec check --json)"; printf "%s\\n" "$out"',
+    );
+    expect(substitution.code).toBe(0);
+    expect(substitution.out).toBe(check.out);
+    const earlyClose = await shell('bun "$1" --root "$2" spec check --json | head -c 1');
+    expect(earlyClose).toEqual({ code: 0, out: "{", err: "" });
+    const earlyStrict = await shell('bun "$1" --root "$2" spec check --strict --json | head -c 1');
+    expect(earlyStrict).toEqual({ code: 1, out: "{", err: "" });
+
+    // Audit writes substantial diagnostic output to stderr separately.
+    const audit = await pipeCommand(root, ["bun", entry, "--root", root, "spec", "audit"]);
+    expect(audit.code).toBe(0);
+    expect(audit.err.length).toBeGreaterThan(64 * 1024);
+    expect(audit.err).toBe(formatDiagnosticsText((await auditSpecs(root)).diagnostics) + "\n");
+    const earlyStderr = await shell('bun "$1" --root "$2" spec audit 2>&1 >/dev/null | head -c 1');
+    expect(earlyStderr).toEqual({ code: 0, out: "[", err: "" });
+
+    const fixed = await pipeCommand(root, [
+      "bun",
+      entry,
+      "--root",
+      root,
+      "spec",
+      "check",
+      "--strict",
+      "--fix-anchors",
+      "--json",
+    ]);
+    expect(fixed.code).toBe(0);
+    expect(JSON.parse(fixed.out).anchorFixes).toEqual([]);
+    expect(JSON.parse(fixed.out).fixedAnchors).toEqual(expectedCheck.anchorFixes);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("spec context CLI keeps shared specs and shared-target changes without sibling area leakage", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-spec-context-"));
+  try {
+    initRepo(root);
+    const shared = "specs/architecture/shared-crate-boundaries.md";
+    const storage = "specs/domains/storage.md";
+    const cloud = "specs/domains/cloud.md";
+    writeConfig(root, {
+      version: 1,
+      areas: {
+        "storage-primitives": { paths: ["crates/storage-primitives/**"], specs: [storage, shared] },
+        "cf-data-plane": { paths: ["crates/cf-data-plane/**"], specs: [cloud, shared] },
+      },
+    });
+    write(root, shared, "# Shared crate boundaries\n");
+    write(root, storage, "# Storage\n");
+    write(root, cloud, "# CF data plane\n");
+    const storageChange = expectChangeJson(
+      root,
+      ["new", "storage", "--kind=bug", "--area=storage-primitives", "--target=" + storage],
+      false,
+    );
+    const sibling = expectChangeJson(
+      root,
+      ["new", "cloud", "--kind=bug", "--area=cf-data-plane", "--target=" + cloud],
+      false,
+    );
+    const sharedChange = expectChangeJson(
+      root,
+      ["new", "shared", "--kind=bug", "--area=cf-data-plane", "--target=" + shared],
+      false,
+    );
+    const args = ["context", "crates/storage-primitives/src/lib.rs"];
+    const contextual = JSON.parse(
+      ok(root, ...args, "--json", "--include-text"),
+    ) as SpecContextResult;
+    expect(contextual.areas).toEqual(["storage-primitives"]);
+    expect(contextual.livingSpecs.map((spec) => spec.path)).toEqual([shared, storage]);
+    expect(contextual.changes.map((change) => change.meta.id).toSorted()).toEqual(
+      [storageChange.meta.id, sharedChange.meta.id].toSorted(),
+    );
+    const table = ok(root, ...args);
+    expectCompactTable(
+      table,
+      "storage-primitives",
+      shared,
+      storageChange.meta.id,
+      sharedChange.meta.id,
+    );
+    expect(table).not.toContain("cf-data-plane");
+    expect(table).not.toContain(sibling.meta.id);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("spec check CLI reports missing area spec warnings, fails strict mode and clears on existence or a target", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-spec-area-"));
+  try {
+    initRepo(root);
+    const target = "specs/domains/missing.md";
+    writeConfig(root, {
+      version: 1,
+      areas: { core: { paths: ["src/**"], specs: [target] } },
+    });
+    const warning = invoke(root, ["spec", "check", "--json"]);
+    expect(warning.code).toBe(0);
+    expect(JSON.parse(warning.out).ok).toBe(true);
+    expect(JSON.parse(warning.out).diagnostics[0]).toEqual({
+      code: "MISSING_AREA_SPEC",
+      severity: "warning",
+      file: "specs/vasco-spec.ts",
+      field: "areas.core.specs",
+      message: `Area "core" references missing Living Spec "${target}".`,
+      fix: "Create the Living Spec, target it from an active change, or fix the path in specs/vasco-spec.ts.",
+    });
+    const strict = invoke(root, ["spec", "check", "--strict", "--json"]);
+    expect(strict.code).toBe(1);
+    expect(JSON.parse(strict.out).ok).toBe(false);
+    const table = invoke(root, ["spec", "check"]);
+    expect(table.code).toBe(0);
+    expectCompactTable(table.out, "ok", "true", "warnings");
+    expect(table.err).toContain("MISSING_AREA_SPEC");
+    write(root, target, "# Living contract\n");
+    expect(JSON.parse(ok(root, "check", "--strict", "--json")).diagnostics).toEqual([]);
+    rmSync(join(root, target));
+    expectChangeJson(
+      root,
+      ["new", "future", "--kind=feature", "--area=core", "--target=" + target],
+      false,
+    );
+    expect(JSON.parse(ok(root, "check", "--strict", "--json")).diagnostics).toEqual([]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

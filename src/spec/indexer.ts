@@ -55,26 +55,36 @@ export function contextForIndex(
       if (paths.some((path) => path.split("/").includes(area))) areas.add(area);
     }
   }
-  const relevantSpecs = new Set(
-    index.livingSpecs.filter(
-      (spec) =>
-        paths.some((path) => intersects(path, spec.path)) ||
-        spec.areas.some((area) => areas.has(area)),
-    ),
+  // Only direct path matches can establish areas. A shared architecture spec
+  // or a change targeting it may be relevant without making its other areas
+  // relevant too.
+  const directSpecs = index.livingSpecs.filter((spec) =>
+    paths.some((path) => intersects(path, spec.path)),
   );
-  for (const spec of relevantSpecs) for (const area of spec.areas) areas.add(area);
-  const changes = index.changes.filter(
-    (change) =>
+  const directChanges = new Set(
+    index.changes.filter((change) =>
       paths.some(
         (path) =>
           intersects(path, change.dir) ||
           change.meta.targets.some((target) => intersects(path, target)),
-      ) ||
+      ),
+    ),
+  );
+  for (const spec of directSpecs) for (const area of spec.areas) areas.add(area);
+  for (const change of directChanges) for (const area of change.meta.areas) areas.add(area);
+
+  const relevantSpecs = new Set([
+    ...directSpecs,
+    ...index.livingSpecs.filter((spec) => spec.areas.some((area) => areas.has(area))),
+  ]);
+  const relevantTargets = new Set([...relevantSpecs].map((spec) => spec.path));
+  const changes = index.changes.filter(
+    (change) =>
+      directChanges.has(change) ||
       change.meta.areas.some((area) => areas.has(area)) ||
-      change.meta.targets.some((target) => [...relevantSpecs].some((spec) => spec.path === target)),
+      change.meta.targets.some((target) => relevantTargets.has(target)),
   );
   for (const change of changes) {
-    for (const area of change.meta.areas) areas.add(area);
     for (const spec of index.livingSpecs) {
       if (change.meta.targets.includes(spec.path)) relevantSpecs.add(spec);
     }

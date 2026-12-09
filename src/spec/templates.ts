@@ -12,15 +12,26 @@ const DELTA = `## Delta
 <!--
 Describe changes using one of:
 ### ADDED req-<6char>: <title>
+- Verified-by: test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>
+
 ### MODIFIED req-<6char> @ sha256:<12-hex>: <title>
+- Verified-by: test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>
+
 ### REMOVED req-<6char> @ sha256:<12-hex>: <title>
+
+Choose one anchor form per Verified-by bullet.
 Use vasco spec delta-init for committed baseline hashes.
 -->
 `;
 
 const VERIFICATION = `## Verification
 
-<!-- Verified-by: test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note> -->
+<!--
+Requirement-level Verified-by: anchors belong inside each ### ADDED / ### MODIFIED
+block so vasco spec audit associates them with the req-* ID.
+Use this section for end-to-end/change-level checks (especially for ops changes):
+- Verified-by: test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>
+-->
 `;
 
 export const BUILTIN_SPEC_TEMPLATES: Readonly<Record<BuiltinSpecKind, string>> = Object.freeze({

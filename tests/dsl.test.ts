@@ -162,6 +162,56 @@ export const project = defineProject({ kind: "subdir" });
     }
   });
 
+  test("missing spec helper import offers one complete canonical repair", () => {
+    for (const [helperName, relative] of [
+      ["defineSpecConfig", "../"],
+      ["defineSpecChange", "../../../"],
+    ] as const) {
+      const allowedHelpers = [
+        { helperName, modulePath: "vasco/dsl" },
+        ...["schema/vasco-dsl", "vasco-dsl", "src/dsl"].flatMap((dir) =>
+          ["spec-contracts.ts", "index.ts"].map((file) => ({
+            helperName,
+            modulePath: relative + dir + "/" + file,
+          })),
+        ),
+      ];
+      const source = `export default ${helperName}({ version: 1 });`;
+      const options = { file: "spec.ts", allowedHelpers };
+      const result = parseInertTsContract(source, options);
+      if (result.ok) throw new Error("Expected missing-helper diagnostic.");
+      const diagnostic = result.diagnostics[0];
+      const canonical = `import { ${helperName} } from "vasco/dsl";`;
+      expect(diagnostic?.code).toBe("MISSING_HELPER_IMPORT");
+      expect(diagnostic?.fix).toBe("Add: " + canonical);
+      expect(diagnostic?.expected).toBe(canonical + " (or another allowed repo-local DSL import)");
+      expect(diagnostic?.fix).not.toContain("...");
+      expect(diagnostic?.expected).not.toContain("...");
+      // The suggested repair is valid; the full allowlist still works.
+      expect(
+        parseInertTsContract(diagnostic!.fix.slice("Add: ".length) + "\n" + source, options).ok,
+      ).toBe(true);
+      for (const helper of allowedHelpers)
+        expect(
+          parseInertTsContract(
+            canonical.replace("vasco/dsl", helper.modulePath) + "\n" + source,
+            options,
+          ).ok,
+        ).toBe(true);
+    }
+    const single = parseInertTsContract(
+      "export const project = defineProject({ kind: 'subdir' });",
+      {
+        file: "project.ts",
+        allowedHelpers: allowed,
+      },
+    );
+    if (single.ok) throw new Error("Expected missing single-helper diagnostic.");
+    expect(single.diagnostics[0]?.fix).toBe(
+      'Add: import { defineProject } from "../../schema/vasco-dsl/contracts.ts";',
+    );
+  });
+
   test("rejects @ts-nocheck, @ts-ignore, @ts-expect-error, spreads, duplicate keys, and runtime expressions", () => {
     const cases = [
       `// @ts-nocheck\nimport { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,

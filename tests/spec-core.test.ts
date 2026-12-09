@@ -31,9 +31,11 @@ import {
   closeSpec,
   computeDigest,
   context,
+  contextForIndex,
   deltaInit,
   deriveSpecState,
   evalBundle,
+  indexBundle,
   indexSpecs,
   initSpecs,
   matchSpecGlob,
@@ -200,6 +202,52 @@ describe("SDD canonical digest and inert contracts", () => {
       ),
     ).toContain("UNKNOWN_KEY");
   });
+
+  test("renders idiomatic inert TypeScript, omits empty refs, and preserves digest and receipts", () => {
+    const meta: SpecChange = {
+      ...META,
+      title: 'Quoted "version": 1 in a title',
+      refs: [],
+      approved: {
+        digest: canonicalSpecDigest(MODIFIED, META),
+        blob: "a".repeat(40),
+        at: CREATED,
+        by: "Fixture Reviewer",
+      },
+      amendments: [
+        {
+          reason: 'Clarify "version": 1,\n  with a tab\tand a backslash \\.',
+          at: CREATED,
+          priorDigest: canonicalSpecDigest(MODIFIED, META),
+        },
+      ],
+    };
+    const rendered = renderSpecChange(meta);
+    expect(rendered).toContain("\n  version: 1,\n");
+    expect(rendered).toContain('\n  areas: ["domains"],\n');
+    expect(rendered).toContain("\n  approved: {\n    digest:");
+    expect(rendered).toContain("\n      priorDigest:");
+    expect(rendered).not.toMatch(/^\s+"[A-Za-z_$][A-Za-z0-9_$]*":/m);
+    expect(rendered).not.toMatch(/^\s+refs:/m);
+    const parsed = parseChangeSpec(DIR, MODIFIED, rendered);
+    noErrors(parsed);
+    const { refs: _refs, ...expected } = meta;
+    expect(parsed.change?.meta).toEqual(expected);
+    expect(parsed.change?.digest).toBe(canonicalSpecDigest(MODIFIED, meta));
+
+    const withRefs = { ...meta, refs: ["adr-123456", "peer:chg-234567"] };
+    const withRefsText = renderSpecChange(withRefs, "../../../vasco-dsl/index.ts", "change");
+    expect(withRefsText).toContain('refs: ["adr-123456", "peer:chg-234567"],');
+    const parsedRefs = parseChangeSpec(DIR, MODIFIED, withRefsText);
+    noErrors(parsedRefs);
+    expect(parsedRefs.change?.meta).toEqual(withRefs);
+    expect(parsedRefs.change?.digest).toBe(canonicalSpecDigest(MODIFIED, withRefs));
+    // Non-identifier keys remain quoted (the schema still rejects unknown keys).
+    const extra = { ...META, "non-identifier": "value" };
+    const extraText = renderSpecChange(extra);
+    expect(extraText).toContain('"non-identifier": "value"');
+    expect(codes(parseChangeSpec(DIR, MODIFIED, extraText))).toContain("UNKNOWN_KEY");
+  });
 });
 
 describe("CommonMark-aware requirement and delta block parser", () => {
@@ -336,6 +384,65 @@ describe("CommonMark-aware requirement and delta block parser", () => {
 });
 
 describe("pure bundle evaluation, baseline and reference rules", () => {
+  test("missing area spec warnings distinguish typos, existing specs and active planned targets", () => {
+    const missing = "specs/domains/typo.md";
+    const planned = "specs/ui/planned.md";
+    const plannedDir = "specs/decisions/";
+    const config: SpecConfig = {
+      version: 1,
+      areas: {
+        runtime: {
+          paths: ["src/**"],
+          specs: [TARGET, missing, planned, "specs/architecture/", plannedDir],
+        },
+      },
+    };
+    const living = {
+      "specs/vasco-spec.ts": configText(config),
+      [TARGET]: OLD,
+      "specs/architecture/boundaries.md": "# Boundaries\n",
+    };
+    const plannedChanges = packageFiles(
+      { ...META, kind: "other", targets: [planned, "specs/decisions/future.md"] },
+      "# Planned\n",
+    );
+    const result = evalBundle(fixtureBundle({ ...living, ...plannedChanges }));
+    noErrors(result);
+    expect(result.diagnostics).toEqual([
+      {
+        code: "MISSING_AREA_SPEC",
+        severity: "warning",
+        file: "specs/vasco-spec.ts",
+        field: "areas.runtime.specs",
+        message: `Area "runtime" references missing Living Spec "${missing}".`,
+        fix: "Create the Living Spec, target it from an active change, or fix the path in specs/vasco-spec.ts.",
+      },
+    ]);
+    expect(
+      evalBundle(fixtureBundle({ ...living, ...plannedChanges, [missing]: "# New spec\n" }))
+        .diagnostics,
+    ).toEqual([]);
+
+    // Neither a closed change nor a similarly named path satisfies a missing
+    // registration. Directory registrations are satisfied by descendants.
+    const withoutActive = evalBundle(
+      fixtureBundle(
+        { ...living, "specs/decisions-old/other.md": "# Other\n" },
+        { closedChanges: [ID] },
+      ),
+    );
+    expect(
+      withoutActive.diagnostics
+        .filter((d) => d.code === "MISSING_AREA_SPEC")
+        .map((d) => d.message)
+        .toSorted(),
+    ).toEqual(
+      [missing, planned, plannedDir]
+        .map((path) => `Area "runtime" references missing Living Spec "${path}".`)
+        .toSorted(),
+    );
+  });
+
   test("working-tree integration works against HEAD, with a deterministic serializable index", () => {
     const config: SpecConfig = {
       version: 1,
@@ -764,6 +871,82 @@ describe("hardened read-only Git and live index", () => {
     });
   });
 
+  test("context includes shared architecture without importing sibling areas or their unrelated changes", async () => {
+    await withRepo(async (root) => {
+      const storage = "specs/domains/storage.md";
+      const cloud = "specs/domains/cf-data-plane.md";
+      const shared = "specs/architecture/shared-crate-boundaries.md";
+      const storageArea = "storage-primitives";
+      const cloudArea = "cf-data-plane";
+      const config: SpecConfig = {
+        version: 1,
+        areas: {
+          [storageArea]: { paths: ["crates/storage-primitives/**"], specs: [storage, shared] },
+          [cloudArea]: { paths: ["crates/cf-data-plane/**"], specs: [cloud, shared] },
+        },
+      };
+      const files = {
+        "specs/vasco-spec.ts": configText(config),
+        [storage]: "# Storage\n",
+        [cloud]: "# Cloud data plane\n",
+        [shared]: "# Shared crate boundaries\n",
+        ...packageFiles(
+          { ...META, areas: [storageArea], targets: [storage] },
+          "# Storage change\n",
+        ),
+        ...packageFiles(
+          { ...META, id: "chg-123456", areas: [cloudArea], targets: [cloud] },
+          "# Unrelated cloud change\n",
+        ),
+        ...packageFiles(
+          { ...META, id: "chg-234567", areas: [cloudArea], targets: [shared] },
+          "# Shared contract change\n",
+        ),
+      };
+      for (const [path, text] of Object.entries(files)) write(root, path, text);
+      const matched = context(root, ["crates/storage-primitives/src/lib.rs"]);
+      noErrors(matched);
+      expect(matched.areas).toEqual([storageArea]);
+      expect(matched.livingSpecs.map((spec) => spec.path)).toEqual([shared, storage]);
+      expect(matched.changes.map((change) => change.meta.id)).toEqual(["chg-234567", ID]);
+      expect(matched.livingSpecs[0]?.areas).toEqual([cloudArea, storageArea]);
+
+      const reverse = context(root, ["crates/cf-data-plane/src/lib.rs"]);
+      expect(reverse.areas).toEqual([cloudArea]);
+      expect(reverse.livingSpecs.map((spec) => spec.path)).toEqual([shared, cloud]);
+      expect(reverse.changes.map((change) => change.meta.id)).toEqual(["chg-123456", "chg-234567"]);
+      // Directly querying the shared spec or a change's own directory can
+      // legitimately establish areas; it is the transitive expansion we avoid.
+      const direct = context(root, [shared]);
+      expect(direct.areas).toEqual([cloudArea, storageArea]);
+      expect(direct.changes.map((change) => change.meta.id)).toEqual([
+        "chg-123456",
+        "chg-234567",
+        ID,
+      ]);
+      expect(context(root, ["specs/changes/chg-234567-example/spec.ts"]).areas).toEqual([
+        cloudArea,
+      ]);
+
+      // Preserve the zero-config path segment fallback without letting a
+      // multi-area change transitively introduce unrelated areas.
+      const fallbackIndex = indexBundle({
+        [TARGET]: OLD,
+        "specs/ui/panel.md": "# Panel\n",
+        ...packageFiles({ ...META, areas: ["domains", "ui"] }, "# Multi-area change\n"),
+        ...packageFiles(
+          { ...META, id: "chg-123456", areas: ["ui"], targets: ["specs/ui/panel.md"] },
+          "# UI only\n",
+        ),
+      }).index;
+      const fallback = contextForIndex(fallbackIndex, ["src/domains/api.ts"]);
+      expect(fallback.areas).toEqual(["domains"]);
+      expect(fallback.changes.map((change) => change.meta.id)).toEqual([ID]);
+      expect(fallback.livingSpecs.map((spec) => spec.path)).toEqual([TARGET]);
+      expect(contextForIndex(fallbackIndex, [TARGET]).areas).toEqual(["domains", "ui"]);
+    });
+  });
+
   test("check --fix-anchors repairs only the relocated hint and --strict makes warnings fail", async () => {
     await withRepo(async (root) => {
       const text =
@@ -796,14 +979,130 @@ describe("hardened read-only Git and live index", () => {
 });
 
 describe("SDD lifecycle on real Git repositories", () => {
+  test("init creates Git-trackable empty directories and starter config without overwriting existing content", async () => {
+    await withRepo(async (root) => {
+      write(root, "README.md", "# Repository\n");
+      const base = commit(root, "Initial repository");
+      const dirs = ["architecture", "domains", "ui", "decisions", "changes"].map(
+        (dir) => "specs/" + dir,
+      );
+      const placeholders = dirs.map((dir) => dir + "/.gitkeep");
+      const config = "specs/vasco-spec.ts";
+      const readme = "specs/README.md";
+      const created = initSpecs(root).created;
+      expect(created.toSorted()).toEqual([...dirs, ...placeholders, config, readme].toSorted());
+      for (const path of placeholders) expect(read(root, path)).toBe("");
+      expect(read(root, config)).toBe(
+        'import { defineSpecConfig } from "vasco/dsl";\n\n' +
+          "export default defineSpecConfig({\n" +
+          '  version: 1,\n  visibility: "private",\n  areas: {},\n' +
+          "  bloatLimits: {\n    maxLines: 300,\n    maxReqs: 25,\n  },\n});\n",
+      );
+      const parsed = parseSpecConfig(read(root, config));
+      expect(parsed.diagnostics).toEqual([]);
+      expect(parsed.config).toEqual({
+        version: 1,
+        visibility: "private",
+        areas: {},
+        bloatLimits: { maxLines: 300, maxReqs: 25 },
+      });
+      for (const note of [
+        '"vasco/dsl"',
+        "statically",
+        "no runtime package",
+        "tsc",
+        "tsgo",
+        "specs/",
+      ])
+        expect(read(root, readme)).toContain(note);
+      expect(initSpecs(root).created).toEqual([]);
+      expect(indexSpecs(root)).toEqual({
+        index: { config: parsed.config, livingSpecs: [], changes: [] },
+        diagnostics: [],
+      });
+      expect(
+        evalBundle({
+          files: Object.fromEntries(
+            [...placeholders, config, readme].map((path) => [path, read(root, path)]),
+          ),
+        }).diagnostics,
+      ).toEqual([]);
+      git(root, "add", "specs/");
+      expect(git(root, "ls-files", "specs").split("\n")).toEqual(
+        [...placeholders, config, readme].toSorted(),
+      );
+      commit(root, "Scaffold spec directories");
+      expect((await checkSpecs(root, { base, strict: true })).ok).toBe(true);
+
+      // Nonempty directories and existing customized scaffold files stay intact.
+      rmSync(join(root, "specs/domains/.gitkeep"));
+      write(root, TARGET, OLD);
+      rmSync(join(root, "specs/ui/.gitkeep"));
+      const customConfig = configText({ version: 1, visibility: "public" });
+      write(root, config, customConfig);
+      write(root, readme, "# Existing map\n");
+      expect(initSpecs(root).created).toEqual(["specs/ui/.gitkeep"]);
+      expect(existsSync(join(root, "specs/domains/.gitkeep"))).toBe(false);
+      expect(read(root, TARGET)).toBe(OLD);
+      expect(read(root, config)).toBe(customConfig);
+      expect(read(root, readme)).toBe("# Existing map\n");
+    });
+  });
+
+  test("built-in delta templates guide requirement-level anchors separately from change-level checks", async () => {
+    const guidance =
+      "- Verified-by: test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>";
+    for (const kind of ["feature", "bug", "architecture"] as const) {
+      const template = BUILTIN_SPEC_TEMPLATES[kind];
+      const added = template.indexOf("### ADDED");
+      const modified = template.indexOf("### MODIFIED");
+      const removed = template.indexOf("### REMOVED");
+      expect(template.slice(added, modified)).toContain(guidance);
+      expect(template.slice(modified, removed)).toContain(guidance);
+      const verification = template.split("## Verification")[1] ?? "";
+      expect(verification).toContain("Requirement-level Verified-by:");
+      expect(verification).toContain("### ADDED / ### MODIFIED");
+      expect(verification).toContain("end-to-end/change-level");
+      const parsed = parseChangeSpec(DIR, template, renderSpecChange({ ...META, kind }));
+      expect(parsed.diagnostics).toEqual([]);
+      expect(parsed.change?.deltas).toEqual([]);
+      expect(parsed.change?.anchors).toEqual([]);
+    }
+    expect(BUILTIN_SPEC_TEMPLATES.ops).toContain(
+      "end-to-end/change-level checks (especially for ops changes)",
+    );
+    await withRepo(async (root) => {
+      seed(root);
+      const text =
+        "# Change\n\n## Delta\n\n" +
+        "### ADDED req-123456: Anchored addition\n- Verified-by: manual:Confirm addition\n\n" +
+        `### MODIFIED ${REQ} @ sha256:${BASELINE}: Anchored modification\n- Verified-by: manual:Confirm modification\n\n` +
+        "### ADDED req-234567: Unanchored addition\nNew content.\n\n" +
+        "## Verification\n- Verified-by: manual:End-to-end receipt\n";
+      for (const [path, content] of Object.entries(packageFiles(META, text)))
+        write(root, path, content);
+      const audited = await auditSpecs(root, { now: CREATED });
+      noErrors(audited);
+      const unverifiedDeltas = audited.diagnostics.filter(
+        (d) => d.code === "AUDIT_UNVERIFIED_REQUIREMENT" && d.file === DIR + "/spec.md",
+      );
+      expect(unverifiedDeltas.map((d) => d.message)).toEqual([
+        "req-234567 has no verification anchor.",
+      ]);
+    });
+  });
+
   test("zero-config init/new in an unborn repository; templates and custom kinds", async () => {
     await withRepo(async (root) => {
-      expect(initSpecs(root).created.length).toBe(6);
+      expect(initSpecs(root).created.length).toBe(12);
       expect(initSpecs(root).created).toEqual([]);
       for (const [kind, template] of Object.entries(BUILTIN_SPEC_TEMPLATES)) {
-        const change = await newSpec(root, "draft-" + kind, { kind, now: CREATED });
+        const change = await newSpec(root, "draft-" + kind, { kind, now: CREATED, refs: [] });
         expect(SPEC_CHANGE_ID_PATTERN.test(change.meta.id)).toBe(true);
         expect(change.state).toBe("Draft");
+        expect(change.meta.refs).toBe(undefined);
+        expect(change.metadataText).toContain("\n  version: 1,\n");
+        expect(change.metadataText).not.toMatch(/^\s+refs:/m);
         expect(change.deltas).toEqual([]);
         expect(change.text).toBe(template.replace("{{title}}", change.meta.title));
       }

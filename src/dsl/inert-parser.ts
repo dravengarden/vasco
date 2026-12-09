@@ -566,13 +566,25 @@ export function parseInertTsContract(
   }
 
   if (importedHelper === undefined) {
+    const primary = allowedHelpers[0];
+    const canonicalImport =
+      primary === undefined
+        ? undefined
+        : `import { ${primary.helperName} } from ${JSON.stringify(primary.modulePath)};`;
     diagnostics.push(
       createDiagnostic({
         code: "MISSING_HELPER_IMPORT",
         file,
         message: "Declarative contract must import its canonical `define*` helper.",
-        expected: allowedText,
-        fix: `Add: ${allowedText}`,
+        expected:
+          canonicalImport === undefined
+            ? "A canonical helper import"
+            : canonicalImport +
+              (allowedHelpers.length > 1 ? " (or another allowed repo-local DSL import)" : ""),
+        fix:
+          canonicalImport === undefined
+            ? "Add the canonical helper import."
+            : `Add: ${canonicalImport}`,
       }),
     );
     return { ok: false, diagnostics };
