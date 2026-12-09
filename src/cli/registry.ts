@@ -156,6 +156,13 @@ const docFormat = {
   usage: "[--format=human|json]",
 } as const satisfies CommandFlagSpec;
 
+const dryRunFlag = {
+  name: "dry-run",
+  type: "boolean",
+  default: false,
+  description: "Report planned edits without modifying files",
+} as const satisfies CommandFlagSpec;
+
 export const COMMANDS = [
   {
     name: "version",
@@ -809,7 +816,7 @@ export const COMMANDS = [
   {
     name: "doc",
     summary: "Explore repository Markdown and specification references",
-    mutates: false,
+    mutates: true,
     confirmation: "none",
     args: [],
     flags: [],
@@ -926,6 +933,43 @@ export const COMMANDS = [
         exitCodes: EXIT_CODES,
         help: "flags",
       },
+      {
+        name: "new",
+        summary: "Scaffold an ordinary Markdown document and refresh its nearest managed index",
+        mutates: true,
+        confirmation: "dry_run",
+        args: [
+          { name: "path", required: true, description: "New repository-relative Markdown file" },
+        ],
+        flags: [
+          {
+            name: "description",
+            type: "string",
+            required: true,
+            description: "Document description",
+          },
+          {
+            name: "status",
+            type: "string",
+            default: "current",
+            choices: ["draft", "current", "deprecated", "historical"],
+            description: "Document status",
+            usage: "[--status=draft|current|deprecated|historical]",
+          },
+          { name: "category", type: "string", description: "Optional documentation category" },
+          {
+            name: "title",
+            type: "string",
+            description: "Document heading (default: from filename)",
+          },
+          dryRunFlag,
+          docFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes:
+          "Refuses existing paths, symlinks and Spec Set files; never creates indexes implicitly.",
+      },
     ],
   },
   {
@@ -956,6 +1000,42 @@ export const COMMANDS = [
     help: "flags",
     notes:
       "Checks the full graphs before filtering. CI gates must run full vasco check, never --changed.",
+  },
+  {
+    name: "fix",
+    summary: "Refresh managed documentation indexes and normalize safe Markdown whitespace",
+    mutates: true,
+    confirmation: "dry_run",
+    args: [
+      {
+        name: "paths",
+        required: false,
+        variadic: true,
+        description: "Repository-relative file or directory prefixes (default: all)",
+      },
+    ],
+    flags: [
+      {
+        name: "only",
+        type: "string",
+        default: "index,fmt",
+        description: "Comma-separated subset of index,fmt",
+        usage: "[--only=index,fmt]",
+      },
+      {
+        name: "include-protected",
+        type: "boolean",
+        default: false,
+        description:
+          "Allow digest-preserving Living Spec whitespace edits (never change packages or protected indexes' managed blocks)",
+      },
+      dryRunFlag,
+      docFormat,
+    ],
+    exitCodes: EXIT_CODES,
+    help: "flags",
+    notes:
+      "Independent safe edits continue when other files are skipped. Never repairs spec anchors or rewrites spec.ts.",
   },
 ] as const satisfies readonly CommandSpec[];
 

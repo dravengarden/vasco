@@ -286,7 +286,7 @@ describe("unified read-only check", () => {
     );
   });
 
-  test("spec map opts into Spec Set reachability only with paired auto-index markers", () => {
+  test("spec map opts into durable Spec Set reachability only with paired auto-index markers", () => {
     const marker = "<!-- vasco:auto-index:start -->\n";
     const end = "<!-- vasco:auto-index:end -->\n";
     withSandbox(
@@ -306,14 +306,11 @@ describe("unified read-only check", () => {
         sandbox.write({ [MAP]: "# Specs\n\n" + marker + end });
         expect(filesWith(check(sandbox, 1, "--only=index"), "INDEX_UNREACHABLE")).toEqual([
           "docs/contract.md",
-          CHANGE + "/spec.md",
           LIVING,
         ]);
         sandbox.write({ [MAP]: "# Specs\n\n" + marker + "[Living](domains/behavior.md)\n" + end });
         sandbox.write({
-          [LIVING]: living(
-            "[Change](../changes/chg-123456-behavior/spec.md)\n[Contract](../../docs/contract.md)\n",
-          ),
+          [LIVING]: living("[Contract](../../docs/contract.md)\n"),
         });
         expect(check(sandbox, 0, "--only=index").diagnostics).toEqual([]);
       },

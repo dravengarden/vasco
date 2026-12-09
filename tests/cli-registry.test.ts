@@ -71,12 +71,14 @@ const EXPECTED = [
   ["hook", false, "none", "", ""],
   ["hook pre-tool-use", false, "none", "", "policy"],
   ["schema", false, "none", "?cmd ?sub", "format"],
-  ["doc", false, "none", "", ""],
+  ["doc", true, "none", "", ""],
   ["doc outline", false, "none", "file", "format"],
   ["doc show", false, "none", "target", "span-only format"],
   ["doc find", false, "none", "", "text scope area status kind unverified in format"],
   ["doc refs", false, "none", "target", "format"],
+  ["doc new", true, "dry_run", "path", "description status category title dry-run format"],
   ["check", false, "none", "", "only changed base strict require-specs format"],
+  ["fix", true, "dry_run", "?paths...", "only include-protected dry-run format"],
 ] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];
 
 interface Entry {
@@ -163,10 +165,18 @@ describe("typed CLI registry", () => {
       }
       if (spec.confirmation !== "none") {
         const yes = spec.flags.find((flag) => flag.name === "yes");
+        const dryRun = spec.flags.find((flag) => flag.name === "dry-run");
         expect(spec.mutates).toBe(true);
-        expect(yes?.type).toBe("boolean");
-        expect(yes?.default).toBe(false);
-        expect(yes?.required === true).toBe(spec.confirmation === "yes_required");
+        if (spec.confirmation === "dry_run" && dryRun !== undefined) {
+          expect(dryRun.type).toBe("boolean");
+          expect(dryRun.default).toBe(false);
+          expect(dryRun.required === true).toBe(false);
+          expect(yes).toBe(undefined);
+        } else {
+          expect(yes?.type).toBe("boolean");
+          expect(yes?.default).toBe(false);
+          expect(yes?.required === true).toBe(spec.confirmation === "yes_required");
+        }
       }
     }
   });
@@ -196,6 +206,7 @@ describe("typed CLI registry", () => {
       ["spec approve", "digest"],
       ["spec amend", "reason"],
       ["spec eval-bundle", "stdin"],
+      ["doc new", "description"],
     ] as const) {
       expect(declared(path).flags.find((spec) => spec.name === flag)?.required).toBe(true);
     }
@@ -445,12 +456,12 @@ describe("vasco schema CLI", () => {
         [
           ["versoin"],
           "version",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix",
         ],
         [
           ["schmea"],
           "schema",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix",
         ],
         [
           ["spec", "indx"],

@@ -5,6 +5,14 @@ import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { gitReadOut, runGit } from "../core/git.ts";
 import {
+  hasManagedIndex,
+  readIndexDocuments,
+  refreshManagedIndex,
+  SPEC_MAP,
+} from "../doc/auto-index.ts";
+import { isDurableSpecPath } from "../doc/graph.ts";
+import { loadWriteGuard } from "../doc/write-guard.ts";
+import {
   createDiagnostic,
   hasDiagnosticErrors,
   sortDiagnostics,
@@ -40,6 +48,7 @@ import { normalizeSpecMarkdown } from "./digest.ts";
 import {
   closedChangeTrailers,
   gitMarkdownBlob,
+  gitSourcePaths,
   headCommit,
   readTreeText,
   worktreePaths,
@@ -61,7 +70,7 @@ import {
   SPEC_CONFIG_PATH,
 } from "./paths.ts";
 import { evalBundle, parseChangeSpec, parseHeadSpecs, parseSpecConfig } from "./pure.ts";
-import { loadSpecTemplate } from "./templates.ts";
+import { loadSpecTemplate, SPEC_README } from "./templates.ts";
 import {
   deltaIntegrated,
   deltaLivingMarkdown,
@@ -177,22 +186,6 @@ function checkedChange(
 function renderUpdated(change: ChangePackage, meta: SpecChange): string {
   return renderSpecChange(meta, change.helperImport, change.exportName);
 }
-
-const SPEC_README = `# Living Specs
-
-Current system truth, organized by module:
-
-- [Architecture](architecture/) — boundaries, protocols, and invariants
-- [Domains](domains/) — domain behavior and business rules
-- [UI](ui/) — interaction and presentation contracts
-- [Decisions](decisions/) — durable architectural decisions
-- [Active changes](changes/) — in-flight deltas
-
-Closed changes are archived in Git history via Vasco-Closed trailers, not in an archive folder.
-
-Vasco parses \`"vasco/dsl"\` imports statically; no runtime package is needed.
-For whole-repo \`tsc\` or \`tsgo\` runs, exclude \`specs/\` or map \`"vasco/dsl"\` to a local DSL module.
-`;
 
 const SPEC_CONFIG_TEMPLATE = `import { defineSpecConfig } from "vasco/dsl";
 
@@ -727,16 +720,53 @@ export async function closeSpec(
     );
   }
 
+  // Navigation is not part of the normative integration. Only refresh a
+  // marker-enabled map when a declared durable target differs from HEAD
+  // (including manually integrated/new targets), using its planned content.
+  // Never pass the delta edits or package removal through the doc write guard.
+  const mapBefore = loaded.bundle.files[SPEC_MAP];
+  let mapEdit: TextEdit | undefined;
+  if (
+    mapBefore !== undefined &&
+    hasManagedIndex(mapBefore) &&
+    plan.targets.some((target) => target.after !== loaded.bundle.headFiles?.[target.path])
+  ) {
+    const guard = await loadWriteGuard(root);
+    const paths = new Set([
+      ...(await gitSourcePaths(root)),
+      ...integrated.index.livingSpecs.map((spec) => spec.path),
+    ]);
+    const files = readIndexDocuments(
+      root,
+      [...paths].filter((path) => isDurableSpecPath(path, guard.headConfig, guard.workingConfig)),
+    );
+    for (const target of plan.targets) files.set(target.path, target.after);
+    const after = refreshManagedIndex(
+      SPEC_MAP,
+      mapBefore,
+      files,
+      guard.headConfig,
+      guard.workingConfig,
+    );
+    if (after !== undefined) {
+      mapEdit = { path: SPEC_MAP, before: mapBefore, after };
+      await guard.assertCurrent();
+      guard.assertSafe([mapEdit]);
+    }
+  }
+
   if ((await headCommit(root)) !== checkpointCommit)
     throw new Error("HEAD changed during close; re-run check.");
   if (readRepoText(root, SPEC_CONFIG_PATH) !== loaded.bundle.files[SPEC_CONFIG_PATH])
     throw new Error("Spec configuration changed during close; re-run check.");
+  const mapEdits = mapEdit === undefined ? [] : [mapEdit];
   assertSnapshots(root, [
     ...plan.targets,
+    ...mapEdits,
     { path: change.markdownPath, before: change.text, after: change.text },
     { path: change.metadataPath, before: change.metadataText, after: change.metadataText },
   ]);
-  const applied = applyTextEdits(root, plan.edits);
+  const applied = applyTextEdits(root, [...plan.edits, ...mapEdits]);
   try {
     const result = await runGit(
       [

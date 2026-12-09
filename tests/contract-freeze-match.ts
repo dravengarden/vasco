@@ -1,14 +1,15 @@
-// Only Waves 1a/1b/2's explicitly declared additions are allowed. Adjust the expected
+// Only Waves 1a/1b/2/3's explicitly declared additions are allowed. Adjust the expected
 // observation, not the actual output: missing/reordered baseline entries,
 // duplicate additions, unexpected new fields, and all other drift still fail.
 import { record, type CliContract, type FrozenScenario } from "./contract-freeze-support.ts";
 
-const ADDITIVE_FEATURES = ["cli-schema-v1", "doc-graph-v1", "doc-index-v1"];
-const ADDITIVE_COMMANDS = ["schema", "doc", "check"];
+const ADDITIVE_FEATURES = ["cli-schema-v1", "doc-graph-v1", "doc-index-v1", "check-fix-v1"];
+const ADDITIVE_COMMANDS = ["schema", "doc", "check", "fix"];
 const ADDITIVE_HELP_LINES = [
   "  schema        Inspect the machine-readable CLI command registry",
   "  doc           Explore repository Markdown and specification references",
   "  check         Check specification and documentation hygiene across the repository",
+  "  fix           Refresh managed documentation indexes and normalize safe Markdown whitespace",
 ];
 const SPEC_CHECK_USAGE =
   "vasco spec check [--base=<ref>] [--strict] [--fix-anchors] [--json | --format=json|table] [--include-text]";

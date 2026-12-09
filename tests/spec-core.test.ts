@@ -14,6 +14,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { gitReadOut, runReadOnlyGit, runReadOnlyGitBytes } from "../src/core/git.ts";
+import { AUTO_INDEX_START, AUTO_INDEX_END, SPEC_MAP } from "../src/doc/auto-index.ts";
+import { scanMarkdown as scanDocMarkdown } from "../src/doc/scanner.ts";
+import { loadWriteGuard } from "../src/doc/write-guard.ts";
+import { applyTextEdits } from "../src/spec/edits.ts";
 import { hasDiagnosticErrors, type Diagnostic } from "../src/dsl/diagnostics.ts";
 import {
   SPEC_CHANGE_ID_PATTERN,
@@ -1016,6 +1020,8 @@ describe("SDD lifecycle on real Git repositories", () => {
         "specs/",
       ])
         expect(read(root, readme)).toContain(note);
+      expect(read(root, readme)).toContain(AUTO_INDEX_START + "\n" + AUTO_INDEX_END);
+      expect(scanDocMarkdown(read(root, readme)).autoIndexSpans.length).toBe(1);
       expect(initSpecs(root).created).toEqual([]);
       expect(indexSpecs(root)).toEqual({
         index: { config: parsed.config, livingSpecs: [], changes: [] },
@@ -1097,6 +1103,7 @@ describe("SDD lifecycle on real Git repositories", () => {
     await withRepo(async (root) => {
       expect(initSpecs(root).created.length).toBe(12);
       expect(initSpecs(root).created).toEqual([]);
+      const map = read(root, SPEC_MAP);
       for (const [kind, template] of Object.entries(BUILTIN_SPEC_TEMPLATES)) {
         const change = await newSpec(root, "draft-" + kind, { kind, now: CREATED, refs: [] });
         expect(SPEC_CHANGE_ID_PATTERN.test(change.meta.id)).toBe(true);
@@ -1108,6 +1115,7 @@ describe("SDD lifecycle on real Git repositories", () => {
         expect(change.text).toBe(template.replace("{{title}}", change.meta.title));
       }
       expect(indexSpecs(root).index.changes.length).toBe(5);
+      expect(read(root, SPEC_MAP)).toBe(map);
       noErrors(await checkSpecs(root, { now: CREATED }));
       optionalKind(root);
       const custom = await newSpec(root, "explore", { kind: "experiment", now: CREATED });
@@ -1303,7 +1311,8 @@ describe("SDD lifecycle on real Git repositories", () => {
       write(root, TARGET, INTEGRATED);
       noErrors(await checkSpecs(root, { now: CREATED }));
       const manual = await closeSpec(root, draft.meta.id, { now: CREATED });
-      expect(manual.appliedPaths).toEqual([]);
+      expect(manual.appliedPaths).toEqual([SPEC_MAP]);
+      expect(read(root, SPEC_MAP)).toContain("[Behavior](domains/behavior.md)");
       expect(read(root, TARGET)).toBe(INTEGRATED);
       const closing = commit(root, "Manual integration", manual.trailer);
       expect((await specHistory(root, draft.meta.id)).closingCommit).toBe(closing);
@@ -1649,6 +1658,255 @@ describe("additional governance and read-only invariants", () => {
       const closed = await closeSpec(root, draft.meta.id, { now: CREATED });
       commit(root, "Close with override", closed.trailer);
       noErrors(await checkDiff(root, `${checkpoint}..HEAD`));
+    });
+  });
+});
+
+describe("document write guard and transactional spec map", () => {
+  test("guard proves requirement blocks and all approval digests, with non-spec writes independent", async () => {
+    await withRepo(async (root) => {
+      const legacy = "docs/legacy.md";
+      const fresh = "docs/fresh.md";
+      const ordinary = "docs/guide.md";
+      const config = "specs/vasco-spec.ts";
+      write(
+        root,
+        config,
+        configText({ version: 1, areas: { example: { paths: [], specs: [legacy] } } }),
+      );
+      write(root, legacy, OLD);
+      write(root, fresh, OLD);
+      write(root, ordinary, "# Guide\n");
+      write(root, SPEC_MAP, "# Map\n");
+      for (const [path, source] of Object.entries(packageFiles(META, MODIFIED)))
+        write(root, path, source);
+      const approved = await approveFixture(root, ID);
+      commit(root, "Checkpoint");
+      write(
+        root,
+        config,
+        configText({ version: 1, areas: { example: { paths: [], specs: [fresh] } } }),
+      );
+      const guard = await loadWriteGuard(root, true);
+      expect(guard.isProtected(legacy)).toBe(true);
+      expect(guard.isProtected(fresh)).toBe(true);
+      expect(guard.isProtected(SPEC_MAP)).toBe(false);
+      expect(guard.isProtected(DIR + "/evidence.txt")).toBe(true);
+      await guard.assertCurrent();
+
+      const edit = {
+        path: legacy,
+        before: OLD,
+        after: OLD.replace("# Behavior", "# Editorial title"),
+      };
+      const standard = await loadWriteGuard(root);
+      expect(() => standard.assertSafe([edit])).toThrow("editorial opt-in");
+      guard.assertSafe([edit]); // change outside requirements is allowed
+      guard.assertSafe([
+        { path: ordinary, before: "# Guide\n", after: undefined },
+        { path: "docs/renamed-guide.md", before: undefined, after: "# Guide\n" },
+      ]);
+      expect(() => guard.assertSafe([{ path: legacy, before: OLD, after: undefined }])).toThrow(
+        "editorial opt-in",
+      );
+      for (const after of [
+        OLD.replace("Old contract.", "New contract."),
+        "# Empty\n",
+        OLD + "\n### req-234567: Addition\nAdded requirement.\n",
+        OLD.replace(REQ, "req-234567"),
+      ])
+        expect(() => guard.assertSafe([{ ...edit, after }])).toThrow(
+          "canonical requirement blocks",
+        );
+      expect(() =>
+        guard.assertSafe([
+          { path: DIR + "/spec.md", before: approved.text, after: approved.text + "\n" },
+        ]),
+      ).toThrow("change packages");
+      expect(() =>
+        guard.assertSafe([
+          {
+            path: DIR + "/spec.ts",
+            before: approved.metadataText,
+            after: approved.metadataText + "\n",
+          },
+        ]),
+      ).toThrow("spec metadata");
+
+      // Simulate a concurrent substantive package edit after the guard
+      // captured its approval baselines. Canonical comparison, not the
+      // mere presence of an approval receipt, must detect this drift.
+      write(
+        root,
+        approved.markdownPath,
+        approved.text.replace("New contract.", "Drifted contract."),
+      );
+      expect(() => guard.assertSafe([edit])).toThrow("canonical digest would not be preserved");
+      expect(() => guard.apply([edit])).toThrow("canonical digest would not be preserved");
+      expect(read(root, legacy)).toBe(OLD);
+      guard.apply([{ path: ordinary, before: "# Guide\n", after: "# Guide updated\n" }]);
+      expect(read(root, ordinary)).toBe("# Guide updated\n");
+      // Canonically equivalent package bytes do not change its digest, and
+      // the guard must never repair or rewrite those exact checkpoint bytes.
+      write(root, approved.markdownPath, approved.text + "\n");
+      guard.apply([edit]);
+      expect(read(root, legacy)).toBe(edit.after);
+      expect(read(root, approved.markdownPath)).toBe(approved.text + "\n");
+      expect(canonicalSpecDigest(read(root, approved.markdownPath), approved.meta)).toBe(
+        approved.digest,
+      );
+    });
+  });
+
+  test("guard fails closed on invalid config, stale snapshots and symlink ancestors", async () => {
+    await withRepo(async (root) => {
+      const config = "specs/vasco-spec.ts";
+      const path = "docs/guide.md";
+      const before = "# Guide\n";
+      write(root, config, configText({ version: 1 }));
+      write(root, path, before);
+      commit(root, "Baseline");
+      const guard = await loadWriteGuard(root);
+      write(root, path, "# Concurrent edit\n");
+      expect(() => guard.assertSafe([{ path, before, after: "# Updated\n" }])).toThrow(
+        "changed since inspection",
+      );
+      write(root, "elsewhere/guide.md", before);
+      symlinkSync(join(root, "elsewhere"), join(root, "docs/linked"));
+      expect(() =>
+        guard.assertSafe([{ path: "docs/linked/guide.md", before, after: "# Updated\n" }]),
+      ).toThrow(/symlink/i);
+      expect(() =>
+        guard.assertSafe([{ path: "docs/linked/new.md", before: undefined, after: "# New\n" }]),
+      ).toThrow(/symlink/i);
+      write(root, config, "invalid config\n");
+      await expect(guard.assertCurrent()).rejects.toThrow("Spec config changed");
+      await expect(loadWriteGuard(root)).rejects.toThrow("invalid config");
+      commit(root, "Invalid baseline config");
+      write(root, config, configText({ version: 1 }));
+      await expect(loadWriteGuard(root)).rejects.toThrow("invalid config");
+    });
+  });
+
+  test("snapshot-checked creation and replacement transaction rolls back independently on failure", async () => {
+    await withRepo(async (root) => {
+      const index = "docs/INDEX.md";
+      write(root, index, "# Before\n");
+      // Both creation snapshots are initially absent; creating the first
+      // as a regular file makes the second's parent invalid. All earlier
+      // writes must be rolled back without removing unrelated files.
+      expect(() =>
+        applyTextEdits(root, [
+          { path: index, before: "# Before\n", after: "# After\n" },
+          { path: "docs/new.md", before: undefined, after: "# New\n" },
+          { path: "docs/new.md/child.md", before: undefined, after: "# Child\n" },
+        ]),
+      ).toThrow("Non-directory ancestor");
+      expect(read(root, index)).toBe("# Before\n");
+      expect(existsSync(join(root, "docs/new.md"))).toBe(false);
+    });
+  });
+
+  test("close applies normative deltas and refreshes the managed map in the same rollback transaction", async () => {
+    await withRepo(async (root) => {
+      seed(root);
+      const adr = "specs/decisions/adr-123456-example.md";
+      const adrBefore = "---\ndescription: Durable rationale\ncategory: decisions\n---\n# Choice\n";
+      write(root, adr, adrBefore);
+      const map =
+        "# Handwritten map\r\n\r\n" +
+        AUTO_INDEX_START +
+        "\r\n[Old](old.md)\r\n" +
+        AUTO_INDEX_END +
+        "\r\n\r\nManual note.\r\n";
+      write(root, SPEC_MAP, map);
+      commit(root, "Durable baseline", "Vasco-Editorial: Baseline map and ADR");
+      const draft = await newSpec(root, "integrate", {
+        kind: "bug",
+        targets: [TARGET, adr],
+        now: CREATED,
+      });
+      expect(read(root, SPEC_MAP)).toBe(map);
+      const initialized = await deltaInit(root, draft.meta.id, [REQ], { now: CREATED });
+      write(root, draft.markdownPath, initialized.text.replace("Old contract.", "New contract."));
+      const approved = await approveFixture(root, draft.meta.id);
+      const other = await newSpec(root, "unrelated", { kind: "other", now: CREATED });
+      const checkpoint = commit(root, "Approved checkpoint");
+      // An already-integrated ADR title edit must be visible in the catalog.
+      write(root, adr, adrBefore.replace("# Choice", "# Updated choice"));
+      const lock = join(root, ".git/index.lock");
+      writeFileSync(lock, "simulated git rm lock contention", "utf8");
+      try {
+        await expect(closeSpec(root, draft.meta.id, { apply: true, now: CREATED })).rejects.toThrow(
+          "git rm failed",
+        );
+        expect(read(root, TARGET)).toBe(OLD);
+        expect(read(root, SPEC_MAP)).toBe(map);
+        expect(read(root, adr)).toBe(adrBefore.replace("# Choice", "# Updated choice"));
+        expect(read(root, draft.markdownPath)).toBe(approved.text);
+        expect(read(root, draft.metadataPath)).toBe(approved.metadataText);
+        expect(read(root, other.markdownPath)).toBe(other.text);
+        expect(read(root, other.metadataPath)).toBe(other.metadataText);
+        expect(git(root, "diff", "--cached", "--name-only")).toBe("");
+      } finally {
+        rmSync(lock, { force: true });
+      }
+      const closed = await closeSpec(root, draft.meta.id, { apply: true, now: CREATED });
+      expect(closed.checkpointCommit).toBe(checkpoint);
+      expect(closed.appliedPaths).toEqual([TARGET, SPEC_MAP]);
+      expect(read(root, TARGET)).toBe(INTEGRATED);
+      expect(existsSync(join(root, draft.dir))).toBe(false);
+      const refreshed = read(root, SPEC_MAP);
+      expect(refreshed.startsWith("# Handwritten map\r\n\r\n" + AUTO_INDEX_START + "\r\n")).toBe(
+        true,
+      );
+      expect(refreshed.endsWith(AUTO_INDEX_END + "\r\n\r\nManual note.\r\n")).toBe(true);
+      expect(refreshed).toContain("[Behavior](domains/behavior.md)");
+      expect(refreshed).toContain(
+        "[Updated choice](decisions/adr-123456-example.md) — Durable rationale",
+      );
+      expect(refreshed).not.toContain(draft.meta.id);
+      expect(refreshed).not.toContain(other.meta.id);
+      expect(refreshed).not.toContain("old.md");
+      expect(read(root, other.markdownPath)).toBe(other.text);
+      expect(read(root, other.metadataPath)).toBe(other.metadataText);
+      commit(root, "Integrated", closed.trailer);
+      expect((await specHistory(root, draft.meta.id)).change.digest).toBe(approved.digest);
+      noErrors(await checkDiff(root, checkpoint + "..HEAD"));
+    });
+  });
+
+  test("close never refreshes markerless maps or repairs an opted-in map when durable targets did not change", async () => {
+    await withRepo(async (root) => {
+      seed(root);
+      const markerless = "# Custom map\r\n\r\nManual text.\r\n";
+      write(root, SPEC_MAP, markerless);
+      const draft = await newSpec(root, "integrate", {
+        kind: "bug",
+        targets: [TARGET],
+        now: CREATED,
+      });
+      const initialized = await deltaInit(root, draft.meta.id, [REQ], { now: CREATED });
+      write(root, draft.markdownPath, initialized.text.replace("Old contract.", "New contract."));
+      await approveFixture(root, draft.meta.id);
+      commit(root, "Approved checkpoint");
+      const closed = await closeSpec(root, draft.meta.id, { apply: true, now: CREATED });
+      expect(closed.appliedPaths).toEqual([TARGET]);
+      expect(read(root, SPEC_MAP)).toBe(markerless);
+      commit(root, "Close", closed.trailer);
+      const stale =
+        "# Still stale\n\n" + AUTO_INDEX_START + "\n[Old](gone.md)\n" + AUTO_INDEX_END + "\n";
+      write(root, SPEC_MAP, stale);
+      const noDelta = await newSpec(root, "no-delta", {
+        kind: "other",
+        targets: [TARGET],
+        now: CREATED,
+      });
+      await approveFixture(root, noDelta.meta.id);
+      commit(root, "Approved unchanged target");
+      const unchanged = await closeSpec(root, noDelta.meta.id, { now: CREATED });
+      expect(unchanged.appliedPaths).toEqual([]);
+      expect(read(root, SPEC_MAP)).toBe(stale);
     });
   });
 });

@@ -40,6 +40,15 @@ export type DocScope = "specs" | "docs";
 export type DocStatus = "draft" | "current" | "deprecated" | "historical";
 export type DocSearchRegion = "headings" | "requirements" | "frontmatter" | "body";
 
+/** Durable Living Specs (including ADRs) under either path registration. */
+export function isDurableSpecPath(
+  path: string,
+  headConfig: SpecConfig,
+  workingConfig: SpecConfig,
+): boolean {
+  return isLivingSpecPath(path, headConfig) || isLivingSpecPath(path, workingConfig);
+}
+
 /** The transitional Spec Set cannot shrink just by editing the working config.
  * The map is navigation, not normative content, under either configuration.
  */
@@ -50,9 +59,7 @@ export function isSpecSetPath(
 ): boolean {
   return (
     path !== "specs/README.md" &&
-    (isLivingSpecPath(path, headConfig) ||
-      isLivingSpecPath(path, workingConfig) ||
-      path.startsWith(SPEC_CHANGES_DIR + "/"))
+    (isDurableSpecPath(path, headConfig, workingConfig) || path.startsWith(SPEC_CHANGES_DIR + "/"))
   );
 }
 

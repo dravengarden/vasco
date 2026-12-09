@@ -1,11 +1,24 @@
 // Non-destructive Markdown edits and snapshot-checked multi-file replacements.
-import { readRepoText, replaceRepoText } from "./filesystem.ts";
+import { rmSync } from "node:fs";
+import { join } from "node:path";
+import { createRepoText, readRepoText, replaceRepoText } from "./filesystem.ts";
 import { markdownLines, scanMarkdown } from "./markdown.ts";
 
-export interface TextEdit {
+export interface FileEdit {
   readonly path: string;
-  readonly before: string;
+  /** Undefined reserves an absent file for creation (not an empty file). */
+  readonly before: string | undefined;
+  /** Undefined describes removal in a prospective write-safety plan. */
+  readonly after: string | undefined;
+}
+
+/** Transactions in this module currently create or replace files only. */
+export interface TextWrite extends FileEdit {
   readonly after: string;
+}
+
+export interface TextEdit extends TextWrite {
+  readonly before: string;
 }
 
 export interface LineEdit {
@@ -68,7 +81,7 @@ export function appendDeltaBlocks(text: string, blocks: readonly string[]): stri
   return editMarkdown(text, [{ start: end, end, replacement }]);
 }
 
-export function assertSnapshots(root: string, edits: readonly TextEdit[]): void {
+export function assertSnapshots(root: string, edits: readonly FileEdit[]): void {
   for (const edit of edits) {
     if (readRepoText(root, edit.path) !== edit.before)
       throw new Error(`Spec file changed since inspection: ${edit.path}.`);
@@ -76,19 +89,35 @@ export function assertSnapshots(root: string, edits: readonly TextEdit[]): void 
 }
 
 /** Roll back only our still-identical edits on failure, never concurrent user edits. */
-export function rollbackEdits(root: string, applied: readonly TextEdit[]): void {
+export function rollbackEdits(root: string, applied: readonly TextWrite[]): void {
+  const failed: string[] = [];
   for (const edit of [...applied].toReversed()) {
-    replaceRepoText(root, edit.path, edit.after, edit.before);
+    try {
+      if (edit.before === undefined) {
+        if (readRepoText(root, edit.path) !== edit.after)
+          throw new Error(`File changed since creation: ${edit.path}.`);
+        rmSync(join(root, edit.path));
+      } else replaceRepoText(root, edit.path, edit.after, edit.before);
+    } catch {
+      // A concurrent edit to one target must not prevent rolling back the
+      // other targets in the transaction.
+      failed.push(edit.path);
+    }
   }
+  if (failed.length > 0) throw new Error(`Could not safely roll back: ${failed.join(", ")}.`);
 }
 
-export function applyTextEdits(root: string, edits: readonly TextEdit[]): readonly TextEdit[] {
+export function applyTextEdits<T extends TextWrite>(
+  root: string,
+  edits: readonly T[],
+): readonly T[] {
   assertSnapshots(root, edits);
-  const applied: TextEdit[] = [];
+  const applied: T[] = [];
   try {
     for (const edit of edits) {
       if (edit.before === edit.after) continue;
-      replaceRepoText(root, edit.path, edit.before, edit.after);
+      if (edit.before === undefined) createRepoText(root, edit.path, edit.after);
+      else replaceRepoText(root, edit.path, edit.before, edit.after);
       applied.push(edit);
     }
     return applied;

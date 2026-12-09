@@ -23,6 +23,7 @@ import {
 } from "./cli/registry.ts";
 import { runSchema } from "./cli/schema.ts";
 import { runDoc } from "./cli/doc.ts";
+import { runDocNew, runFix } from "./cli/doc-write.ts";
 import { runCheck, runCheckAnchors, printAdvisories } from "./cli/check.ts";
 import { validateWorkspace } from "./cli/validate.ts";
 import type { Advisory } from "./dsl/diagnostics.ts";
@@ -95,6 +96,7 @@ const FEATURES = [
   "cli-schema-v1",
   "doc-graph-v1",
   "doc-index-v1",
+  "check-fix-v1",
 ] as const;
 
 // Diagnostics were already emitted; unwind to the stdio drain instead of
@@ -1180,7 +1182,9 @@ const COMMAND_HANDLERS = {
   "doc show": runDoc,
   "doc find": runDoc,
   "doc refs": runDoc,
+  "doc new": runDocNew,
   check: runCheck,
+  fix: runFix,
 } satisfies Readonly<Record<CommandRoute, CliHandler>>;
 
 export async function runCli(argv: readonly string[]): Promise<number> {

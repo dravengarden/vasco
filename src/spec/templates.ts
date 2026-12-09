@@ -110,3 +110,22 @@ export function loadSpecTemplate(root: string, config: SpecConfig, values: Templ
   );
   return expanded.endsWith("\n") ? expanded : expanded + "\n";
 }
+
+export const SPEC_README = `# Living Specs
+
+Current system truth, organized by module:
+
+- [Architecture](architecture/) — boundaries, protocols, and invariants
+- [Domains](domains/) — domain behavior and business rules
+- [UI](ui/) — interaction and presentation contracts
+- [Decisions](decisions/) — durable architectural decisions
+- [Active changes](changes/) — in-flight deltas
+
+<!-- vasco:auto-index:start -->
+<!-- vasco:auto-index:end -->
+
+Closed changes are archived in Git history via Vasco-Closed trailers, not in an archive folder.
+
+Vasco parses \`"vasco/dsl"\` imports statically; no runtime package is needed.
+For whole-repo \`tsc\` or \`tsgo\` runs, exclude \`specs/\` or map \`"vasco/dsl"\` to a local DSL module.
+`;

@@ -20,11 +20,11 @@ import {
   type DocGraph,
   type DocumentNode,
 } from "./graph.ts";
+import { DOC_INDEX, SPEC_MAP } from "./auto-index.ts";
 import { decodeDestination, scanHtmlAnchors } from "./inline.ts";
 import { parseLineAnchor, type DocLink } from "./scanner.ts";
 
-export const DOC_INDEX = "docs/INDEX.md";
-const SPEC_MAP = "specs/README.md";
+export { DOC_INDEX } from "./auto-index.ts";
 const LINE_BUDGET = 150;
 
 export interface DocFindings {
@@ -315,7 +315,8 @@ export function checkDocIndex(graph: DocGraph, links: readonly LinkCheck[]): Doc
   };
   if (index !== undefined) cover(DOC_INDEX, (doc) => isDocsPage(doc.file));
   const map = graph.documents.get(SPEC_MAP);
-  if (map !== undefined && isSpecMap(map)) cover(SPEC_MAP, (doc) => doc.scope === "specs");
+  if (map !== undefined && isSpecMap(map))
+    cover(SPEC_MAP, (doc) => doc.kind === "living" || doc.kind === "adr");
   for (const doc of graph.documents.values())
     if (isIndex(doc) && doc.ast.lineCount > LINE_BUDGET)
       advisories.push(budget(doc, "INDEX_OVER_LINE_BUDGET"));
