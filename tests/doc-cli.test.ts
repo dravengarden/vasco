@@ -38,7 +38,7 @@ function find(sandbox: Sandbox, ...filters: string[]): DocFindResult["matches"] 
 }
 
 describe("read-only doc CLI", () => {
-  test("schema/version retain the four read-only leaves alongside doc new; human and JSON are supported", () => {
+  test("schema/version retain the four read-only leaves alongside doc new and mv; human and JSON are supported", () => {
     withSandbox({ setup: "repo", files: FILES }, (sandbox) => {
       const version = sandbox.invoke({ argv: ["version", "--format=json"] });
       expect(version.code).toBe(0);
@@ -52,10 +52,18 @@ describe("read-only doc CLI", () => {
       expect(group.mutates).toBe(true);
       expect(group.confirmation).toBe("none");
       const leaves = (group.subcommands as unknown[]).map(record);
-      expect(leaves.map((leaf) => leaf.name)).toEqual(["outline", "show", "find", "refs", "new"]);
+      expect(leaves.map((leaf) => leaf.name)).toEqual([
+        "outline",
+        "show",
+        "find",
+        "refs",
+        "new",
+        "mv",
+      ]);
       for (const leaf of leaves) {
-        expect(leaf.mutates).toBe(leaf.name === "new");
-        expect(leaf.confirmation).toBe(leaf.name === "new" ? "dry_run" : "none");
+        const writes = leaf.name === "new" || leaf.name === "mv";
+        expect(leaf.mutates).toBe(writes);
+        expect(leaf.confirmation).toBe(writes ? "dry_run" : "none");
         const format = (leaf.flags as unknown[]).map(record).find((flag) => flag.name === "format");
         expect(format?.choices).toEqual(["human", "json"]);
       }

@@ -11,6 +11,7 @@ import {
   scanHtmlAnchors,
   scanInline,
   type InlineLink,
+  type OffsetSpan,
   type References,
 } from "./inline.ts";
 
@@ -28,9 +29,15 @@ export interface DocAnchor extends LineSpan {
   readonly name: string;
 }
 
-export interface DocLink extends LineSpan, Omit<InlineLink, "start" | "end"> {
+export interface DocLink extends LineSpan, Omit<InlineLink, "start" | "end" | "destinationSpan"> {
   /** Percent-decoded display target. Keep destination for URI component splitting. */
   readonly target: string;
+}
+
+/** Writable destination in the original source, not a reference usage.
+ * Offsets are UTF-16 string indices and exclude brackets and titles. */
+export interface MarkdownDestination extends LineSpan, OffsetSpan {
+  readonly destination: string;
 }
 
 export interface DocBody extends LineSpan {
@@ -138,15 +145,18 @@ function endsLiteral(block: Literal, relative: string): boolean {
 interface Atx {
   readonly level: number;
   readonly text: string;
+  readonly offset: number;
 }
 
 function atx(text: string): Atx | undefined {
   const match = /^(#{1,6})(?:[ \t]+(.*)|$)/.exec(text);
   if (match?.[1] === undefined) return undefined;
-  const content = (match[2] ?? "").trimEnd();
+  const raw = match[2] ?? "";
+  const content = raw.trimEnd();
   return {
     level: match[1].length,
     text: (/^#+$/.test(content) ? "" : content.replace(/[ \t]+#+$/, "")).trim(),
+    offset: match[0].length - raw.trimStart().length,
   };
 }
 
@@ -202,8 +212,12 @@ interface LogicalLine {
   readonly text: string;
 }
 
+interface SourceLine extends LogicalLine {
+  readonly offset: number;
+}
+
 interface Block {
-  readonly lines: readonly LogicalLine[];
+  readonly lines: readonly SourceLine[];
   readonly level?: number;
   readonly endLine: number;
 }
@@ -242,14 +256,17 @@ export function parseLineAnchor(fragment: string): LineSpan | undefined {
 }
 
 /** Map logical inline offsets (including newlines) back to original line numbers. */
-function lineMapper(lines: readonly LogicalLine[]): (offset: number) => number {
+function logicalLineMapper(lines: readonly LogicalLine[]): {
+  lineAt(offset: number): number;
+  positionAt(offset: number): number;
+} {
   const starts: number[] = [];
   let position = 0;
   for (const line of lines) {
     starts.push(position);
     position += line.text.length + 1;
   }
-  return (offset) => {
+  const indexAt = (offset: number) => {
     let low = 0;
     let high = starts.length;
     while (low + 1 < high) {
@@ -257,7 +274,16 @@ function lineMapper(lines: readonly LogicalLine[]): (offset: number) => number {
       if ((starts[middle] ?? 0) <= offset) low = middle;
       else high = middle;
     }
-    return lines[low]?.line ?? 1;
+    return low;
+  };
+  return {
+    lineAt: (offset) => lines[indexAt(offset)]?.line ?? 1,
+    positionAt: (offset) => {
+      const index = indexAt(offset);
+      const line = lines[index];
+      if (line === undefined || !("offset" in line)) throw new Error("Missing source position.");
+      return (line as SourceLine).offset + offset - (starts[index] ?? 0);
+    },
   };
 }
 
@@ -284,7 +310,10 @@ function sectionHeadings(
 }
 
 /** Pure documentation scanner; deliberately independent of parseSpecMarkdown. */
-export function scanMarkdown(text: string): MarkdownDocument {
+export function scanMarkdown(
+  text: string,
+  onDestination?: (site: MarkdownDestination) => void,
+): MarkdownDocument {
   const { lines, offsets } = sourceLines(text);
   const frontmatter = parseFrontmatter(lines);
   const definitions: References = new Map();
@@ -294,14 +323,14 @@ export function scanMarkdown(text: string): MarkdownDocument {
   const unclosedFences: LineSpan[] = [];
   const markerStarts: number[] = [];
   let containers: Container[] = [];
-  let paragraph: LogicalLine[] = [];
+  let paragraph: SourceLine[] = [];
   let literal: Literal | undefined;
   let fenceLine = 0;
   let htmlLines: LogicalLine[] | undefined;
 
   const flushHtml = () => {
     if (htmlLines === undefined) return;
-    const lineAt = lineMapper(htmlLines);
+    const { lineAt } = logicalLineMapper(htmlLines);
     for (const anchor of scanHtmlAnchors(htmlLines.map((line) => line.text).join("\n"))) {
       anchors.push({
         name: anchor.name,
@@ -312,11 +341,32 @@ export function scanMarkdown(text: string): MarkdownDocument {
     htmlLines = undefined;
   };
 
+  const sourceLine = (index: number, content: string, offset: number): SourceLine => ({
+    line: index + 1,
+    text: content,
+    offset: (offsets[index] ?? 0) + (index === 0 && text.startsWith("\uFEFF") ? 1 : 0) + offset,
+  });
+
+  function reportDestination(
+    mapper: ReturnType<typeof logicalLineMapper>,
+    site: OffsetSpan & { destination: string; destinationSpan: OffsetSpan },
+  ): void {
+    onDestination?.({
+      destination: site.destination,
+      start: mapper.positionAt(site.destinationSpan.start),
+      end: mapper.positionAt(site.destinationSpan.end),
+      startLine: mapper.lineAt(site.start),
+      endLine: mapper.lineAt(site.end - 1),
+    });
+  }
+
   const flush = (level?: number, endLine?: number) => {
     if (paragraph.length === 0) return false;
+    const mapper = logicalLineMapper(paragraph);
     const consumed = consumeDefinitions(
       paragraph.map((line) => line.text),
       definitions,
+      onDestination === undefined ? undefined : (site) => reportDestination(mapper, site),
     );
     const content = paragraph.slice(consumed);
     if (content.length > 0)
@@ -406,7 +456,10 @@ export function scanMarkdown(text: string): MarkdownDocument {
     }
     // Indented code cannot interrupt a paragraph.
     if (indentWidth(relative) >= 4) {
-      if (paragraph.length > 0) paragraph.push({ line, text: trimIndent(relative) });
+      if (paragraph.length > 0) {
+        const content = trimIndent(relative);
+        paragraph.push(sourceLine(index, content, (lines[index]?.length ?? 0) - content.length));
+      }
       continue;
     }
     const content = trimIndent(relative);
@@ -436,14 +489,23 @@ export function scanMarkdown(text: string): MarkdownDocument {
     const heading = atx(content);
     if (heading) {
       flush();
-      blocks.push({ level: heading.level, lines: [{ line, text: heading.text }], endLine: line });
+      // Container stripping and indentation leave a suffix of the physical
+      // line. ATX additionally removes the opener and optional closing hashes.
+      const start = (lines[index]?.length ?? 0) - content.length + heading.offset;
+      blocks.push({
+        level: heading.level,
+        lines: [sourceLine(index, heading.text, start)],
+        endLine: line,
+      });
       continue;
     }
     if (THEMATIC.test(content)) {
       flush();
       continue;
     }
-    paragraph.push({ line, text: content.trimEnd() });
+    paragraph.push(
+      sourceLine(index, content.trimEnd(), (lines[index]?.length ?? 0) - content.length),
+    );
   }
   flush();
   flushHtml();
@@ -458,14 +520,18 @@ export function scanMarkdown(text: string): MarkdownDocument {
     const startLine = block.lines[0]?.line ?? 1;
     const endLine = block.endLine;
     const inline = scanInline(block.lines.map((line) => line.text).join("\n"), definitions);
-    const lineAt = lineMapper(block.lines);
-    for (const { start, end, ...link } of inline.links)
+    const mapper = logicalLineMapper(block.lines);
+    const { lineAt } = mapper;
+    for (const { start, end, destinationSpan, ...link } of inline.links) {
+      if (destinationSpan !== undefined)
+        reportDestination(mapper, { start, end, destinationSpan, destination: link.destination });
       links.push({
         ...link,
         target: decodeDestination(link.destination),
         startLine: lineAt(start),
         endLine: lineAt(end - 1),
       });
+    }
     for (const anchor of inline.anchors)
       anchors.push({
         name: anchor.name,

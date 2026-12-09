@@ -724,23 +724,28 @@ export function isExternalDocLink(destination: string): boolean {
 
 /** Resolve a local link even when its target does not exist. Deleted paths
  * remain useful edges for changed-file filtering. */
-export function localLink(doc: DocumentNode, link: DocLink): MarkdownReference | undefined {
-  const raw = link.destination;
+export function localDestination(
+  file: string,
+  raw: string,
+): { targetFile: string; fragment?: string } | undefined {
   if (isExternalDocLink(raw)) return undefined;
   const hash = raw.indexOf("#");
   const path = (hash < 0 ? raw : raw.slice(0, hash)).split("?", 1)[0] ?? "";
   const targetFile =
     path === ""
-      ? doc.file
-      : repoPath(decodeDestination(path), doc.file.split("/").slice(0, -1).join("/"), true);
+      ? file
+      : repoPath(decodeDestination(path), file.split("/").slice(0, -1).join("/"), true);
   if (targetFile === undefined) return undefined;
   const fragment = hash < 0 ? "" : decodeDestination(raw.slice(hash + 1));
   return {
-    ...link,
-    file: doc.file,
     targetFile,
     ...(fragment === "" ? {} : { fragment }),
   };
+}
+
+export function localLink(doc: DocumentNode, link: DocLink): MarkdownReference | undefined {
+  const resolved = localDestination(doc.file, link.destination);
+  return resolved === undefined ? undefined : { ...link, file: doc.file, ...resolved };
 }
 
 function fileSelection(selected: Selection): boolean {

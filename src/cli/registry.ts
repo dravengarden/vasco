@@ -970,6 +970,38 @@ export const COMMANDS = [
         notes:
           "Refuses existing paths, symlinks and Spec Set files; never creates indexes implicitly.",
       },
+      {
+        name: "mv",
+        summary: "Move an ordinary Markdown document and transactionally update repository links",
+        mutates: true,
+        confirmation: "dry_run",
+        args: [
+          {
+            name: "old-path",
+            required: true,
+            description: "Existing repository-relative Markdown file",
+          },
+          {
+            name: "new-path",
+            required: true,
+            description: "New repository-relative Markdown file",
+          },
+        ],
+        flags: [
+          dryRunFlag,
+          {
+            name: "plan-digest",
+            type: "string",
+            description: "Require the exact SHA-256 plan digest from a dry run",
+            usage: "[--plan-digest <sha256>]",
+          },
+          docFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes:
+          "Refuses Spec Set paths and protected inbound links; reports remaining literal mentions without editing source code.",
+      },
     ],
   },
   {

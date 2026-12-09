@@ -77,6 +77,7 @@ const EXPECTED = [
   ["doc find", false, "none", "", "text scope area status kind unverified in format"],
   ["doc refs", false, "none", "target", "format"],
   ["doc new", true, "dry_run", "path", "description status category title dry-run format"],
+  ["doc mv", true, "dry_run", "old-path new-path", "dry-run plan-digest format"],
   ["check", false, "none", "", "only changed base strict require-specs format"],
   ["fix", true, "dry_run", "?paths...", "only include-protected dry-run format"],
 ] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];

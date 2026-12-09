@@ -63,13 +63,27 @@ interface ValueEnd {
   readonly end: number;
 }
 
-function readDestination(text: string, start: number): ValueEnd | undefined {
+export interface OffsetSpan {
+  readonly start: number;
+  readonly end: number;
+}
+
+interface DestinationValue extends ValueEnd {
+  /** Destination bytes, excluding optional angle brackets. */
+  readonly span: OffsetSpan;
+}
+
+function readDestination(text: string, start: number): DestinationValue | undefined {
   let i = start;
   if (text[i] === "<") {
     for (i++; i < text.length; i++) {
       if (escapedAt(text, i)) i++;
       else if (text[i] === ">")
-        return { value: unescapeMarkdown(text.slice(start + 1, i)), end: i + 1 };
+        return {
+          value: unescapeMarkdown(text.slice(start + 1, i)),
+          end: i + 1,
+          span: { start: start + 1, end: i },
+        };
       else if (text[i] === "<" || text[i] === "\n") return undefined;
     }
     return undefined;
@@ -85,7 +99,21 @@ function readDestination(text: string, start: number): ValueEnd | undefined {
     } else if (ch.charCodeAt(0) <= 0x20 || ch.charCodeAt(0) === 0x7f) break;
     else if (ch === "<") return undefined;
   }
-  return depth === 0 ? { value: unescapeMarkdown(text.slice(start, i)), end: i } : undefined;
+  return depth === 0
+    ? { value: unescapeMarkdown(text.slice(start, i)), end: i, span: { start, end: i } }
+    : undefined;
+}
+
+/** Split the raw destination at the same path/query/fragment boundary as the
+ * unescaped destination. Preserve the original spelling of the suffix. */
+export function destinationPathEnd(raw: string): number {
+  for (const match of raw.matchAll(
+    /\\([!-/:-@[-`{-~])|&(?:#(?:[xX][\da-fA-F]+|\d+)|[A-Za-z][A-Za-z0-9]*);|[?#]/g,
+  )) {
+    const value = unescapeMarkdown(match[0]);
+    if (value === "#" || value === "?") return match.index;
+  }
+  return raw.length;
 }
 
 function readTitle(text: string, start: number): ValueEnd | undefined {
@@ -106,20 +134,24 @@ interface Destination {
   readonly title?: string;
 }
 
-type ParsedDestination = Destination & { readonly end: number };
+type ParsedDestination = Destination & {
+  readonly end: number;
+  readonly destinationSpan?: OffsetSpan;
+};
 
 function inlineDestination(text: string, start: number): ParsedDestination | undefined {
   if (text[start] !== "(") return undefined;
   const dest = readDestination(text, spaces(text, start + 1));
   if (!dest) return undefined;
   const after = spaces(text, dest.end);
-  if (text[after] === ")") return { destination: dest.value, end: after + 1 };
+  if (text[after] === ")")
+    return { destination: dest.value, end: after + 1, destinationSpan: dest.span };
   if (after === dest.end) return undefined;
   const title = readTitle(text, after);
   if (!title) return undefined;
   const end = spaces(text, title.end);
   return text[end] === ")"
-    ? { destination: dest.value, title: title.value, end: end + 1 }
+    ? { destination: dest.value, title: title.value, end: end + 1, destinationSpan: dest.span }
     : undefined;
 }
 
@@ -129,10 +161,18 @@ function labelKey(text: string): string {
 
 export type References = Map<string, Destination>;
 
+export interface ReferenceDefinition extends Destination, OffsetSpan {
+  readonly destinationSpan: OffsetSpan;
+}
+
 /** Link reference definitions occur at the start of paragraphs, first wins.
  * Return the number of consumed logical lines; forward uses bind afterwards.
  */
-export function consumeDefinitions(lines: readonly string[], definitions: References): number {
+export function consumeDefinitions(
+  lines: readonly string[],
+  definitions: References,
+  onDefinition?: (definition: ReferenceDefinition) => void,
+): number {
   const text = lines.join("\n");
   let start = 0;
   let consumed = 0;
@@ -157,11 +197,12 @@ export function consumeDefinitions(lines: readonly string[], definitions: Refere
       } else if (!nextLine) break;
     } else if (!nextLine) break;
     const key = labelKey(label[1]);
-    if (!definitions.has(key))
-      definitions.set(key, {
-        destination: dest.value,
-        ...(title === undefined ? {} : { title }),
-      });
+    const definition = {
+      destination: dest.value,
+      ...(title === undefined ? {} : { title }),
+    };
+    if (!definitions.has(key)) definitions.set(key, definition);
+    onDefinition?.({ ...definition, start, end, destinationSpan: dest.span });
     consumed += text.slice(start, end).split("\n").length;
     start = end + 1;
   }
@@ -310,6 +351,7 @@ export interface InlineLink extends Destination {
   readonly image?: true;
   readonly start: number;
   readonly end: number;
+  readonly destinationSpan?: OffsetSpan;
 }
 
 export interface InlineAnchor {

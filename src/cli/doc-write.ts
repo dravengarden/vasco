@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import process from "node:process";
 import { fixDocuments, type DocWriteResult, type FixKind } from "../doc/fix.ts";
 import type { DocStatus } from "../doc/graph.ts";
+import { moveDocument, type DocMoveResult } from "../doc/move.ts";
 import { newDocument } from "../doc/new.ts";
 import { WriteConflict } from "../doc/write-guard.ts";
 import { createDiagnostic } from "../dsl/diagnostics.ts";
@@ -128,6 +129,58 @@ export async function runDocNew(invocation: CommandInvocation): Promise<number> 
         ...(strings.category === undefined ? {} : { category: strings.category }),
         ...(strings.title === undefined ? {} : { title: strings.title }),
         dryRun: booleans["dry-run"] === true,
+      }),
+      strings.format === "json",
+    );
+  } catch (error) {
+    return failed(error, strings.format === "json");
+  }
+}
+
+function reportMove(result: DocMoveResult, json: boolean): number {
+  if (json) printJson(result);
+  else {
+    const { move } = result;
+    printTable(
+      result.ok ? (result.dryRun ? "Planned move (dry run)" : "Applied move") : "Refused move",
+      ["from", "to", "method"],
+      [[move.from, move.to, move.method ?? "-"]],
+    );
+    process.stdout.write("plan_digest: " + result.plan_digest + "\n");
+    if (result.edits.length > 0)
+      printTable(
+        result.ok && !result.dryRun ? "Applied edits" : "Planned edits",
+        ["path", "actions"],
+        result.edits.map((edit) => [edit.path, edit.actions.join(", ")]),
+      );
+    if (result.unrewrittenMentions.length > 0)
+      printTable(
+        "Unrewritten literal mentions (inspect manually)",
+        ["file", "line"],
+        result.unrewrittenMentions.map((mention) => [
+          mention.file,
+          mention.line === undefined ? "-" : String(mention.line),
+        ]),
+      );
+    if (result.editorialTrailerHint !== null)
+      process.stdout.write(result.editorialTrailerHint + "\n");
+    if (result.conflicts.length > 0) printDiagnostics(result.conflicts, "table");
+  }
+  return result.ok ? 0 : 1;
+}
+
+export async function runDocMv(invocation: CommandInvocation): Promise<number> {
+  const { strings, booleans, positionals } = invocation.parsed;
+  if (!acceptsPositionals(invocation.command, positionals))
+    return invalid(invocation, "Provide exactly two document paths.", "doc");
+  if (strings.format !== "human" && strings.format !== "json")
+    return invalid(invocation, "Expected --format=human|json.", "doc");
+  try {
+    const root = await resolveSpecRepoRoot(resolve(invocation.root ?? process.cwd()));
+    return reportMove(
+      await moveDocument(root, positionals[0] ?? "", positionals[1] ?? "", {
+        dryRun: booleans["dry-run"] === true,
+        ...(strings["plan-digest"] === undefined ? {} : { planDigest: strings["plan-digest"] }),
       }),
       strings.format === "json",
     );

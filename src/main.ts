@@ -23,7 +23,7 @@ import {
 } from "./cli/registry.ts";
 import { runSchema } from "./cli/schema.ts";
 import { runDoc } from "./cli/doc.ts";
-import { runDocNew, runFix } from "./cli/doc-write.ts";
+import { runDocMv, runDocNew, runFix } from "./cli/doc-write.ts";
 import { runCheck, runCheckAnchors, printAdvisories } from "./cli/check.ts";
 import { validateWorkspace } from "./cli/validate.ts";
 import type { Advisory } from "./dsl/diagnostics.ts";
@@ -1183,6 +1183,7 @@ const COMMAND_HANDLERS = {
   "doc find": runDoc,
   "doc refs": runDoc,
   "doc new": runDocNew,
+  "doc mv": runDocMv,
   check: runCheck,
   fix: runFix,
 } satisfies Readonly<Record<CommandRoute, CliHandler>>;

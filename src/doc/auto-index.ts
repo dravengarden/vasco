@@ -1,7 +1,7 @@
 // Managed navigation contains only durable document metadata. Never render
 // requirements, approval state, active change packages or execution counts.
 import { basename, dirname, relative } from "node:path";
-import type { SpecConfig } from "../dsl/spec-contracts.ts";
+import { isSpecChangePath, type SpecConfig } from "../dsl/spec-contracts.ts";
 import { editMarkdown } from "../spec/edits.ts";
 import { readRepoText } from "../spec/filesystem.ts";
 import { isDurableSpecPath, isMarkdownPath } from "./graph.ts";
@@ -29,10 +29,10 @@ export function markdownLabel(text: string): string {
     .replace(/[\\`*_[\]<>#&!~]/g, "\\$&");
 }
 
-function linkPath(index: string, target: string): string {
+export function encodeLinkPath(path: string): string {
   // Encode individual path segments rather than wrapping destinations in
   // angle brackets, emitting reference links, or using absolute host paths.
-  return relative(dirname(index), target)
+  return path
     .split("/")
     .map((segment) =>
       encodeURIComponent(segment).replace(
@@ -41,6 +41,10 @@ function linkPath(index: string, target: string): string {
       ),
     )
     .join("/");
+}
+
+function linkPath(index: string, target: string): string {
+  return encodeLinkPath(relative(dirname(index), target));
 }
 
 export function hasManagedIndex(source: string): boolean {
@@ -92,13 +96,13 @@ export function refreshManagedIndex(
       "Expected one top-level managed index marker pair.",
     );
 
-  const parent = dirname(index) + "/";
+  const parent = dirname(index) === "." ? "" : dirname(index) + "/";
   const groups = new Map<string, string[]>();
   for (const [path, text] of [...files].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    if (path === index || !isMarkdownPath(path)) continue;
+    if (path === index || !isMarkdownPath(path) || isSpecChangePath(path)) continue;
     if (index === SPEC_MAP) {
       if (!isDurableSpecPath(path, headConfig, workingConfig)) continue;
-    } else if (!path.startsWith(parent) || !isDocsMarkdown(path)) continue;
+    } else if (!path.startsWith(parent)) continue;
 
     const doc = scanMarkdown(text);
     const field = (key: string): string | undefined => {
