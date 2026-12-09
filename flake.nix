@@ -86,6 +86,7 @@
           installCheckPhase = ''
             runHook preInstallCheck
             "$out/bin/vasco" version --format=json | grep -F '"api_version": 2' >/dev/null
+            "$out/bin/vasco" version --format=json | grep -F '"spec-v1"' >/dev/null
             "$out/bin/lattice" version --format=json | grep -F '"api_version": 2' >/dev/null
             "$out/bin/lasso" version --format=json | grep -F '"api_version": 2' >/dev/null
             # Verify Bun startup isolation against hostile checkout bunfig.toml, .env, and BUN_OPTIONS

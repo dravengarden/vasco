@@ -1,7 +1,7 @@
 // Vasco v1 (TypeScript / Bun 1.4.5) — multi-repo Git workspace, Git-guard,
 // state-free worktree hygiene, and inert TS contract CLI.
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import process from "node:process";
 import {
@@ -71,6 +71,7 @@ import {
   WORKTREE_ROOT_ENV,
   type WorktreeRepo,
 } from "./core/worktree.ts";
+import * as spec from "./spec/index.ts";
 import { renderLegacyWorkItemYaml } from "./legacy/yaml.ts";
 
 // Injected via `bun build --define` in Nix packages; defaults identify local dev runs.
@@ -88,6 +89,7 @@ const FEATURES = [
   "validate",
   "doctor",
   "worktree-print-path",
+  "spec-v1",
 ] as const;
 
 const ROOT_COMMANDS = [
@@ -99,6 +101,7 @@ const ROOT_COMMANDS = [
   "project",
   "worktree",
   "work-item",
+  "spec",
   "hook",
 ] as const;
 
@@ -117,6 +120,7 @@ Commands:
   project       Manage registered projects (list, path, add, update, rm, sync-index)
   worktree      Manage canonical task worktrees (create, list, remove, gc)
   work-item     Manage minimal durable work items (list, new, show, path, validate, rm)
+  spec          Manage repository specifications and change packages
   hook          Run built-in agent safety hooks (pre-tool-use)
 
 Global flags:
@@ -1493,6 +1497,261 @@ async function handleWorkItem(
   return 0;
 }
 
+const specOutputFlags: readonly FlagSpec[] = [
+  { name: "json", type: "boolean", description: "Emit JSON" },
+  { name: "format", type: "string", description: "Output format: json or table" },
+];
+const specBaseFlag: FlagSpec = { name: "base", type: "string", description: "Baseline Git ref" };
+
+const specCommands: Readonly<
+  Record<
+    string,
+    {
+      usage: string;
+      min: number;
+      max: number;
+      flags: readonly FlagSpec[];
+      required?: readonly string[];
+    }
+  >
+> = {
+  init: { usage: "", min: 0, max: 0, flags: [] },
+  new: {
+    usage:
+      "<slug> --kind=<kind> [--title=<title>] [--area=<area>]... [--target=<path>]... [--ref=<ref>]...",
+    min: 1,
+    max: 1,
+    required: ["kind"],
+    flags: [
+      { name: "kind", type: "string", description: "Change kind" },
+      { name: "title", type: "string", description: "Change title" },
+      { name: "area", type: "string-list", description: "Affected area" },
+      { name: "target", type: "string-list", description: "Living spec target" },
+      { name: "ref", type: "string-list", description: "Related specification" },
+    ],
+  },
+  "delta-init": { usage: "<chg-id> <req-id>...", min: 2, max: Infinity, flags: [] },
+  index: { usage: "", min: 0, max: 0, flags: specOutputFlags },
+  context: { usage: "<paths...>", min: 1, max: Infinity, flags: specOutputFlags },
+  query: { usage: "<term>", min: 1, max: 1, flags: specOutputFlags },
+  status: { usage: "[--base=<ref>]", min: 0, max: 0, flags: [specBaseFlag, ...specOutputFlags] },
+  approve: {
+    usage: "<chg-id> --digest=<sha256:...> [--by=<actor>]",
+    min: 1,
+    max: 1,
+    required: ["digest"],
+    flags: [
+      { name: "digest", type: "string", description: "Explicitly reviewed digest" },
+      { name: "by", type: "string", description: "Approver identity" },
+    ],
+  },
+  amend: {
+    usage: "<chg-id> --reason=<why>",
+    min: 1,
+    max: 1,
+    required: ["reason"],
+    flags: [{ name: "reason", type: "string", description: "Amendment reason" }],
+  },
+  close: {
+    usage: "<chg-id> [--apply]",
+    min: 1,
+    max: 1,
+    flags: [
+      { name: "apply", type: "boolean", description: "Integrate delta mechanically" },
+      ...specOutputFlags,
+    ],
+  },
+  history: { usage: "<chg-id>", min: 1, max: 1, flags: specOutputFlags },
+  check: {
+    usage: "[--base=<ref>] [--strict] [--fix-anchors]",
+    min: 0,
+    max: 0,
+    flags: [
+      specBaseFlag,
+      { name: "strict", type: "boolean", description: "Fail on warnings" },
+      { name: "fix-anchors", type: "boolean", description: "Repair relocated anchors" },
+      ...specOutputFlags,
+    ],
+  },
+  "check-diff": { usage: "<range>", min: 1, max: 1, flags: specOutputFlags },
+  "eval-bundle": {
+    usage: "--stdin",
+    min: 0,
+    max: 0,
+    flags: [
+      { name: "stdin", type: "boolean", description: "Read preloaded JSON bundle from stdin" },
+    ],
+  },
+  audit: { usage: "", min: 0, max: 0, flags: specOutputFlags },
+};
+
+function specUsage(sub: string, command: (typeof specCommands)[string]): string {
+  if (!command) return "";
+  return `vasco spec ${sub}${command.usage ? " " + command.usage : ""}${command.flags.includes(specOutputFlags[0]!) ? " [--json | --format=json|table]" : ""}`;
+}
+
+async function handleSpec(
+  explicitRoot: string | undefined,
+  argv: readonly string[],
+): Promise<number> {
+  const sub = argv[0];
+  if (!sub || sub === "--help" || sub === "-h") {
+    process.stdout.write(
+      "Usage (global --root <dir> supported):\n" +
+        Object.entries(specCommands)
+          .map(([name, command]) => "  " + specUsage(name, command))
+          .join("\n") +
+        "\n",
+    );
+    return 0;
+  }
+  const command = Object.hasOwn(specCommands, sub) ? specCommands[sub] : undefined;
+  const invalid = (
+    message: string,
+    code = "INVALID_SPEC_ARGUMENT",
+    suggestion?: string,
+  ): number => {
+    printDiagnostics(
+      [
+        createDiagnostic({
+          code,
+          file: "<argv>",
+          message,
+          ...(suggestion === undefined ? {} : { didYouMean: suggestion }),
+          fix: command ? `Use \`${specUsage(sub, command)}\`.` : "Run `vasco spec --help`.",
+        }),
+      ],
+      "table",
+    );
+    return 2;
+  };
+  if (!command)
+    return invalid(
+      `Unknown spec subcommand: ${sub}`,
+      "UNKNOWN_COMMAND",
+      didYouMean(sub, Object.keys(specCommands)),
+    );
+  const parsed = parseFlags(argv.slice(1), command.flags, `vasco spec ${sub}`);
+  if (!parsed.ok) {
+    printDiagnostics(parsed.diagnostics, "table");
+    return 2;
+  }
+  const { positionals, strings, booleans, lists, helpRequested } = parsed.parsed;
+  if (helpRequested) {
+    process.stdout.write(
+      `Usage: ${specUsage(sub, command)}\n` +
+        command.flags.map((flag) => `  --${flag.name}  ${flag.description}`).join("\n") +
+        "\n",
+    );
+    return 0;
+  }
+  if (positionals.length < command.min || positionals.length > command.max)
+    return invalid("Incorrect number of positional arguments.");
+  for (const flag of command.required ?? []) {
+    if (!strings[flag]) return invalid(`Missing required --${flag}.`);
+  }
+  if (strings.format !== undefined && strings.format !== "json" && strings.format !== "table")
+    return invalid("Expected --format=json or --format=table.");
+  const format =
+    booleans.json || strings.format === "json" || sub === "eval-bundle" ? "json" : "table";
+  const output = (
+    result: object & { readonly diagnostics?: readonly Diagnostic[]; readonly ok?: boolean },
+  ): number => {
+    if (format === "json") printJson(result);
+    else {
+      const rows = Object.entries(result)
+        .filter(([key]) => key !== "diagnostics")
+        .flatMap(([key, value]) =>
+          Array.isArray(value)
+            ? value.map((entry: unknown) => [
+                key,
+                typeof entry === "string" ? entry : JSON.stringify(entry),
+              ])
+            : [[key, typeof value === "string" ? value : JSON.stringify(value)]],
+        );
+      printTable(`spec ${sub}`, ["Field", "Value"], rows);
+      if (result.diagnostics?.length) printDiagnostics(result.diagnostics, format);
+    }
+    return result.ok === false || hasDiagnosticErrors(result.diagnostics ?? []) ? 1 : 0;
+  };
+  try {
+    // This entrypoint deliberately bypasses all workspace and repository discovery.
+    if (sub === "eval-bundle") {
+      if (!booleans.stdin) return invalid("eval-bundle requires --stdin.");
+      return output(spec.evalBundle(JSON.parse(readFileSync(0, "utf8")) as spec.SpecBundle));
+    }
+    const root = await spec.resolveSpecRepoRoot(resolve(explicitRoot ?? process.cwd()));
+    const id = positionals[0] ?? "";
+    const base = strings.base === undefined ? {} : { base: strings.base };
+    switch (sub) {
+      case "init":
+        return output(spec.initSpecs(root));
+      case "new":
+        return output(
+          await spec.newSpec(root, id, {
+            kind: strings.kind ?? "",
+            ...(strings.title === undefined ? {} : { title: strings.title }),
+            areas: lists.area ?? [],
+            targets: lists.target ?? [],
+            refs: lists.ref ?? [],
+          }),
+        );
+      case "delta-init":
+        return output(await spec.deltaInit(root, id, positionals.slice(1)));
+      case "index":
+        return output(spec.indexSpecs(root));
+      case "context":
+        return output(spec.context(root, positionals));
+      case "query":
+        return output(spec.query(root, id));
+      case "status":
+        return output(await spec.specStatus(root, base));
+      case "approve":
+        return output(
+          await spec.approveSpec(root, id, {
+            digest: strings.digest ?? "",
+            ...(strings.by === undefined ? {} : { by: strings.by }),
+          }),
+        );
+      case "amend":
+        return output(spec.amendSpec(root, id, { reason: strings.reason ?? "" }));
+      case "close":
+        return output(await spec.closeSpec(root, id, { apply: booleans.apply === true }));
+      case "history":
+        return output(await spec.specHistory(root, id));
+      case "check":
+        return output(
+          await spec.checkSpecs(root, {
+            ...base,
+            strict: booleans.strict === true,
+            fixAnchors: booleans["fix-anchors"] === true,
+          }),
+        );
+      case "check-diff":
+        return output(await spec.checkDiff(root, id));
+      case "audit":
+        return output(await spec.auditSpecs(root));
+      default:
+        return invalid("Unknown spec subcommand.");
+    }
+  } catch (error) {
+    printDiagnostics(
+      error instanceof spec.SpecOperationError
+        ? error.diagnostics
+        : [
+            createDiagnostic({
+              code: "SPEC_ERROR",
+              file: "<spec>",
+              message: String(error),
+              fix: "Check the input and repository state.",
+            }),
+          ],
+      format,
+    );
+    return 1;
+  }
+}
+
 function handleHook(argv: readonly string[]): number {
   const sub = argv[0];
   if (sub === undefined || sub === "-h" || sub === "--help") {
@@ -1565,6 +1824,8 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       return handleWorktree(root, subArgv);
     case "work-item":
       return handleWorkItem(root, subArgv);
+    case "spec":
+      return handleSpec(root, subArgv);
     case "hook":
       return handleHook(subArgv);
     default: {
