@@ -31,6 +31,7 @@ and AI coding agents.
 - [`contracts/requirements.md`](contracts/requirements.md) — core scope boundaries and invariants
 - [`contracts/agent-runtimes.md`](contracts/agent-runtimes.md) — vendor-neutral multi-agent runtime matrix
 - [`design/instance-patterns.md`](design/instance-patterns.md) — production multi-repo workspace patterns
+- [`design/spec-driven-development.md`](design/spec-driven-development.md) — Vasco SDD core specification & Matrix read-only spec review design
 
 ## Project governance
 
