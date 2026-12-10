@@ -91,9 +91,10 @@ draft Living Specs, pin new tools, or alter existing docs before approval.
 1. Run `vasco spec init` (or scaffold `specs/README.md` and
    `specs/vasco-spec.ts` without modifying root `vasco.config.ts`).
 2. Add the approved module `areas` map matching actual source boundaries,
-   with `bloatLimits` (`maxLines: 300`, `maxReqs: 25`) and
-   `requireSpec: false` initially. For unmigrated areas use `specs: []`
-   until there is a real Living Spec or active target to register.
+   with default `bloatLimits` (`maxLines: 300`, `maxReqs: 25`) and
+   `requireSpec: false` initially. Repositories may tighten these limits
+   in `specs/vasco-spec.ts`. For unmigrated areas use `specs: []` until
+   there is a real Living Spec or active target to register.
 3. If approved, add the Vasco pin to the existing dev shell and commit its
    lockfile; do not replace the owning language toolchain.
 4. Add a concise note to the repo's `AGENTS.md` stating that new specs and
@@ -112,6 +113,8 @@ for each later approved batch:
    before finalizing the spec.
 2. Author concise English Living Specs (`specs/{architecture,domains,ui}/`
    and `specs/decisions/`):
+   - Follow `authoring-for-agents.md` under `paths.conventions` when
+     available; otherwise continue with the repository's guidance.
    - Stay within `bloatLimits` (`maxLines`, `maxReqs`); split large domains
      by cohesion rather than creating monoliths. Register the new files
      in the corresponding area as part of the batch.

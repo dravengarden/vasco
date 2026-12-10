@@ -26,6 +26,8 @@ conventions and the verified examples when they fit the project's needs.
   exploration.
 - [Documentation index convention](documentation-index.md) — canonical
   navigation, reachability, and validation.
+- [Authoring for agents](authoring-for-agents.md) — high-signal guidance
+  and structured requirements.
 
 ## Knowledge and automation
 
