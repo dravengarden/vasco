@@ -9,7 +9,9 @@ manager. Their specs and relevant executable gates are tested by Vasco CI.
 | [Single repository (TypeScript)](single-repo-ts/AGENTS.md) | Nix dev shell, offline typechecking, lint, format, tests, Living Specs |
 | [Single repository (Rust)](single-repo-rust/AGENTS.md) | Pinned Rust shell, standard-library-only crate, locked offline checks |
 | [Single Git monorepo](single-git-monorepo/AGENTS.md) | One root spec tree, per-package areas and selective enforcement |
-| [Multi-repository workspace](multi-repo-workspace/AGENTS.md) | Independent registered child repos and cross-repo spec references |
+| [Multi-repository workspace](multi-repo-workspace/README.md) | Independent child repos, live cross-repo refs, and child-first closure |
+| [Polyglot monorepo](polyglot-monorepo/README.md) | Unified specs and lexical anchors across five language toolchains |
+| [Brownfield progressive migration](brownfield-progressive-migration/README.md) | Legacy docs, staged enforcement, aliases, decisions, and honest audit gaps |
 | [Spec lifecycle](spec-lifecycle/README.md) | Living Specs, alias, ADR, and digest-bound change lifecycle |
 
 ## Use a writable copy
@@ -89,5 +91,7 @@ unmigrated tool with enforcement still off. Enable it gradually as evidence
 and the owning gate become reliable: it warns about multi-file or contract
 changes without a matching active change, and `vasco spec check --strict`
 turns warnings into failures. Run `vasco spec audit` for outstanding gaps.
+The [brownfield specimen](brownfield-progressive-migration/README.md) shows
+this migration with retained docs, a compatibility decision, and an audit gap.
 Do not invent anchors, or enable strict enforcement repo-wide merely
 because the scaffold exists.

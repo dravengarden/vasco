@@ -14,7 +14,12 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import type { DocFindResult, DocOutline, DocShow, DocRefsResult } from "../src/doc/graph.ts";
-import type { CheckSpecResult, SpecQueryResult } from "../src/spec/index.ts";
+import type {
+  CheckAnchorsResult,
+  CheckSpecResult,
+  EvalBundleResult,
+  SpecQueryResult,
+} from "../src/spec/index.ts";
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const examples = join(kit, "examples");
@@ -199,6 +204,11 @@ test("multi-repo-workspace: registry and actual child repositories resolve cross
     const core = join(root, "projects/core");
     const app = join(root, "projects/app");
     const metadata = "specs/changes/chg-m3n4p5-check-core-interface/spec.ts";
+    const umbrella = "chg-w1s2t3";
+    const coreId = "chg-c1d2e3";
+    const appId = "chg-m3n4p5";
+    refreshDraft(root, "specs/changes/chg-w1s2t3-verify-greeting-boundary/spec.ts");
+    refreshDraft(core, "specs/changes/chg-c1d2e3-verify-normalization/spec.ts");
     refreshDraft(app, metadata);
     for (const child of [core, app]) {
       initRepo(child);
@@ -217,7 +227,10 @@ test("multi-repo-workspace: registry and actual child repositories resolve cross
     checkSpecs(core);
     const checked = checkSpecs(app);
     expect(checked.index.changes.length).toBe(1);
-    expect(checked.index.changes[0]?.meta.refs).toEqual(["core:adr-a1b2c3"]);
+    expect(checked.index.changes[0]?.meta.refs).toEqual([
+      "core:adr-a1b2c3",
+      "workspace:" + umbrella,
+    ]);
     ok(core, "bun", "test", "tests");
     ok(app, "bun", "test", "tests");
 
@@ -228,6 +241,163 @@ test("multi-repo-workspace: registry and actual child repositories resolve cross
     expect(missing.code).toBe(1);
     const result = JSON.parse(missing.out) as CheckSpecResult;
     expect(result.diagnostics.map((d) => d.code)).toContain("MISSING_SPEC_REF");
+    ok(app, "git", "restore", metadata);
+
+    const status = () => cliJson<EvalBundleResult>(root, "spec", "status").status[0]!;
+    const initial = status();
+    const activeCore = { ref: "core:" + coreId, state: "active", changeState: "Draft" } as const;
+    const activeApp = { ref: "app:" + appId, state: "active", changeState: "Draft" } as const;
+    expect(initial.id).toBe(umbrella);
+    expect(initial.refStates).toEqual([activeCore, activeApp]);
+    expect(cliJson<CheckSpecResult>(root, "spec", "check", "--strict").diagnostics).toEqual([]);
+    const blockedClose = () => {
+      const blocked = invoke(root, "spec", "close", umbrella, "--format=json");
+      expect(blocked.code).toBe(1);
+      expect(blocked.out).toContain("OPEN_CROSS_REPO_REFS");
+      expect(ok(root, "git", "status", "--porcelain")).toBe("");
+    };
+    const close = (repo: string, id: string, ...args: string[]) => {
+      const closed = cliJson<{ trailer: string }>(repo, "spec", "close", id, ...args);
+      expect(closed.trailer).toBe("Vasco-Closed: " + id);
+      ok(repo, "git", "commit", "-m", "Complete compatibility verification", "-m", closed.trailer);
+      expect(ok(repo, "git", "status", "--porcelain")).toBe("");
+      expect(cliJson<{ ok: boolean }>(repo, "spec", "check-diff", "HEAD^..HEAD").ok).toBe(true);
+      return ok(repo, "git", "rev-parse", "HEAD").trim();
+    };
+
+    blockedClose();
+    const coreCommit = close(core, coreId);
+    const closedCore = {
+      ref: "core:" + coreId,
+      state: "closed",
+      closingCommit: coreCommit,
+    } as const;
+    expect(status().refStates).toEqual([closedCore, activeApp]);
+    blockedClose();
+
+    const isolated = mkdtempSync(join(tmpdir(), "vasco-example-isolated-"));
+    let appCommit: string;
+    try {
+      ok(app, "git", "worktree", "add", "-b", "verify-app", isolated);
+      const refs = () => cliJson<EvalBundleResult>(isolated, "spec", "status").status[0]?.refStates;
+      expect(refs()).toEqual([
+        { ref: "core:adr-a1b2c3", state: "unchecked" },
+        { ref: "workspace:" + umbrella, state: "unchecked" },
+      ]);
+      const selected = cliJson<EvalBundleResult>(isolated, "spec", "status", "--workspace", root);
+      expect(selected.status[0]?.refStates).toEqual([
+        { ref: "core:adr-a1b2c3", state: "resolved_adr" },
+        { ref: "workspace:" + umbrella, state: "active", changeState: "Draft" },
+      ]);
+      expect(
+        cliJson<CheckSpecResult>(isolated, "spec", "check", "--strict", "--workspace", root)
+          .diagnostics,
+      ).toEqual([]);
+      ok(isolated, "bun", "test", "tests");
+      appCommit = close(isolated, appId, "--workspace", root);
+      // The registered checkout, not the isolated branch, is the observation boundary.
+      expect(status().refStates).toEqual([closedCore, activeApp]);
+      blockedClose();
+      ok(app, "git", "merge", "--ff-only", "verify-app");
+    } finally {
+      ok(app, "git", "worktree", "remove", "--force", isolated);
+      rmSync(isolated, { recursive: true, force: true });
+    }
+    expect(status().refStates).toEqual([
+      closedCore,
+      { ref: "app:" + appId, state: "closed", closingCommit: appCommit },
+    ]);
+    expect(status().digest).toBe(initial.digest);
+    close(root, umbrella);
+    expect(cliJson<EvalBundleResult>(root, "spec", "status").status).toEqual([]);
+    for (const [repo, id] of [
+      [root, umbrella],
+      [core, coreId],
+      [app, appId],
+    ] as const) {
+      expect(cliJson<CheckSpecResult>(repo, "spec", "check", "--strict").diagnostics).toEqual([]);
+      cliJson(repo, "spec", "history", id);
+    }
+  });
+});
+
+function preflightLivingAnchors(root: string, checked: CheckSpecResult): string[] {
+  const anchors = checked.index.livingSpecs.flatMap((spec) =>
+    spec.anchors.map((anchor) => anchor.kind + ":" + anchor.value),
+  );
+  expect(cliJson<CheckAnchorsResult>(root, "spec", "check-anchors", ...anchors)).toEqual({
+    ok: true,
+    diagnostics: [],
+    anchorFixes: [],
+  });
+  return anchors;
+}
+
+test("polyglot-monorepo: one strict spec tree with lexical anchors in five languages", () => {
+  withExample("polyglot-monorepo", (root) => {
+    commit(root);
+    const unified = cliJson<{ ok: boolean; diagnostics: object[] }>(
+      root,
+      "check",
+      "--strict",
+      "--require-specs",
+    );
+    expect(unified.ok).toBe(true);
+    expect(unified.diagnostics).toEqual([]);
+    const checked = checkSpecs(root);
+    expect(checked.index.livingSpecs.length).toBe(1);
+    expect(Object.keys(checked.index.config.areas ?? {}).toSorted()).toEqual([
+      "go",
+      "python",
+      "rust",
+      "swift",
+      "typescript",
+    ]);
+    expect(preflightLivingAnchors(root, checked)).toEqual([
+      "test:packages/rust/lib.rs::clamps_counts",
+      "test:packages/typescript/count.test.ts::clamps counts",
+      "test:packages/python/test_count.py::CountTests::test_clamps_counts",
+      "test:packages/go/count_test.go::TestClampsCounts",
+      "test:packages/swift/Tests/CountTests/CountTests.swift::clampsCounts",
+    ]);
+    ok(root, "bun", "test", "packages/typescript");
+    expect(ok(root, "git", "status", "--porcelain")).toBe("");
+  });
+});
+
+test("brownfield-progressive-migration: pilot enforcement, preserved alias and honest audit gap", () => {
+  withExample("brownfield-progressive-migration", (root) => {
+    commit(root);
+    const unified = cliJson<{ ok: boolean; diagnostics: object[] }>(root, "check");
+    expect(unified.ok).toBe(true);
+    expect(unified.diagnostics).toEqual([]);
+    const checked = checkSpecs(root);
+    expect(checked.index.config.areas?.records?.specs).toEqual(["specs/domains/records/"]);
+    expect(checked.index.config.areas?.records?.requireSpec).toBe(true);
+    expect(checked.index.config.areas?.reporting?.specs).toEqual([]);
+    expect(checked.index.config.areas?.reporting?.requireSpec).toBe(false);
+    expect(checked.index.livingSpecs.filter((spec) => spec.requirements.length > 0).length).toBe(2);
+    expect(preflightLivingAnchors(root, checked)).toEqual([
+      "test:src/records/lookup.test.ts::trims lookup keys",
+    ]);
+    const query = cliJson<SpecQueryResult>(root, "spec", "query", "LEGACY-1");
+    expect(
+      query.matches.map((match) => ({ id: match.id, legacyAlias: match.legacyAlias })),
+    ).toEqual([{ id: "req-r1c2d3", legacyAlias: "LEGACY-1" }]);
+    const audit = cliJson<{ diagnostics: { code: string; message: string; file: string }[] }>(
+      root,
+      "spec",
+      "audit",
+    );
+    expect(audit.diagnostics.map(({ code, message, file }) => ({ code, message, file }))).toEqual([
+      {
+        code: "AUDIT_UNVERIFIED_REQUIREMENT",
+        message: "req-r1c2d4 has no verification anchor.",
+        file: "specs/domains/records/retention.md",
+      },
+    ]);
+    ok(root, "bun", "test", "src/records");
+    expect(ok(root, "git", "status", "--porcelain")).toBe("");
   });
 });
 
@@ -402,6 +572,14 @@ test("wrapped distribution discovers and navigates its Git-less conventions tree
     expect(matches.find((match) => match.file === "INDEX.md")?.description).toContain(
       "Navigate Vasco's portable engineering conventions",
     );
+    for (const [term, file] of [
+      ["triage", "doc-vs-code-triage.md"],
+      ["parallel", "parallel-spec-migration.md"],
+    ]) {
+      expect(
+        doc<DocFindResult>("find", "--text=" + term).matches.map((match) => match.file),
+      ).toContain(file!);
+    }
     const index = doc<DocShow>("show", "INDEX.md");
     expect(index.file).toBe("INDEX.md");
     expect(index.text).toBe(readFileSync(join(conventions, "INDEX.md"), "utf8"));
