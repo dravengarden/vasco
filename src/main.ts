@@ -870,13 +870,26 @@ function printSpecChange(change: spec.ChangePackage): void {
 }
 
 function printSpecStatus(
-  status: readonly Pick<spec.ChangeStatus, "id" | "kind" | "state" | "digest" | "title">[],
+  status: readonly Pick<
+    spec.ChangeStatus,
+    "id" | "kind" | "state" | "digest" | "title" | "refStates"
+  >[],
 ): void {
   printTable(
     "Active Changes",
     ["id", "kind", "state", "digest", "title"],
     status.map((change) => [change.id, change.kind, change.state, change.digest, change.title]),
   );
+  const refs = status.flatMap((change) =>
+    (change.refStates ?? []).map((ref) => [
+      change.id,
+      ref.ref,
+      ref.state,
+      ref.state === "active" ? ref.changeState : ref.state === "closed" ? ref.closingCommit : "",
+    ]),
+  );
+  if (refs.length)
+    printTable("Cross-repo references", ["change", "ref", "state", "evidence"], refs);
 }
 
 function printSpecIndex({ index }: spec.SpecIndexResult): void {
@@ -990,7 +1003,10 @@ async function handleSpec({
     }
     const root = await spec.resolveSpecRepoRoot(resolve(explicitRoot ?? process.cwd()));
     const id = positionals[0] ?? "";
-    const base = strings.base === undefined ? {} : { base: strings.base };
+    const base = {
+      ...(strings.base === undefined ? {} : { base: strings.base }),
+      ...(strings.workspace === undefined ? {} : { workspace: resolve(strings.workspace) }),
+    };
     switch (sub) {
       case "init":
         return output(spec.initSpecs(root), ({ created }) =>
@@ -1045,7 +1061,11 @@ async function handleSpec({
         return output(spec.amendSpec(root, id, { reason: strings.reason ?? "" }), printSpecChange);
       case "close":
         return output(
-          await spec.closeSpec(root, id, { apply: booleans.apply === true }),
+          await spec.closeSpec(root, id, {
+            ...base,
+            apply: booleans.apply === true,
+            allowOpenRefs: booleans["allow-open-refs"] === true,
+          }),
           (result) =>
             printSpecFields("Closed change", {
               id: result.id,

@@ -56,6 +56,10 @@ sharing parser, hash and validation logic with live checks.
 
 - **Optional evidence:** committed headFiles, closedChanges, workspaceRefs, blobOids, checkTargets,
   touchedPaths and now. Omitted HEAD evidence differs from an explicitly empty baseline.
+- **Reference evidence:** keep the public workspaceRefs project-to-ID-array input
+  and its existence-only semantics unchanged. Live evaluation may supply structured
+  per-ref observations separately as pre-read evaluator context; do not fabricate
+  lifecycle state from legacy IDs or require new public bundle fields.
 - **Output:** deterministic index, status, diagnostics, digests and anchor fixes.
 - Do not open repository files, invoke Git, evaluate modules or execute recipes.
 
@@ -117,10 +121,26 @@ and no uncommitted package content (including ignored evidence).
 - **Kind defaults:** approval is required; a meaningful Living Spec delta is required for feature
   and architecture. Explicit kind config may override either default.
 - **Targets:** future Living Spec targets are valid drafts, but every declared target must exist at close.
+- **Child delivery guard:** before any integration or staging, reject cross-repo
+  child change refs observed as active (any derived state). Also reject change
+  refs that are unavailable locally or unchecked until verified or explicitly
+  overridden. List all such refs with their observations in an error diagnostic
+  `OPEN_CROSS_REPO_REFS` (exit 1).
+- **Override:** close-only `--allow-open-refs` (default false) bypasses only this
+  guard, not missing-ref errors, invalid evidence, approvals, baselines or anchors.
+  Keep the successful close payload unchanged. Cross-host umbrellas can use this
+  explicit override when peer delivery cannot be observed on the current host.
+- **Direction:** refs to the named workspace from child packages are umbrella
+  backlinks, not child dependencies; exempt them from the guard when that
+  identity is resolved. Other project-qualified child changes are guarded.
+  Local-only refs, ADRs and verified closed refs retain existing behavior.
+  For unattached worktrees with qualified change refs, supply `--workspace` to
+  resolve direction, or explicitly override unchecked refs. No recursive closure.
 
 - Verified-by: `test:tests/spec-core.test.ts::all kinds need committed checkpoints; optional approval, missing target and archived downstream ref`
 - Verified-by: `test:tests/spec-core.test.ts::required kinds cannot close no-op deltas or stale approvals; parent config cannot be bypassed`
 - Verified-by: `test:tests/spec-core.test.ts::a built-in kind can explicitly override both approval and delta requirements`
+- Verified-by: `test:tests/spec-core.test.ts::observe child delivery states and guard umbrella closure before integration`
 
 ### req-6b69re: Integrate deltas before closing
 

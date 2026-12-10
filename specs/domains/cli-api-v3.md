@@ -32,9 +32,25 @@ negation and explicit boolean values, and repeatable declared list flags;
 unknown flags produce repair diagnostics. Preserve declared defaults and
 the documented exceptions to ordinary parsing.
 
+- **Spec lookup scope:** declare `--workspace <dir>` only on `spec status`,
+  `spec check`, `spec close` and unified `check`. Accept separated and equals
+  forms; resolve relative paths from invocation cwd. Explicit selection takes
+  precedence over implicit discovery.
+- Require an intact Git workspace root with a valid inert `vasco.config.ts`
+  and readable authoritative project registry. Reject empty/missing arguments
+  (exit 2), non-roots, absent/invalid config or invalid registry (exit 1),
+  even when no refs are present or unified check excludes spec checks.
+- `--root` still selects the operation's owning Git repository. Workspace
+  selection is read-only reference context, never a change of write target,
+  registration, checkout, fetch or configuration execution. Anchor repair and
+  close may write only in the selected owning repo.
+- Declare `--allow-open-refs` as a boolean on `spec close` only. Both additions
+  appear in registry-derived help and schema without changing API version.
+
 - Verified-by: `test:tests/cli-registry.test.ts::registry argument shapes drive existing arity checks, including optional and variadic args`
 - Verified-by: `test:tests/cli-registry.test.ts::dispatch parses each declared flag and default through the same registry`
 - Verified-by: `test:tests/workspace-and-cli.test.ts::runCli returns version API 3 and guides 2-positional worktree create mistakes`
+- Verified-by: `test:tests/spec-cli.test.ts::explicit workspace selection from isolated worktrees, flags and invalid roots`
 
 ### req-dp2feb: Read-only schema introspection
 
@@ -120,8 +136,22 @@ is the supported shorthand on the spec commands that declare it.
 Spec eval-bundle --stdin always returns the full pure evaluation, works
 outside Git and does not require a workspace.
 
+- **Live reference projection:** add optional `refStates` to each existing
+  status row, in declared qualified-ref order. Each entry has `ref` (the
+  original string) and `state` (observation from reference validation);
+  include `changeState` only for active refs and `closingCommit` (full Git SHA)
+  only for closed refs. Do not include peer source or receipt contents.
+- Omit the field entirely for rows without qualified refs and for pure input
+  with legacy existence-only evidence. Apply the same live projection to
+  `spec status` and `spec check` in both JSON source modes. Human status
+  appends a compact ref table keyed by owning change ID, only when needed.
+- Preserve the existing `digest` field, top-level response keys and local-only
+  rows. Successful `spec close` retains exactly id, trailer, checkpointCommit
+  and appliedPaths; failures use existing structured diagnostic arrays.
+
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI defaults to metadata-only JSON, supports full source on demand and renders compact tables`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
+- Verified-by: `test:tests/spec-cli.test.ts::explicit workspace selection from isolated worktrees, flags and invalid roots`
 
 ### req-wa8xrz: Mutation confirmation metadata
 
@@ -137,12 +167,22 @@ even when the default path is read-only.
 
 ### req-f98n72: Preserve the frozen v3 contract
 
-Keep the [contract-freeze-v3 fixtures](../../tests/fixtures/contract-freeze-v3/README.md)
+Keep the `tests/fixtures/contract-freeze-v3/` fixtures
 byte-exact, with complete integrity inventory. Maintain captured invocation
 results (exit code, stdout and stderr), externally consumed JSON field names
 and shapes, and normative parser/digest/anchor semantics. Permit only the
-explicitly declared additive expectations already covered by the
-compatibility tests; do not recapture fixtures to hide drift.
+explicitly declared additive expectations covered by the compatibility tests;
+do not recapture fixtures to hide drift.
+
+- For the workspace lookup and open-ref flags, permit exact additive help/usage
+  and diagnostic flag-list changes only on their registered commands (including
+  parent spec help and the close arity repair usage). Extend the expected-side
+  compatibility matcher for these literal additions; never relax comparison
+  of actual output or alter fixture bytes.
+- Frozen status/check rows contain no qualified refs; retain their exact JSON,
+  including strict-check failure findings. Preserve all frozen close success
+  keys, wire consumer results and legacy pure bundle inputs. Test new qualified
+  ref projections and close failures separately.
 
 - Verified-by: `test:tests/contract-freeze-integrity.test.ts::API v3 fixture integrity: exact bytes and complete file inventory without Git`
 - Verified-by: `check:verify`

@@ -1821,6 +1821,97 @@ describe("required area coverage in live Git ranges", () => {
 });
 
 describe("workspace reference resolution", () => {
+  test("observe child delivery states and guard umbrella closure before integration", async () => {
+    await withRepo(async (root) => {
+      write(
+        root,
+        "vasco.config.ts",
+        'import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";\nexport default defineWorkspace({version:1,name:"workspace",runtimes:["codex"]});\n',
+      );
+      for (const name of ["peer", "absent", "broken"])
+        write(
+          root,
+          `project-defs/${name}/project.ts`,
+          'import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({kind:"subdir"});\n',
+        );
+      write(root, ".gitignore", "projects/\n");
+      seed(root);
+      const peer = join(root, "projects/peer");
+      mkdirSync(peer, { recursive: true });
+      initRepo(peer);
+      seed(peer);
+      optionalKind(peer);
+      write(peer, "specs/decisions/adr-abc123-choice.md", "# Decision\n");
+      const draft = await newSpec(peer, "draft", { kind: "experiment", now: CREATED });
+      const approved = await newSpec(peer, "approved", { kind: "experiment", now: CREATED });
+      await approveFixture(peer, approved.meta.id);
+      const amended = await newSpec(peer, "amended", { kind: "experiment", now: CREATED });
+      await approveFixture(peer, amended.meta.id);
+      write(peer, amended.markdownPath, amended.text + "\nModified.\n");
+      const delivered = await newSpec(peer, "delivered", { kind: "experiment", now: CREATED });
+      commit(peer, "Children checkpoint");
+      const closed = await closeSpec(peer, delivered.meta.id, { now: CREATED });
+      const sha = commit(peer, "Delivered", closed.trailer);
+      const refs = [draft, approved, amended, delivered]
+        .map((c) => "peer:" + c.meta.id)
+        .concat(["peer:adr-abc123", "peer:adr-abc123-choice", "absent:chg-abcdef"]);
+      write(root, DIR + "/spec.md", MODIFIED);
+      write(root, DIR + "/spec.ts", renderSpecChange({ ...META, refs }));
+      const umbrella = await approveFixture(root, ID);
+      commit(root, "Umbrella checkpoint");
+      const snapshot = await specStatus(root, { now: CREATED });
+      expect(snapshot.status[0]?.refStates).toEqual([
+        { ref: requireValue(refs[0]), state: "active", changeState: "Draft" },
+        { ref: requireValue(refs[1]), state: "active", changeState: "Approved" },
+        { ref: requireValue(refs[2]), state: "active", changeState: "Amended" },
+        { ref: requireValue(refs[3]), state: "closed", closingCommit: sha },
+        { ref: requireValue(refs[4]), state: "resolved_adr" },
+        { ref: requireValue(refs[5]), state: "resolved_adr" },
+        { ref: requireValue(refs[6]), state: "unavailable_locally" },
+      ]);
+      expect(snapshot.status[0]?.digest).toBe(umbrella.digest);
+      expect((await checkSpecs(root, { now: CREATED })).ok).toBe(true);
+      expect((await checkSpecs(root, { now: CREATED, strict: true })).ok).toBe(false);
+      const before = git(root, "status", "--porcelain");
+      const index = readFileSync(join(root, ".git/index"));
+      for (const apply of [false, true]) {
+        await expect(closeSpec(root, ID, { apply, now: CREATED })).rejects.toThrow(
+          "OPEN_CROSS_REPO_REFS",
+        );
+        expect(readFileSync(join(root, TARGET), "utf8")).toBe(OLD);
+        expect(readFileSync(join(root, ".git/index"))).toEqual(index);
+        expect(git(root, "status", "--porcelain")).toBe(before);
+      }
+      // A child's backlink does not create a circular close dependency.
+      const child = await newSpec(peer, "backlink", {
+        kind: "experiment",
+        now: CREATED,
+        refs: ["workspace:" + ID],
+      });
+      commit(peer, "Backlink checkpoint");
+      const childClose = await closeSpec(peer, child.meta.id, { now: CREATED });
+      commit(peer, "Backlink delivered", childClose.trailer);
+      expect((await specStatus(root, { now: CREATED })).status[0]?.digest).toBe(umbrella.digest);
+      // Override still checks independently missing or broken evidence.
+      for (const ref of ["peer:chg-abcdef", "unknown:chg-abcdef", "broken:chg-abcdef"]) {
+        mkdirSync(join(root, "projects/broken"), { recursive: true });
+        write(root, DIR + "/spec.ts", renderSpecChange({ ...META, refs: [ref] }));
+        const checked = await checkSpecs(root, { now: CREATED });
+        expect(checked.ok).toBe(false);
+        expect(codes(checked)).toContain(
+          ref.startsWith("broken:") ? "SPEC_FILE_ERROR" : "MISSING_SPEC_REF",
+        );
+        await expect(
+          closeSpec(root, ID, { apply: true, allowOpenRefs: true, now: CREATED }),
+        ).rejects.toThrow();
+      }
+      write(root, DIR + "/spec.ts", umbrella.metadataText);
+      const result = await closeSpec(root, ID, { apply: true, allowOpenRefs: true, now: CREATED });
+      expect(Object.keys(result)).toEqual(["id", "trailer", "checkpointCommit", "appliedPaths"]);
+      expect(readFileSync(join(root, TARGET), "utf8")).toBe(INTEGRATED);
+    });
+  });
+
   test("resolve peer references from workspace and registered child checkouts; warn in standalone repositories", async () => {
     await withRepo(async (root) => {
       write(
@@ -1847,10 +1938,72 @@ describe("workspace reference resolution", () => {
         now: CREATED,
       });
       noErrors(await checkSpecs(root, { now: CREATED }));
+      const pure = evalBundle({
+        files: packageFiles({ ...META, refs: [`peer:${activePeer.meta.id}`] }, MODIFIED),
+        workspaceRefs: { peer: [activePeer.meta.id] },
+      });
+      expect(pure.status[0]?.refStates).toBe(undefined);
+      expect(codes(pure)).not.toContain("MISSING_SPEC_REF");
+      // Explicit lookup wins even when this checkout has an implicit workspace.
+      await withRepo(async (alternate) => {
+        write(alternate, "vasco.config.ts", readFileSync(join(root, "vasco.config.ts"), "utf8"));
+        mkdirSync(join(alternate, "project-defs"));
+        expect(codes(await checkSpecs(root, { workspace: alternate, now: CREATED }))).toContain(
+          "MISSING_SPEC_REF",
+        );
+      });
       commit(peer, "Peer checkpoint");
       const closed = await closeSpec(peer, activePeer.meta.id, { now: CREATED });
       commit(peer, "Peer closed", closed.trailer);
       noErrors(await checkSpecs(root, { now: CREATED }));
+      // A duplicate trailer or an active ID conflicting with history is invalid evidence.
+      write(peer, activePeer.markdownPath, activePeer.text);
+      write(peer, activePeer.metadataPath, activePeer.metadataText);
+      expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
+      rmSync(join(peer, activePeer.dir), { recursive: true });
+      git(peer, "commit", "--allow-empty", "-m", "Duplicate closure", "-m", closed.trailer);
+      expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
+      git(peer, "reset", "--hard", "HEAD^");
+      const malformed = await newSpec(peer, "invalid-archive", {
+        kind: "experiment",
+        now: CREATED,
+      });
+      commit(peer, "Invalid archive checkpoint");
+      git(
+        peer,
+        "commit",
+        "--allow-empty",
+        "-m",
+        "Invalid closure",
+        "-m",
+        `Vasco-Closed: ${malformed.meta.id}`,
+      );
+      const original = change.metadataText;
+      write(
+        root,
+        change.metadataPath,
+        renderSpecChange({ ...change.meta, refs: [`peer:${malformed.meta.id}`] }),
+      );
+      expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
+      git(peer, "reset", "--hard", "HEAD^");
+      // A unique trailer with no archive is also invalid, not missing.
+      git(
+        peer,
+        "commit",
+        "--allow-empty",
+        "-m",
+        "Missing archive",
+        "-m",
+        "Vasco-Closed: chg-abcdef",
+      );
+      write(
+        root,
+        change.metadataPath,
+        renderSpecChange({ ...change.meta, refs: ["peer:chg-abcdef"] }),
+      );
+      expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
+      git(peer, "reset", "--hard", "HEAD^");
+      write(root, change.metadataPath, original);
       const modified = await newSpec(peer, "standalone", {
         kind: "experiment",
         refs: [`workspace:${change.meta.id}`],
@@ -1870,6 +2023,21 @@ describe("workspace reference resolution", () => {
           (d) => d.code === "CROSS_REPO_REF_UNCHECKED" && d.file === modified.metadataPath,
         ),
       ).toBe(true);
+      commit(standalone, "Standalone checkpoint");
+      await expect(closeSpec(standalone, modified.meta.id, { now: CREATED })).rejects.toThrow(
+        "OPEN_CROSS_REPO_REFS",
+      );
+      const result = await closeSpec(standalone, modified.meta.id, {
+        now: CREATED,
+        allowOpenRefs: true,
+      });
+      expect(result.id).toBe(modified.meta.id);
+      await approveFixture(root, change.meta.id);
+      commit(root, "Umbrella checkpoint");
+      // Restore delivery evidence and close the umbrella without the override.
+      renameSync(standalone, peer);
+      const umbrellaClose = await closeSpec(root, change.meta.id, { now: CREATED });
+      expect(umbrellaClose.id).toBe(change.meta.id);
     });
   });
 });

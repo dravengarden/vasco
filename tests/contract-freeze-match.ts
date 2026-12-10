@@ -60,41 +60,72 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
       ),
     };
   }
-  if (argv[0] === "spec" && "text" in expected.stdout) {
-    if (argv[1] === "--help")
-      return {
-        ...expected,
-        stdout: {
-          text:
-            expected.stdout.text.replace(
+  if (argv[0] === "spec") {
+    const statusUsage =
+      "vasco spec status [--base=<ref>] [--json | --format=json|table] [--include-text]";
+    const closeUsage = "vasco spec close <chg-id> [--apply] [--json | --format=json|table]";
+    const workspaceUsage = " [--workspace <dir>]";
+    const workspaceHelp = "  --workspace  Read-only workspace reference lookup root\n";
+    const closeHelp = "  --allow-open-refs  Allow closing with open cross-repo child refs\n";
+    if ("text" in expected.stdout) {
+      let text = expected.stdout.text;
+      if (argv[1] === "--help")
+        text =
+          text
+            .replace(statusUsage + "\n", statusUsage + workspaceUsage + "\n")
+            .replace(closeUsage + "\n", closeUsage + workspaceUsage + " [--allow-open-refs]\n")
+            .replace(
               SPEC_CHECK_USAGE + "\n",
-              SPEC_CHECK_USAGE + " [--require-specs]\n",
-            ) + CHECK_ANCHORS_USAGE,
-        },
-      };
-    if (argv[1] === "check" && argv[2] === "--help")
-      return {
-        ...expected,
-        stdout: {
-          text:
-            expected.stdout.text.replace(
+              SPEC_CHECK_USAGE + " [--require-specs]" + workspaceUsage + "\n",
+            ) + CHECK_ANCHORS_USAGE;
+      else if (argv[2] === "--help") {
+        if (argv[1] === "status")
+          text =
+            text.replace(statusUsage + "\n", statusUsage + workspaceUsage + "\n") + workspaceHelp;
+        if (argv[1] === "close")
+          text =
+            text.replace(
+              closeUsage + "\n",
+              closeUsage + workspaceUsage + " [--allow-open-refs]\n",
+            ) +
+            workspaceHelp +
+            closeHelp;
+        if (argv[1] === "check")
+          text =
+            text.replace(
               SPEC_CHECK_USAGE + "\n",
-              SPEC_CHECK_USAGE + " [--require-specs]\n",
-            ) + REQUIRE_SPECS_HELP,
-        },
-      };
-    if (
-      argv[1] === "check" &&
-      expected.code === 2 &&
-      expected.stderr.includes("Unknown flag for `vasco spec check`.")
-    )
-      return {
-        ...expected,
-        stderr: expected.stderr.replace(
+              SPEC_CHECK_USAGE + " [--require-specs]" + workspaceUsage + "\n",
+            ) +
+            REQUIRE_SPECS_HELP +
+            workspaceHelp;
+      }
+      if (text !== expected.stdout.text) return { ...expected, stdout: { text } };
+    }
+    if (expected.code === 2) {
+      let stderr = expected.stderr;
+      if (argv[1] === "close") {
+        stderr = stderr
+          .replace(
+            "  expected: --apply, --json, --format\n",
+            "  expected: --apply, --json, --format, --workspace, --allow-open-refs\n",
+          )
+          .replace(
+            "Use `" + closeUsage + "`.",
+            "Use `" + closeUsage + workspaceUsage + " [--allow-open-refs]`.",
+          );
+      }
+      if (argv[1] === "status")
+        stderr = stderr.replace(
+          "  expected: --base, --json, --format, --include-text\n",
+          "  expected: --base, --json, --format, --include-text, --workspace\n",
+        );
+      if (argv[1] === "check")
+        stderr = stderr.replace(
           "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text\n",
-          "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text, --require-specs\n",
-        ),
-      };
+          "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text, --require-specs, --workspace\n",
+        );
+      return { ...expected, stderr };
+    }
   }
   return expected;
 }

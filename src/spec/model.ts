@@ -72,6 +72,18 @@ export interface SpecIndex {
   readonly changes: readonly ChangePackage[];
 }
 
+export type RefObservation = { readonly ref: string } & (
+  | { readonly state: "active"; readonly changeState: DerivedState }
+  | { readonly state: "closed"; readonly closingCommit: string }
+  | { readonly state: "resolved_adr" | "missing" | "unavailable_locally" | "unchecked" }
+);
+
+/** Live, pre-read reference context, not a public bundle field. */
+export interface ReferenceEvidence {
+  readonly observations: ReadonlyMap<string, RefObservation>;
+  readonly workspaceBacklink?: string;
+}
+
 export interface ChangeStatus {
   readonly id: string;
   readonly title: string;
@@ -85,6 +97,7 @@ export interface ChangeStatus {
   /** Exact raw Markdown blob OID, provided by the live reader or bundle producer. */
   readonly blobOid?: string;
   readonly touched: boolean;
+  readonly refStates?: readonly RefObservation[];
 }
 
 export interface AnchorFix {

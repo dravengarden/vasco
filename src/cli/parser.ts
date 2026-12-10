@@ -131,7 +131,7 @@ export function parseFlags(
 
       let val: string | undefined = inlineVal;
       if (val === undefined) {
-        if (i + 1 >= argv.length) {
+        if (i + 1 >= argv.length || (spec.name === "workspace" && argv[i + 1]?.startsWith("--"))) {
           diagnostics.push(
             createDiagnostic({
               code: "MISSING_FLAG_VALUE",
@@ -147,6 +147,18 @@ export function parseFlags(
         val = argv[i] ?? "";
       }
 
+      if (spec.name === "workspace" && !val.trim()) {
+        diagnostics.push(
+          createDiagnostic({
+            code: "MISSING_FLAG_VALUE",
+            file: "<argv>",
+            field: `argv[${i}]`,
+            message: "Flag `--workspace` requires a nonempty directory.",
+            fix: "Pass `--workspace=<dir>`.",
+          }),
+        );
+        continue;
+      }
       if (spec.type === "string") {
         strings[spec.name] = val;
       } else {

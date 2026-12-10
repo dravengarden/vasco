@@ -110,3 +110,11 @@ rather than waiting for a separate trigger:
 | `audit` | Inspect stale changes and verification gaps |
 
 Use `vasco spec --help` for exact flags.
+
+## Scope routing (single-repo vs cross-repo)
+- Single-repo work MUST live solely in the owning child repo's `specs/`.
+- Work spanning two or more repos uses one umbrella change in the workspace
+  root with `refs: ["repo-a:chg-...", "repo-b:chg-..."]`.
+- Each child owns its implementation change, linking back with
+  `refs: ["<workspace>:chg-..."]`; close children before the umbrella.
+- From isolated worktrees, use explicit `--workspace <dir>` for peer lookup.

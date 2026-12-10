@@ -50,12 +50,33 @@ Check proposed anchors independently of spec config with read-only `spec check-a
 
 Resolve local active/closed change IDs and ADR names or prefixes.
 
-- Resolve project-qualified refs via a workspace registry when at its root or a registered child checkout.
-- In standalone worktrees, warn that peer refs are unchecked rather than borrow an unrelated ambient workspace.
-- Missing refs with available resolution context are errors.
+Resolve project-qualified refs against the named workspace root or registered
+projects. Derive a deterministic per-ref observation from the local checkout
+and its reachable Git history, without fetching or writing peer files.
+
+| Observation | Evidence / validation |
+|---|---|
+| `active` | Active package; use its derived Draft, Approved or Amended state. |
+| `closed` | Unique valid Git closure archive; report its closing commit SHA. |
+| `resolved_adr` | Existing ADR by name or prefix; no change lifecycle state. |
+| `missing` | Unregistered prefix or absent ID in an intact local checkout; error `MISSING_SPEC_REF`. |
+| `unavailable_locally` | Registered project with no local checkout; warning `CROSS_REPO_REF_UNAVAILABLE_LOCALLY`. |
+| `unchecked` | No attached or explicit workspace; warning `CROSS_REPO_REF_UNCHECKED`. |
+
+- Distinguish registry membership (authoritative project manifests under the
+  workspace config) from checkout presence. An existing but broken checkout,
+  invalid archive or conflicting active/closed evidence is an error, not absence.
+- Discover implicitly only at the workspace root or a registered direct child
+  checkout; explicit workspace selection follows the CLI scope contract.
+  Never infer another workspace from ambient environment, cwd ancestry or Git remotes.
+- Unavailable and unchecked warnings do not fail ordinary checks; preserve
+  existing strict/allow-warning semantics. Missing local-only refs remain errors.
+- Resolve only declared refs, not transitive dependencies; status changes with
+  observed evidence, never with edits to the approved package digest.
 
 - Verified-by: `test:tests/spec-core.test.ts::resolve peer references from workspace and registered child checkouts; warn in standalone repositories`
 - Verified-by: `test:tests/examples.test.ts::multi-repo-workspace: registry and actual child repositories resolve cross-repo refs`
+- Verified-by: `test:tests/spec-core.test.ts::observe child delivery states and guard umbrella closure before integration`
 
 ### req-xtmt55: Historical Living Spec write barrier
 

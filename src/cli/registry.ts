@@ -131,6 +131,12 @@ const specTextOutputFlags = [
     description: "Include raw Markdown and metadata source in JSON",
   },
 ] as const satisfies readonly CommandFlagSpec[];
+const specWorkspaceFlag = {
+  name: "workspace",
+  type: "string",
+  description: "Read-only workspace reference lookup root",
+  usage: "[--workspace <dir>]",
+} as const satisfies CommandFlagSpec;
 const specBaseFlag = {
   name: "base",
   type: "string",
@@ -613,7 +619,7 @@ export const COMMANDS = [
         mutates: false,
         confirmation: "none",
         args: [],
-        flags: [specBaseFlag, ...specTextOutputFlags],
+        flags: [specBaseFlag, ...specTextOutputFlags, specWorkspaceFlag],
         exitCodes: EXIT_CODES,
         help: "flags",
       },
@@ -665,6 +671,13 @@ export const COMMANDS = [
         flags: [
           { name: "apply", type: "boolean", description: "Integrate delta mechanically" },
           ...specOutputFlags,
+          specWorkspaceFlag,
+          {
+            name: "allow-open-refs",
+            type: "boolean",
+            default: false,
+            description: "Allow closing with open cross-repo child refs",
+          },
         ],
         exitCodes: EXIT_CODES,
         help: "flags",
@@ -692,6 +705,7 @@ export const COMMANDS = [
           { name: "fix-anchors", type: "boolean", description: "Repair relocated anchors" },
           ...specTextOutputFlags,
           requireSpecsFlag,
+          specWorkspaceFlag,
         ],
         exitCodes: EXIT_CODES,
         help: "flags",
@@ -1034,6 +1048,7 @@ export const COMMANDS = [
       },
       requireSpecsFlag,
       docFormat,
+      specWorkspaceFlag,
     ],
     exitCodes: EXIT_CODES,
     help: "flags",

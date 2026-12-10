@@ -31,6 +31,7 @@ import type {
   EvalBundleResult,
   LivingSpec,
   RangeAreaEvidence,
+  ReferenceEvidence,
   SpecBundle,
   SpecIndex,
 } from "./model.ts";
@@ -302,7 +303,15 @@ export function indexBundle(files: Readonly<Record<string, string>>): {
   return { index, diagnostics: sortDiagnostics(diagnostics) };
 }
 
-function changeStatus(change: ChangePackage, bundle: SpecBundle): ChangeStatus {
+function changeStatus(
+  change: ChangePackage,
+  bundle: SpecBundle,
+  refs?: ReferenceEvidence,
+): ChangeStatus {
+  const refStates = (change.meta.refs ?? []).flatMap((ref) => {
+    const observation = refs?.observations.get(ref);
+    return observation === undefined ? [] : [observation];
+  });
   const blob = bundle.blobOids?.[change.markdownPath];
   return {
     id: change.meta.id,
@@ -315,6 +324,7 @@ function changeStatus(change: ChangePackage, bundle: SpecBundle): ChangeStatus {
     state: change.state,
     digest: change.digest,
     ...(blob !== undefined && SPEC_BLOB_PATTERN.test(blob) ? { blobOid: blob } : {}),
+    ...(refStates.length ? { refStates } : {}),
     touched: bundle.touchedPaths?.some((path) => pathWithin(path, change.dir)) ?? false,
   };
 }
@@ -359,7 +369,11 @@ function checkedWorkspaceRefs(
 }
 
 /** Parse, index and validate an entirely pre-read JSON bundle, with stable diagnostic ordering. */
-export function evalBundle(input: SpecBundle, rangeEvidence?: RangeAreaEvidence): EvalBundleResult {
+export function evalBundle(
+  input: SpecBundle,
+  rangeEvidence?: RangeAreaEvidence,
+  refs?: ReferenceEvidence,
+): EvalBundleResult {
   const diagnostics: Diagnostic[] = [];
   if (!isPlainObject(input)) {
     bundleIssue(diagnostics, "<bundle>", "Expected a JSON bundle object.");
@@ -415,11 +429,11 @@ export function evalBundle(input: SpecBundle, rangeEvidence?: RangeAreaEvidence)
     ...(blobOids !== undefined ? { blobOids } : {}),
     ...(now !== undefined ? { now } : {}),
   };
-  const checked = validateSpecIndex(index, headSpecs, bundle, rangeEvidence);
+  const checked = validateSpecIndex(index, headSpecs, bundle, rangeEvidence, refs);
   diagnostics.push(...checked.diagnostics);
   return {
     index,
-    status: index.changes.map((change) => changeStatus(change, bundle)),
+    status: index.changes.map((change) => changeStatus(change, bundle, refs)),
     diagnostics: sortDiagnostics(diagnostics),
     digests: Object.fromEntries(index.changes.map((change) => [change.meta.id, change.digest])),
     anchorFixes: checked.anchorFixes,

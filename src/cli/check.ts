@@ -24,7 +24,7 @@ import {
   type Advisory,
   type Diagnostic,
 } from "../dsl/diagnostics.ts";
-import { gitIssue, uniqueDiagnostics } from "../spec/bundle.ts";
+import { gitIssue, uniqueDiagnostics, loadReferenceWorkspace } from "../spec/bundle.ts";
 import { checkAnchors, checkSpecs, resolveSpecRepoRoot, type Anchor } from "../spec/index.ts";
 import { gitText, headCommit, resolveCommit } from "../spec/git-data.ts";
 import { SPEC_CONFIG_PATH } from "../spec/paths.ts";
@@ -210,6 +210,8 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
   };
   try {
     const root = await resolveSpecRepoRoot(resolve(invocation.root ?? process.cwd()));
+    const workspace = strings.workspace === undefined ? undefined : resolve(strings.workspace);
+    if (workspace !== undefined) await loadReferenceWorkspace(workspace);
     // The snapshot always contains the entire worktree, including both old
     // and current path registrations. Only reporting is scoped by --changed.
     let snapshot: DocSnapshot | undefined;
@@ -222,6 +224,7 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
       try {
         const checked = await checkSpecs(root, {
           ...(base === undefined ? {} : { base }),
+          ...(workspace === undefined ? {} : { workspace }),
           requireSpecs: booleans["require-specs"] === true,
         });
         diagnostics.push(...checked.diagnostics);

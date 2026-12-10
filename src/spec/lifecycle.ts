@@ -486,6 +486,7 @@ export function amendSpec(root: string, id: string, options: AmendSpecOptions): 
 
 export interface CloseSpecOptions extends LoadSpecOptions {
   readonly apply?: boolean;
+  readonly allowOpenRefs?: boolean;
 }
 
 export interface CloseSpecResult {
@@ -685,12 +686,59 @@ export async function closeSpec(
     ),
   );
   const checkpointCommit = await verifyCheckpoint(root, loaded, change, evaluated.index.config);
+  if (!options.allowOpenRefs) {
+    const open = (change.meta.refs ?? []).filter((ref) => {
+      const [prefix, refId] = ref.split(":");
+      if (!refId?.startsWith("chg-") || prefix === loaded.references?.workspaceBacklink)
+        return false;
+      const observation = loaded.references?.observations.get(ref);
+      return (
+        !observation || ["active", "unavailable_locally", "unchecked"].includes(observation.state)
+      );
+    });
+    if (open.length) {
+      // Diagnostic text has a bounded length. Chunk only when necessary so
+      // every declared open reference remains visible.
+      const messages: string[] = [];
+      let message = "Open cross-repo refs: ";
+      for (const ref of open) {
+        const observation = loaded.references?.observations.get(ref);
+        const entry =
+          ref +
+          " (" +
+          (observation?.state ?? "unchecked") +
+          (observation?.state === "active" ? ": " + observation.changeState : "") +
+          ")";
+        if (message.length + entry.length + 2 > 300) {
+          messages.push(message);
+          message = "Open cross-repo refs: ";
+        }
+        if (message !== "Open cross-repo refs: ") message += ", ";
+        message += entry;
+      }
+      messages.push(message);
+      throw new SpecOperationError(
+        messages.map((chunk) =>
+          createDiagnostic({
+            code: "OPEN_CROSS_REPO_REFS",
+            file: change.metadataPath,
+            message: chunk,
+            fix: "Close child changes first, select --workspace, or explicitly pass --allow-open-refs.",
+          }),
+        ),
+      );
+    }
+  }
   const head = parseHeadSpecs(loaded.bundle.headFiles ?? {}, evaluated.index.config);
   requireClean(head.diagnostics);
   const plan = planIntegration(change, evaluated.index, head.specs, options.apply === true);
   const plannedFiles = { ...loaded.bundle.files };
   for (const edit of plan.edits) plannedFiles[edit.path] = edit.after;
-  const integrated = evalBundle({ ...loaded.bundle, files: plannedFiles });
+  const integrated = evalBundle(
+    { ...loaded.bundle, files: plannedFiles },
+    undefined,
+    loaded.references,
+  );
   requireClean(integrated.diagnostics);
   const living = requirementsById(integrated.index.livingSpecs);
   const baselines = requirementsById(head.specs);

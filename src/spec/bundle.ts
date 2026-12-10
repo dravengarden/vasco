@@ -1,6 +1,6 @@
 // Live adapter: build a pre-read JSON bundle for the shared spec evaluator.
 // The pure evaluator never imports this module.
-import { realpathSync } from "node:fs";
+import { readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { gitReadOut } from "../core/git.ts";
 import {
@@ -10,8 +10,9 @@ import {
   type Advisory,
   type Diagnostic,
 } from "../dsl/diagnostics.ts";
-import { parseInertTsContract } from "../dsl/inert-parser.ts";
-import { isPlainObject, isProjectName } from "../dsl/schema.ts";
+import { detectWorkspaceFormat, loadWorkspace, type LoadedWorkspace } from "../core/root.ts";
+import { hasDiagnosticErrors } from "../dsl/diagnostics.ts";
+import { verifyClosedArchive } from "./write-barrier.ts";
 import { isSpecRepoPath } from "../dsl/spec-contracts.ts";
 import { anchorFileHint, isAnchorSource } from "./anchors.ts";
 import { fileIssue, readRepoText, readSpecFiles, repoEntry, type SpecFiles } from "./filesystem.ts";
@@ -29,6 +30,8 @@ import type {
   Anchor,
   EvalBundleResult,
   RangeAreaEvidence,
+  ReferenceEvidence,
+  RefObservation,
   SpecBundle,
   SpecIndex,
 } from "./model.ts";
@@ -37,6 +40,7 @@ import { evalBundle, indexBundle, parseSpecConfig } from "./pure.ts";
 
 export interface LoadSpecOptions {
   readonly base?: string;
+  readonly workspace?: string;
   /** If supplied, use this timestamp instead of the live clock for stale warnings. */
   readonly now?: string;
   /** Pre-read project references when the caller has already resolved the workspace. */
@@ -50,6 +54,7 @@ export interface LoadedSpecBundle {
   readonly root: string;
   readonly head?: string;
   readonly headTree: GitTree;
+  readonly references?: ReferenceEvidence;
   readonly bundle: SpecBundle;
   readonly diagnostics: readonly Diagnostic[];
   readonly advisories?: readonly Advisory[];
@@ -154,126 +159,167 @@ export async function loadAnchorSources(
   }
 }
 
-function localReferenceIds(index: SpecIndex, closed: readonly string[]): readonly string[] {
-  const refs = new Set([...index.changes.map((change) => change.meta.id), ...closed]);
-  for (const spec of index.livingSpecs) {
-    const name = spec.path.split("/").at(-1)?.replace(/\.md$/, "");
-    if (name?.startsWith("adr-") !== true) continue;
-    refs.add(name);
-    const short = /^adr-[a-z0-9]+/.exec(name)?.[0];
-    if (short !== undefined) refs.add(short);
-  }
-  return [...refs].toSorted();
+/** Explicit reference context never uses ambient workspace discovery. */
+export async function loadReferenceWorkspace(path: string): Promise<LoadedWorkspace> {
+  return readReferenceWorkspace(path, true);
 }
 
-function workspaceIdentity(root: string): { readonly workspace: boolean; readonly name?: string } {
-  for (const path of ["vasco.config.ts", "lattice.config.ts", "lasso.config.ts"]) {
-    const text = readRepoText(root, path);
-    if (text === undefined) continue;
-    const parsed = parseInertTsContract(text, {
-      file: path,
-      allowedHelpers: ["vasco", "lattice", "lasso"].flatMap((prefix) =>
-        ["./schema/", "./"].flatMap((base) =>
-          ["contracts.ts", "index.ts"].map((file) => ({
-            helperName: "defineWorkspace",
-            modulePath: `${base}${prefix}-dsl/${file}`,
-          })),
-        ),
-      ),
-    });
-    const name =
-      parsed.ok && isPlainObject(parsed.value) && isProjectName(parsed.value.name)
-        ? parsed.value.name
-        : undefined;
-    return { workspace: true, ...(name !== undefined ? { name } : {}) };
+async function readReferenceWorkspace(path: string, explicit: boolean): Promise<LoadedWorkspace> {
+  const root = realpathSync(path);
+  if ((await resolveSpecRepoRoot(root)) !== root)
+    throw new Error("Workspace must be a Git worktree root.");
+  await headCommit(root);
+  const format = detectWorkspaceFormat(root);
+  if (!format.ok) throw new Error(format.diagnostics.map((d) => d.message).join("; "));
+  const config = explicit
+    ? "vasco.config.ts"
+    : ["vasco.config.ts", "lattice.config.ts", "lasso.config.ts", "lasso.toml"].find(
+        (candidate) => repoEntry(root, candidate) !== undefined,
+      );
+  if (
+    !config ||
+    readRepoText(root, config) === undefined ||
+    !repoEntry(root, "project-defs")?.isDirectory()
+  )
+    throw new Error("Workspace requires a valid config and a readable project-defs registry.");
+  if (format.format === "legacy" && readRepoText(root, "project-defs/registry.toml") === undefined)
+    throw new Error("Missing legacy project registry.");
+  const manifest = format.format === "ts" ? "project.ts" : "project.toml";
+  // Reject unreadable or nonregular registry entries instead of silently
+  // interpreting them as unregistered projects.
+  for (const entry of readdirSync(join(root, "project-defs"), { withFileTypes: true })) {
+    if (entry.name.startsWith(".")) continue;
+    if (entry.isSymbolicLink()) throw new Error("Symlink in project registry: " + entry.name);
+    if (
+      entry.isDirectory() &&
+      readRepoText(root, `project-defs/${entry.name}/${manifest}`) === undefined
+    )
+      throw new Error("Missing regular project manifest: " + entry.name);
   }
-  return {
-    workspace:
-      repoEntry(root, "project-defs/registry.toml") !== undefined ||
-      repoEntry(root, "lasso.toml") !== undefined,
-  };
+  const workspace = loadWorkspace(root, { allowLocalRepoPaths: true });
+  if (workspace.diagnostics.length)
+    throw new Error(
+      "Invalid workspace registry: " + workspace.diagnostics.map((d) => d.message).join("; "),
+    );
+  return workspace;
 }
 
-function hasProjectCheckout(workspace: string, name: string): boolean {
-  return (
-    isProjectName(name) &&
-    repoEntry(workspace, `projects/${name}`)?.isDirectory() === true &&
-    (repoEntry(workspace, `project-defs/${name}/project.ts`)?.isFile() === true ||
-      repoEntry(workspace, `project-defs/${name}/project.toml`)?.isFile() === true)
+function workspaceMarker(root: string): boolean {
+  return ["vasco.config.ts", "lattice.config.ts", "lasso.config.ts", "lasso.toml"].some(
+    (candidate) => repoEntry(root, candidate) !== undefined,
   );
 }
 
-/** Discover a workspace only at its own root or from a registered direct child checkout. */
-async function referenceWorkspace(
-  root: string,
-): Promise<{ readonly root: string; readonly name?: string } | undefined> {
-  const identity = workspaceIdentity(root);
-  if (identity.workspace) return { root, ...(identity.name ? { name: identity.name } : {}) };
-
-  // Do not use ambient workspace environment variables: a standalone task
-  // worktree must not silently borrow references from an unrelated workspace.
+async function referenceWorkspace(root: string): Promise<LoadedWorkspace | undefined> {
+  if (workspaceMarker(root)) return readReferenceWorkspace(root, false);
   const projects = dirname(root);
   if (basename(projects) !== "projects") return undefined;
   const workspace = dirname(projects);
-  if (!hasProjectCheckout(workspace, basename(root))) return undefined;
-  const parent = workspaceIdentity(workspace);
   if (
-    !parent.workspace ||
-    (await gitReadOut(workspace, ["rev-parse", "--show-toplevel"])) !== workspace
+    !workspaceMarker(workspace) ||
+    !["project.ts", "project.toml"].some(
+      (file) => repoEntry(workspace, `project-defs/${basename(root)}/${file}`) !== undefined,
+    )
   )
     return undefined;
-  return { root: workspace, ...(parent.name ? { name: parent.name } : {}) };
+  const loaded = await readReferenceWorkspace(workspace, false);
+  return Object.hasOwn(loaded.projects, basename(root)) ? loaded : undefined;
 }
 
 async function resolveWorkspaceRefs(
   root: string,
   index: SpecIndex,
-  closed: readonly string[],
   diagnostics: Diagnostic[],
-): Promise<Readonly<Record<string, readonly string[]>> | undefined> {
-  const prefixes = new Set(
-    index.changes
-      .flatMap((change) => change.meta.refs ?? [])
-      .filter((ref) => ref.includes(":"))
-      .map((ref) => ref.split(":")[0] ?? ""),
-  );
-  if (prefixes.size === 0) return undefined;
-  const workspace = await referenceWorkspace(root);
-  if (workspace === undefined) return undefined;
-  const refs: Record<string, readonly string[]> = Object.create(null) as Record<
+  explicit?: LoadedWorkspace,
+): Promise<ReferenceEvidence> {
+  const refs = [
+    ...new Set(
+      index.changes.flatMap((change) => change.meta.refs ?? []).filter((ref) => ref.includes(":")),
+    ),
+  ];
+  const observations = new Map<string, RefObservation>();
+  const workspace = explicit ?? (refs.length ? await referenceWorkspace(root) : undefined);
+  const peers = new Map<
     string,
-    readonly string[]
-  >;
-  for (const prefix of [...prefixes].toSorted()) {
-    if (!isProjectName(prefix)) continue;
-    const isWorkspace = prefix === workspace.name;
+    { index: SpecIndex; history: Awaited<ReturnType<typeof closedChangeTrailers>> }
+  >();
+  for (const ref of refs) {
+    if (!workspace) {
+      observations.set(ref, { ref, state: "unchecked" });
+      continue;
+    }
+    const [prefix = "", id = ""] = ref.split(":");
+    const isWorkspace = prefix === workspace.workspace.name;
     const label = isWorkspace ? prefix : `projects/${prefix}`;
     try {
-      if (!isWorkspace && !hasProjectCheckout(workspace.root, prefix)) continue;
-      const project = isWorkspace ? workspace.root : join(workspace.root, "projects", prefix);
-      if (project === root) {
-        refs[prefix] = localReferenceIds(index, closed);
+      if (!isWorkspace && !Object.hasOwn(workspace.projects, prefix)) {
+        observations.set(ref, { ref, state: "missing" });
         continue;
       }
-      const files = readSpecFiles(project);
-      const parsed = indexBundle(files.files);
-      const head = await headCommit(project);
-      const history =
-        head === undefined
-          ? []
-          : (await closedChangeTrailers(project, head)).map((entry) => entry.id);
-      refs[prefix] = localReferenceIds(parsed.index, history);
-      diagnostics.push(
-        ...[...files.diagnostics, ...parsed.diagnostics].map((diagnostic) => ({
-          ...diagnostic,
-          file: `${label}/${diagnostic.file}`,
-        })),
-      );
+      if (!isWorkspace && repoEntry(workspace.root, label) === undefined) {
+        observations.set(ref, { ref, state: "unavailable_locally" });
+        continue;
+      }
+      const project = isWorkspace ? workspace.root : join(workspace.root, label);
+      let peer = peers.get(project);
+      if (!peer) {
+        if ((await resolveSpecRepoRoot(project)) !== project)
+          throw new Error("Project checkout is not an intact Git worktree root.");
+        const head = await headCommit(project);
+        const files = readSpecFiles(project);
+        const parsed = indexBundle(files.files);
+        const findings = [...files.diagnostics, ...parsed.diagnostics];
+        if (hasDiagnosticErrors(findings))
+          throw new Error(findings.map((d) => d.message).join("; "));
+        peer = {
+          index: parsed.index,
+          history: head === undefined ? [] : await closedChangeTrailers(project, head),
+        };
+        peers.set(project, peer);
+      }
+      if (id.startsWith("chg-")) {
+        const active = peer.index.changes.filter((change) => change.meta.id === id);
+        const closed = peer.history.filter((entry) => entry.id === id);
+        if (active.length + closed.length > 1)
+          throw new Error(`Conflicting active or closed evidence for ${ref}.`);
+        if (active[0])
+          observations.set(ref, { ref, state: "active", changeState: active[0].state });
+        else if (closed[0]) {
+          const result = await verifyClosedArchive(project, closed[0].commit, id);
+          if (!result.archive || hasDiagnosticErrors(result.diagnostics))
+            throw new Error(
+              `Invalid archive for ${ref}: ${result.diagnostics.map((d) => d.message).join("; ")}`,
+            );
+          observations.set(ref, {
+            ref,
+            state: "closed",
+            closingCommit: result.archive.closingCommit,
+          });
+        } else observations.set(ref, { ref, state: "missing" });
+      } else {
+        const found = peer.index.livingSpecs.some((spec) => {
+          const name = basename(spec.path, ".md");
+          return name.startsWith("adr-") && (name === id || name.startsWith(id + "-"));
+        });
+        observations.set(ref, { ref, state: found ? "resolved_adr" : "missing" });
+      }
     } catch (error) {
       diagnostics.push(fileIssue(label, error as Error));
     }
   }
-  return refs;
+  const sameWorkspace =
+    workspace &&
+    (workspace.root === root ||
+      (await gitReadOut(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"])) ===
+        (await gitReadOut(workspace.root, [
+          "rev-parse",
+          "--path-format=absolute",
+          "--git-common-dir",
+        ])));
+  return {
+    observations,
+    ...(workspace && !sameWorkspace ? { workspaceBacklink: workspace.workspace.name } : {}),
+  };
 }
 
 /** Load real worktree files, a pinned HEAD snapshot and optional history/source evidence. */
@@ -282,6 +328,8 @@ export async function loadSpecBundle(
   options: LoadSpecOptions = {},
 ): Promise<LoadedSpecBundle> {
   const realRoot = realpathSync(root);
+  const explicit =
+    options.workspace === undefined ? undefined : await loadReferenceWorkspace(options.workspace);
   const source = readSpecFiles(realRoot);
   const diagnostics = [...source.diagnostics];
   const advisories: Advisory[] = [];
@@ -292,7 +340,8 @@ export async function loadSpecBundle(
   let closed: readonly string[] = [];
   let touchedPaths: readonly string[] | undefined;
   let blobOids: Record<string, string> | undefined;
-  let workspaceRefs = options.workspaceRefs;
+  const workspaceRefs = options.workspaceRefs;
+  let references: ReferenceEvidence | undefined;
   try {
     if ((await resolveSpecRepoRoot(realRoot)) !== realRoot)
       throw new Error("Spec operations require the repository root, not a subdirectory.");
@@ -311,8 +360,8 @@ export async function loadSpecBundle(
       ],
       advisories,
     );
-    if (workspaceRefs === undefined)
-      workspaceRefs = await resolveWorkspaceRefs(realRoot, parsed.index, closed, diagnostics);
+    if (workspaceRefs === undefined || options.workspace !== undefined)
+      references = await resolveWorkspaceRefs(realRoot, parsed.index, diagnostics, explicit);
     if (
       options.includeStatus === true ||
       Object.values(source.config.areas ?? {}).some((area) => area.requireSpec === true)
@@ -342,6 +391,7 @@ export async function loadSpecBundle(
     root: realRoot,
     ...(head !== undefined ? { head } : {}),
     headTree: tree,
+    ...(references === undefined ? {} : { references }),
     bundle,
     diagnostics,
     ...(advisories.length > 0 ? { advisories: sortDiagnostics(advisories) } : {}),
@@ -352,7 +402,7 @@ export function evaluateLoaded(
   loaded: LoadedSpecBundle,
   rangeEvidence?: RangeAreaEvidence,
 ): LiveEvalBundleResult {
-  const evaluated = evalBundle(loaded.bundle, rangeEvidence);
+  const evaluated = evalBundle(loaded.bundle, rangeEvidence, loaded.references);
   return {
     ...evaluated,
     diagnostics: uniqueDiagnostics([...loaded.diagnostics, ...evaluated.diagnostics]),

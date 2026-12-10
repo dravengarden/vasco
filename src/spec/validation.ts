@@ -9,6 +9,7 @@ import type {
   LivingSpec,
   AnchorFix,
   RangeAreaEvidence,
+  ReferenceEvidence,
 } from "./model.ts";
 import { normalizeSpecMarkdown } from "./digest.ts";
 import { validateAnchors } from "./anchors.ts";
@@ -159,20 +160,49 @@ function validateRefs(
   index: SpecIndex,
   bundle: SpecBundle,
   closed: ReadonlySet<string>,
+  refs?: ReferenceEvidence,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   for (const [i, ref] of (change.meta.refs ?? []).entries()) {
     const parts = ref.split(":");
     if (parts.length === 1 && localRefExists(ref, index, closed)) continue;
     const project = parts[0] ?? "";
+    const observation = refs?.observations.get(ref);
+    if (observation !== undefined) {
+      if (
+        observation.state === "active" ||
+        observation.state === "closed" ||
+        observation.state === "resolved_adr"
+      )
+        continue;
+      if (observation.state === "unavailable_locally") {
+        diagnostics.push(
+          createDiagnostic({
+            code: "CROSS_REPO_REF_UNAVAILABLE_LOCALLY",
+            severity: "warning",
+            file: change.metadataPath,
+            field: `refs[${i}]`,
+            message: `Registered project for ${ref} has no local checkout.`,
+            fix: "Check the reference from a workspace with the project checked out.",
+          }),
+        );
+        continue;
+      }
+    } else if (parts.length === 2 && refs !== undefined) {
+      // The live reader already reported invalid checkout/archive evidence.
+      continue;
+    }
     if (
+      observation === undefined &&
       parts.length === 2 &&
       bundle.workspaceRefs !== undefined &&
       Object.hasOwn(bundle.workspaceRefs, project) &&
       bundle.workspaceRefs[project]?.includes(parts[1] ?? "")
     )
       continue;
-    const standalone = parts.length === 2 && bundle.workspaceRefs === undefined;
+    const standalone =
+      observation?.state === "unchecked" ||
+      (observation === undefined && parts.length === 2 && bundle.workspaceRefs === undefined);
     diagnostics.push(
       createDiagnostic({
         code: standalone ? "CROSS_REPO_REF_UNCHECKED" : "MISSING_SPEC_REF",
@@ -342,6 +372,7 @@ export function validateSpecIndex(
   headSpecs: readonly LivingSpec[],
   bundle: SpecBundle,
   rangeEvidence?: RangeAreaEvidence,
+  refs?: ReferenceEvidence,
 ): { readonly diagnostics: readonly Diagnostic[]; readonly anchorFixes: readonly AnchorFix[] } {
   const live = requirementsById(index.livingSpecs);
   const head = requirementsById(headSpecs);
@@ -374,7 +405,7 @@ export function validateSpecIndex(
           }),
         );
     }
-    diagnostics.push(...validateRefs(change, index, bundle, closed));
+    diagnostics.push(...validateRefs(change, index, bundle, closed, refs));
     if (
       bundle.now !== undefined &&
       Date.parse(bundle.now) - Date.parse(change.meta.created) > 30 * 86_400_000

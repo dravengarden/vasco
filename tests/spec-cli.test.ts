@@ -703,3 +703,139 @@ test("spec check CLI reports missing area spec warnings, fails strict mode and c
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("explicit workspace selection from isolated worktrees, flags and invalid roots", () => {
+  const parent = mkdtempSync(join(tmpdir(), "vasco-explicit-workspace-"));
+  try {
+    const workspace = join(parent, "workspace");
+    const isolated = join(parent, "isolated");
+    mkdirSync(workspace);
+    initRepo(workspace);
+    write(
+      workspace,
+      "vasco.config.ts",
+      'import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";\nexport default defineWorkspace({version:1,name:"workspace",runtimes:["codex"]});\n',
+    );
+    write(
+      workspace,
+      "project-defs/peer/project.ts",
+      'import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({kind:"subdir"});\n',
+    );
+    write(workspace, ".gitignore", "projects/\n");
+    const peer = join(workspace, "projects/peer");
+    mkdirSync(peer, { recursive: true });
+    initRepo(peer);
+    write(peer, "specs/decisions/adr-abc123-choice.md", "# Decision\n");
+    git(peer, "add", "-A");
+    git(peer, "commit", "-m", "Decision");
+    git(workspace, "add", "-A");
+    git(workspace, "commit", "-m", "Workspace");
+    // A genuinely isolated linked worktree, not a registered direct child.
+    git(peer, "worktree", "add", "-b", "isolated", isolated);
+    writeConfig(isolated, {
+      version: 1,
+      kinds: { experiment: { template: "template.md", requireApproval: false } },
+    });
+    write(isolated, "template.md", "# {{title}}\n");
+    const change = JSON.parse(
+      ok(isolated, "new", "reference", "--kind=experiment", "--ref=peer:adr-abc123", "--json"),
+    ) as ChangePackage;
+    git(isolated, "add", "-A");
+    git(isolated, "commit", "-m", "Checkpoint");
+    const invokeHere = (...args: string[]) => {
+      const result = Bun.spawnSync(["bun", entry, ...args], {
+        cwd: isolated,
+        env: { ...env, VASCO_ROOT: workspace },
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      return {
+        code: result.exitCode,
+        out: result.stdout.toString(),
+        err: result.stderr.toString(),
+      };
+    };
+    const unchecked = JSON.parse(invokeHere("spec", "status", "--json").out) as EvalBundleResult;
+    expect(unchecked.status[0]?.refStates).toEqual([
+      { ref: "peer:adr-abc123", state: "unchecked" },
+    ]);
+    const peerIndex = readFileSync(join(peer, ".git/index"));
+    const peerConfig = readFileSync(join(peer, ".git/config"));
+    const workspaceIndex = readFileSync(join(workspace, ".git/index"));
+    for (const args of [
+      ["spec", "status", "--workspace", "../workspace"],
+      ["spec", "check", "--workspace=../workspace"],
+    ]) {
+      for (const full of [false, true]) {
+        const result = invokeHere(...args, "--json", ...(full ? ["--include-text"] : []));
+        expect(result.code).toBe(0);
+        const evaluated = JSON.parse(result.out) as EvalBundleResult;
+        expect(evaluated.status[0]?.refStates).toEqual([
+          { ref: "peer:adr-abc123", state: "resolved_adr" },
+        ]);
+        expect(evaluated.status[0]?.digest).toBe(change.digest);
+      }
+    }
+    expect(invokeHere("spec", "status", "--workspace=../workspace").out).toContain(
+      "Cross-repo references",
+    );
+    expect(invokeHere("check", "--only=spec", "--strict", "--workspace=../workspace").code).toBe(0);
+    expect(invokeHere("check", "--only=spec", "--strict").code).toBe(1);
+    expect(
+      invokeHere("check", "--only=spec", "--strict", "--allow-warning=CROSS_REPO_REF_UNCHECKED")
+        .code,
+    ).toBe(0);
+    const close = invokeHere(
+      "spec",
+      "close",
+      change.meta.id,
+      "--workspace",
+      "../workspace",
+      "--json",
+    );
+    expect(close.code).toBe(0);
+    expect(Object.keys(JSON.parse(close.out))).toEqual([
+      "id",
+      "trailer",
+      "checkpointCommit",
+      "appliedPaths",
+    ]);
+    expect(readFileSync(join(peer, ".git/index"))).toEqual(peerIndex);
+    expect(readFileSync(join(peer, ".git/config"))).toEqual(peerConfig);
+    expect(readFileSync(join(workspace, ".git/index"))).toEqual(workspaceIndex);
+    for (const args of [
+      ["spec", "status"],
+      ["spec", "check"],
+      ["spec", "close", change.meta.id],
+      ["check", "--only=fmt"],
+    ]) {
+      for (const value of ["../missing", "../workspace/project-defs", "."])
+        expect(invokeHere(...args, "--workspace=" + value).code).toBe(1);
+      for (const extra of [["--workspace="], ["--workspace"], ["--workspace", "--help-invalid"]])
+        expect(invokeHere(...args, ...extra).code).toBe(2);
+    }
+    write(workspace, "project-defs/peer/project.ts", "invalid");
+    expect(invokeHere("check", "--only=fmt", "--workspace=../workspace").code).toBe(1);
+    write(workspace, "vasco.config.ts", "invalid");
+    expect(invokeHere("spec", "status", "--workspace=../workspace").code).toBe(1);
+    expect(invokeHere("spec", "history", change.meta.id, "--workspace=../workspace").code).toBe(2);
+    expect(invokeHere("spec", "check", "--allow-open-refs").code).toBe(2);
+  } finally {
+    rmSync(parent, { recursive: true, force: true });
+  }
+});
+
+test("spec skill scope routing is exact and child-first", () => {
+  const skill = readFileSync("plugins/vasco-spec/skills/spec/SKILL.md", "utf8");
+  expect(skill).toContain(
+    [
+      "## Scope routing (single-repo vs cross-repo)",
+      "- Single-repo work MUST live solely in the owning child repo's `specs/`.",
+      "- Work spanning two or more repos uses one umbrella change in the workspace",
+      '  root with `refs: ["repo-a:chg-...", "repo-b:chg-..."]`.',
+      "- Each child owns its implementation change, linking back with",
+      '  `refs: ["<workspace>:chg-..."]`; close children before the umbrella.',
+      "- From isolated worktrees, use explicit `--workspace <dir>` for peer lookup.",
+    ].join("\n"),
+  );
+});
