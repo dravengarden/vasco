@@ -963,7 +963,17 @@ describe("hardened read-only Git and live index", () => {
       expect(warning.ok).toBe(true);
       expect(codes(warning)).toContain("RELOCATED_TEST_ANCHOR");
       expect((await checkSpecs(root, { strict: true })).ok).toBe(false);
-      const fixed = await checkSpecs(root, { fixAnchors: true, strict: true });
+      const allowed = await checkSpecs(root, {
+        strict: true,
+        allowWarnings: ["RELOCATED_TEST_ANCHOR"],
+      });
+      expect(allowed.ok).toBe(true);
+      expect(allowed.diagnostics).toEqual(warning.diagnostics);
+      const fixed = await checkSpecs(root, {
+        fixAnchors: true,
+        strict: true,
+        allowWarnings: ["RELOCATED_TEST_ANCHOR"],
+      });
       noErrors(fixed);
       expect(fixed.ok).toBe(true);
       expect(fixed.fixedAnchors.length).toBe(1);
@@ -1778,7 +1788,12 @@ describe("required area coverage in live Git ranges", () => {
       commit(root, "Protected edit without trailer");
       touchAreaSources(root, "domains", "later");
       commit(root, "Later source edit");
-      const result = await checkSpecs(root, { base, now: CREATED });
+      const result = await checkSpecs(root, {
+        base,
+        now: CREATED,
+        strict: true,
+        allowWarnings: ["SPEC_AREA_REQUIRES_CHANGE"],
+      });
       expect(result.ok).toBe(false);
       expect(uncoveredAreas(result)).toEqual([]);
       expect(result.diagnostics.map((d) => [d.code, d.severity])).toEqual([
@@ -2378,5 +2393,57 @@ describe("document write guard and transactional spec map", () => {
       expect(unchanged.appliedPaths).toEqual([]);
       expect(read(root, SPEC_MAP)).toBe(stale);
     });
+  });
+});
+
+test("live audit area inventory is sorted, capped, distinct, and informational", async () => {
+  await withRepo(async (root) => {
+    write(root, TARGET, OLD);
+    write(
+      root,
+      "specs/vasco-spec.ts",
+      configText({
+        version: 1,
+        areas: {
+          zeta: { paths: ["src/**", "src/*.ts"], specs: [TARGET] },
+          alpha: { paths: ["src/overlap/**"], specs: [TARGET] },
+        },
+      }),
+    );
+    for (let i = 0; i < 105; i++) {
+      const suffix = String(i).padStart(3, "0");
+      write(root, `src/overlap/${suffix}.ts`, "");
+      write(root, `unc-${suffix}/file`, "");
+    }
+    for (const file of [
+      "root.txt",
+      "src/one.ts",
+      "README.md",
+      "docs/asset.txt",
+      "specs/evidence.txt",
+      "deleted.txt",
+    ])
+      write(root, file, "");
+    symlinkSync("root.txt", join(root, "link.txt"));
+    commit(root, "Seed inventory", "Vasco-Editorial: fixture");
+    rmSync(join(root, "deleted.txt"));
+    write(root, "untracked.txt", "");
+    const result = await auditSpecs(root);
+    expect(result.overlappingFiles?.length).toBe(100);
+    expect(result.overlappingFiles?.[0]).toEqual({
+      file: "src/overlap/000.ts",
+      areas: ["alpha", "zeta"],
+    });
+    expect(result.overlappingFiles?.at(-1)?.file).toBe("src/overlap/099.ts");
+    expect(result.uncoveredAreas?.length).toBe(100);
+    expect(result.uncoveredAreas?.[0]).toEqual({ directory: ".", fileCount: 1 });
+    expect(result.uncoveredSummary).toEqual({ totalFiles: 106, totalDirectories: 106 });
+    expect(result.diagnostics.map((d) => d.code)).toEqual(["AUDIT_UNVERIFIED_REQUIREMENT"]);
+    expect((await checkSpecs(root, { strict: true })).ok).toBe(true);
+    write(root, "specs/vasco-spec.ts", configText({ version: 1 }));
+    const noAreas = await auditSpecs(root);
+    expect(noAreas.overlappingFiles).toBe(undefined);
+    expect(noAreas.uncoveredAreas).toBe(undefined);
+    expect(noAreas.uncoveredSummary).toBe(undefined);
   });
 });

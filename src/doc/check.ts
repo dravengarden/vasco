@@ -10,6 +10,7 @@ import type { SpecChange } from "../dsl/spec-contracts.ts";
 import { anchorFileHint, isAnchorSource } from "../spec/anchors.ts";
 import { normalizeSpecMarkdown } from "../spec/digest.ts";
 import { renderSpecChange } from "../spec/lifecycle.ts";
+import { matchSpecGlob, pathWithin, protectedSpecPaths } from "../spec/paths.ts";
 import { parseChangeSpec } from "../spec/pure.ts";
 import {
   isDocSpecMetadata,
@@ -206,15 +207,16 @@ export function checkDocuments(graph: DocGraph, links: readonly LinkCheck[]): Do
   }
   for (const [file, lines] of leaks)
     for (const line of lines)
-      diagnostics.push(
-        createDiagnostic({
-          code: "DOC_HOST_PATH",
-          file,
-          line,
-          message: "Document contains a machine-specific absolute path or local file URL.",
-          fix: "Use a repository-relative path, environment variable, or portable placeholder.",
-        }),
-      );
+      if (!graph.index.config.docRules?.allowHostPaths?.some((glob) => matchSpecGlob(file, glob)))
+        diagnostics.push(
+          createDiagnostic({
+            code: "DOC_HOST_PATH",
+            file,
+            line,
+            message: "Document contains a machine-specific absolute path or local file URL.",
+            fix: "Use a repository-relative path, environment variable, or portable placeholder.",
+          }),
+        );
   return { diagnostics, advisories };
 }
 
@@ -337,13 +339,29 @@ export function checkDocFormatting(
   const diagnostics: Diagnostic[] = [];
   const advisories: Advisory[] = [];
   for (const file of graph.paths) {
-    const spec = isSpecSetPath(file, graph.headConfig, graph.index.config);
+    const placeholder = file.split("/").at(-1) === ".gitkeep";
+    const spec =
+      isSpecSetPath(file, graph.headConfig, graph.index.config) ||
+      (placeholder &&
+        (file.startsWith("specs/") ||
+          [graph.headConfig, graph.index.config].some(
+            (config) =>
+              config !== undefined &&
+              protectedSpecPaths(config).some((prefix) => pathWithin(file, prefix)),
+          )));
+
     const metadata = isDocSpecMetadata(file) && file.endsWith("/spec.ts");
-    if (!spec && !isDocsPage(file) && file !== SPEC_MAP) continue;
+    if (
+      !spec &&
+      !isDocsPage(file) &&
+      file !== SPEC_MAP &&
+      !(file.startsWith("docs/") && placeholder)
+    )
+      continue;
     // Auxiliary change evidence can be binary. Only text receives whitespace
     // notices; canonical spec files have already been read strictly.
     const source = readText(file);
-    if (source === undefined) continue;
+    if (source === undefined || (source === "" && placeholder)) continue;
     if (
       (isMarkdownPath(file) || metadata || !source.includes("\0")) &&
       normalizeSpecMarkdown(source) !== source

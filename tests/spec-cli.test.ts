@@ -839,3 +839,63 @@ test("spec skill scope routing is exact and child-first", () => {
     ].join("\n"),
   );
 });
+
+test("spec check warning allowances validate known codes and preserve warning severity", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-warning-"));
+  try {
+    initRepo(root);
+    writeConfig(root, {
+      version: 1,
+      areas: { behavior: { paths: ["src/**"], specs: ["specs/domains/missing.md"] } },
+    });
+    const run = (...args: string[]) => invoke(root, ["spec", "check", "--format=json", ...args]);
+    for (const value of ["", "bad", "*", "STALE_CHANGE,MISSING_AREA_SPEC", "UNKNOWN"])
+      expect(run("--allow-warning=" + value).code).toBe(2);
+    expect(run("--allow-warning=STALE_CHANGE").code).toBe(0);
+    const strict = run("--strict", "--allow-warning=STALE_CHANGE");
+    expect(strict.code).toBe(1);
+    const allowed = run(
+      "--strict",
+      "--allow-warning=MISSING_AREA_SPEC",
+      "--allow-warning",
+      "MISSING_AREA_SPEC",
+    );
+    expect(allowed.code).toBe(0);
+    expect(JSON.parse(allowed.out).diagnostics).toEqual(JSON.parse(strict.out).diagnostics);
+    expect(JSON.parse(allowed.out).diagnostics[0].severity).toBe("warning");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("live audit prints informational area inventory in JSON and human output", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-audit-"));
+  try {
+    initRepo(root);
+    writeConfig(root, {
+      version: 1,
+      areas: {
+        a: { paths: ["src/**"], specs: ["specs/domains/behavior.md"] },
+        b: { paths: ["src/*.ts"], specs: ["specs/domains/behavior.md"] },
+      },
+    });
+    write(root, "specs/domains/behavior.md", "# Behavior\n");
+    write(root, "src/a.ts", "");
+    write(root, "build.txt", "");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Inventory");
+    const result = invoke(root, ["spec", "audit", "--format=json"]);
+    expect(result.code).toBe(0);
+    const parsed = JSON.parse(result.out);
+    expect(parsed.overlappingFiles).toEqual([{ file: "src/a.ts", areas: ["a", "b"] }]);
+    expect(parsed.uncoveredAreas).toEqual([{ directory: ".", fileCount: 1 }]);
+    expect(parsed.uncoveredSummary).toEqual({ totalFiles: 1, totalDirectories: 1 });
+    expect(parsed.diagnostics).toEqual([]);
+    const human = invoke(root, ["spec", "audit"]);
+    expect(human.code).toBe(0);
+    expect(human.out).toContain("src/a.ts: a, b");
+    expect(human.out).toContain("Uncovered files: 1 in 1 directories");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

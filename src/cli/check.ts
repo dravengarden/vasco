@@ -25,7 +25,13 @@ import {
   type Diagnostic,
 } from "../dsl/diagnostics.ts";
 import { gitIssue, uniqueDiagnostics, loadReferenceWorkspace } from "../spec/bundle.ts";
-import { checkAnchors, checkSpecs, resolveSpecRepoRoot, type Anchor } from "../spec/index.ts";
+import {
+  checkAllAnchors,
+  checkAnchors,
+  checkSpecs,
+  resolveSpecRepoRoot,
+  type Anchor,
+} from "../spec/index.ts";
 import { gitText, headCommit, resolveCommit } from "../spec/git-data.ts";
 import { SPEC_CONFIG_PATH } from "../spec/paths.ts";
 import { isBrokenPipe, printDiagnostics, printJson } from "./output.ts";
@@ -196,10 +202,13 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
   const diagnostics: Diagnostic[] = [];
   const repoDiagnostics: Diagnostic[] = [];
   const advisories: Advisory[] = [];
+  const specFindings = new Set<Diagnostic>();
   const finalize = (findings: readonly Diagnostic[]) =>
     uniqueDiagnostics(
       findings.map((d) =>
-        strict && d.severity === "warning" && !allowedWarnings.has(d.code)
+        (strict || (booleans["strict-specs"] === true && specFindings.has(d))) &&
+        d.severity === "warning" &&
+        !allowedWarnings.has(d.code)
           ? { ...d, severity: "error" }
           : d,
       ),
@@ -227,6 +236,7 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
           ...(workspace === undefined ? {} : { workspace }),
           requireSpecs: booleans["require-specs"] === true,
         });
+        for (const finding of checked.diagnostics) specFindings.add(finding);
         diagnostics.push(...checked.diagnostics);
         advisories.push(...(checked.advisories ?? []));
       } catch (error) {
@@ -245,6 +255,7 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
           const checked = await validateWorkspace(root);
           // Workspace validation (including generated-index parity) is a
           // repo-wide configuration gate, not a changed-file lint rule.
+          for (const finding of checked.diagnostics) specFindings.add(finding);
           repoDiagnostics.push(...checked.diagnostics);
         } catch {
           repoDiagnostics.push(
@@ -313,11 +324,30 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
 }
 
 export async function runCheckAnchors(invocation: CommandInvocation): Promise<number> {
-  const { command, parsed } = invocation;
-  if (!acceptsPositionals(command, parsed.positionals))
-    return invalid(invocation, "Provide at least one anchor.", "spec");
+  const { parsed } = invocation;
+  const all = parsed.booleans.all === true;
+  if (all === parsed.positionals.length > 0)
+    return invalid(
+      invocation,
+      all ? "Use --all or positional anchors, not both." : "Provide at least one anchor.",
+      "spec",
+    );
   if (parsed.strings.format !== "human" && parsed.strings.format !== "json")
     return invalid(invocation, "Expected --format=human|json.", "spec");
+  if (all) {
+    const checked = await checkAllAnchors(resolve(invocation.root ?? process.cwd()));
+    const json = parsed.strings.format === "json";
+    if (!json) {
+      for (const row of checked.anchors)
+        process.stdout.write(
+          `${row.ok ? "PASS" : "FAIL"} ${row.file}:${row.line} ${row.reqId ?? "-"} ${row.anchor}\n`,
+        );
+      process.stdout.write(
+        `Anchors: ${checked.summary.total} total, ${checked.summary.passed} passed, ${checked.summary.failed} failed\n`,
+      );
+    }
+    return report(checked, json);
+  }
   const anchors: Anchor[] = [];
   const invalidAnchors: Diagnostic[] = [];
   for (const [i, value] of parsed.positionals.entries()) {

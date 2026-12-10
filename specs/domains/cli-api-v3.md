@@ -97,23 +97,30 @@ Retain command-specific error/format behavior captured in the v3 fixtures, inclu
 
 - Usage diagnostics identify the argument or flag problem and offer a registry-based correction
   where possible; supported structured operation diagnostics remain machine-readable.
-- **Unified check only:** add repeatable `--allow-warning=<CODE>` (equals or separated value).
-  Each occurrence takes one case-sensitive code fully matching `[A-Z][A-Z0-9_]*`; reject empty
-  or malformed values, including comma lists and wildcard patterns, as invalid invocations (exit 2).
-- Accumulate codes; duplicates have no additional effect. An unknown but well-formed code matches nothing.
-- **Strict mode:** preserve warning severity for matching findings and promote every other warning to an error.
-  Without `--strict`, the flag has no effect on check success.
-- Never remove findings or downgrade actual errors. Preserve diagnostics in both human and JSON output
-  and keep advisories non-blocking.
-- Expose the flag in unified check help and schema through the command registry, not in `spec check`;
-  retain API version 3.
+- Both unified `check` and `spec check` accept repeatable `--allow-warning=<CODE>`
+  (equals or separated value); accumulate and deduplicate codes, each fully matching
+  `[A-Z][A-Z0-9_]*` case-sensitively. Reject empty, malformed, comma-list or wildcard values (exit 2).
+- On `spec check`, also reject codes not in the known spec-check warning inventory (exit 2),
+  independent of findings in this run. Preserve unified check's existing well-formed unknown-code no-op.
+- **Unified strictness:** `--strict` promotes all non-allowed warnings; boolean `--strict-specs`
+  promotes only non-allowed warnings from the selected spec sub-check (including workspace validation).
+  Classify by originating sub-check, not path or code prefix. Both true means full strict;
+  false/default changes nothing. Do not select spec implicitly when excluded by `--only`.
+- **Spec strictness:** `spec check --strict` fails on non-allowed warnings, retaining existing
+  diagnostic severities. Without applicable strictness, allowances do not affect success.
+- Keep findings in human/JSON output, never downgrade errors or escalate advisories.
+  Declare flags in registry-derived help/schema: strict-specs only on unified check,
+  allow-warning on both; retain API version 3.
 
 - Verified-by: `test:tests/cli-registry.test.ts::schema usage errors preserve CLI parsing conventions`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
 - Verified-by: `check:verify`
 - Verified-by: `test:tests/unified-check.test.ts::strict warning allowances retain findings, preserve errors and never block advisories`
 - Verified-by: `test:tests/unified-check.test.ts::warning allowances reject empty, comma-separated, wildcard and malformed codes with usage errors`
-- Verified-by: `test:tests/cli-registry.test.ts::warning allowances are a repeatable unified-check flag in dispatch, help, and schema only`
+- Verified-by: `check:test`
+- Verified-by: `test:tests/cli-registry.test.ts::warning allowances and strict-specs are registered in dispatch, help, and schema`
+- Verified-by: `test:tests/unified-check.test.ts::strict-specs gates spec warnings without gating brownfield docs`
+- Verified-by: `test:tests/spec-cli.test.ts::spec check warning allowances validate known codes and preserve warning severity`
 
 ### req-s7tarr: Complete structured output and compact tables
 
@@ -183,6 +190,14 @@ do not recapture fixtures to hide drift.
   including strict-check failure findings. Preserve all frozen close success
   keys, wire consumer results and legacy pure bundle inputs. Test new qualified
   ref projections and close failures separately.
+- For strict-specs, spec check allow-warning and check-anchors --all, permit only exact
+  registry-derived additions to help/usage, argument/flag metadata and diagnostic flag lists
+  (including parent help and usage repair). Update expected-side matching only;
+  preserve positional anchor results and existing invocations, except the declared new mode.
+- Audit may append only the optional area inventory fields defined by req-7j2132;
+  omit absent information. If a frozen audit case has findings, match only its exact new
+  expected fields. Existing configs without docRules retain their exact shape and behavior;
+  only the specified empty-placeholder whitespace findings may disappear.
 
 - Verified-by: `test:tests/contract-freeze-integrity.test.ts::API v3 fixture integrity: exact bytes and complete file inventory without Git`
 - Verified-by: `check:verify`

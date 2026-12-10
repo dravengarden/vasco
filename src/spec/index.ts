@@ -44,6 +44,8 @@ export {
 export {
   checkSpecs,
   checkAnchors,
+  checkAllAnchors,
+  SPEC_CHECK_WARNING_CODES,
   type CheckSpecOptions,
   type CheckSpecResult,
   type CheckAnchorsResult,

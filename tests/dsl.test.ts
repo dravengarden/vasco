@@ -497,3 +497,28 @@ describe("static SDD contracts (separate from WorkspaceConfig)", () => {
     }
   });
 });
+
+test("docRules is optional, inert, closed and uses unique clean area globs", () => {
+  expect(defineSpecConfig({ version: 1 })).toEqual({ version: 1 });
+  const valid = {
+    version: 1 as const,
+    docRules: { allowHostPaths: ["docs/ops/**", "notes/[ab]?.md", "root.md"] },
+  };
+  expect(defineSpecConfig(valid)).toEqual(valid);
+  for (const docRules of [
+    null,
+    [],
+    true,
+    { extra: [] },
+    { allowHostPaths: "docs/**" },
+    { allowHostPaths: [""] },
+    { allowHostPaths: ["/docs/**"] },
+    { allowHostPaths: ["../docs/**"] },
+    { allowHostPaths: ["docs/../x"] },
+    { allowHostPaths: ["docs/**", "docs/**"] },
+    { allowHostPaths: [1] },
+  ])
+    expect(validateSpecConfig({ version: 1, docRules }, "config.ts").length).toBeGreaterThan(0);
+  for (const docRules of [{}, { allowHostPaths: [] }])
+    expect(validateSpecConfig({ version: 1, docRules }, "config.ts")).toEqual([]);
+});

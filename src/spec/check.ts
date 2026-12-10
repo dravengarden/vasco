@@ -3,31 +3,41 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   createDiagnostic,
+  diagnosticFile,
   hasDiagnosticErrors,
   sortDiagnostics,
   type Advisory,
   type Diagnostic,
 } from "../dsl/diagnostics.ts";
+import { markdownLines, parseSpecMarkdown } from "./markdown.ts";
 import { validateAnchors } from "./anchors.ts";
 import {
   evaluateLoaded,
   gitIssue,
   loadAnchorSources,
   loadSpecBundle,
+  resolveSpecRepoRoot,
   uniqueDiagnostics,
   type LiveEvalBundleResult,
   type LoadSpecOptions,
   type LoadedSpecBundle,
 } from "./bundle.ts";
-import { fileIssue, readRepoText, replaceRepoText, repoEntry } from "./filesystem.ts";
+import {
+  fileIssue,
+  readRepoText,
+  replaceRepoText,
+  repoEntry,
+  readSpecFiles,
+} from "./filesystem.ts";
 import { readTree, resolveCommit } from "./git-data.ts";
 import type { Anchor, AnchorFix } from "./model.ts";
-import { SPEC_CONFIG_PATH, SPEC_ROOT } from "./paths.ts";
-import { parseSpecConfig } from "./pure.ts";
+import { isLivingSpecPath, changeDirectoryId, SPEC_CONFIG_PATH, SPEC_ROOT } from "./paths.ts";
+import { indexBundle, parseSpecConfig } from "./pure.ts";
 import { inspectSpecRange, type CheckDiffResult } from "./write-barrier.ts";
 
 export interface CheckSpecOptions extends LoadSpecOptions {
   readonly strict?: boolean;
+  readonly allowWarnings?: readonly string[];
   readonly fixAnchors?: boolean;
   readonly requireSpecs?: boolean;
 }
@@ -159,7 +169,12 @@ export async function checkSpecs(
     diagnostics,
     ok:
       !hasDiagnosticErrors(diagnostics) &&
-      !(options.strict === true && diagnostics.some((d) => d.severity === "warning")),
+      !(
+        options.strict === true &&
+        diagnostics.some(
+          (d) => d.severity === "warning" && !options.allowWarnings?.includes(d.code),
+        )
+      ),
     fixedAnchors,
     ...(barrier !== undefined ? { writeBarrier: barrier } : {}),
   };
@@ -197,4 +212,106 @@ export async function checkAnchors(
       ...(advisories.length > 0 ? { advisories: sortDiagnostics(advisories) } : {}),
     };
   }
+}
+
+export const SPEC_CHECK_WARNING_CODES = [
+  "CROSS_REPO_REF_UNAVAILABLE_LOCALLY",
+  "CROSS_REPO_REF_UNCHECKED",
+  "SPEC_L1_BLOAT",
+  "OVERLAPPING_CHANGES",
+  "SPEC_AREA_REQUIRES_CHANGE",
+  "MISSING_AREA_SPEC",
+  "STALE_CHANGE",
+  "RELOCATED_TEST_ANCHOR",
+] as const;
+
+interface AnchorRow {
+  readonly anchor: string;
+  readonly file: string;
+  readonly line: number;
+  readonly reqId: string | null;
+  readonly ok: boolean;
+}
+
+export async function checkAllAnchors(cwd: string): Promise<
+  CheckAnchorsResult & {
+    readonly anchors: readonly AnchorRow[];
+    readonly summary: { total: number; passed: number; failed: number };
+  }
+> {
+  const diagnostics: Diagnostic[] = [];
+  const advisories: Advisory[] = [];
+  const anchors: Anchor[] = [];
+  const rows: AnchorRow[] = [];
+  let anchorFixes: readonly AnchorFix[] = [];
+  let resolved = false;
+  try {
+    const root = await resolveSpecRepoRoot(cwd);
+    const source = readSpecFiles(root, { requireReadable: true });
+    diagnostics.push(...source.diagnostics, ...indexBundle(source.files).diagnostics);
+    for (const [file, text] of Object.entries(source.files).toSorted(([a], [b]) =>
+      a < b ? -1 : a > b ? 1 : 0,
+    )) {
+      const mode = isLivingSpecPath(file, source.config)
+        ? "living"
+        : file.endsWith("/spec.md") && changeDirectoryId(file.slice(0, -8)) !== undefined
+          ? "change"
+          : undefined;
+      if (mode === undefined) continue;
+      const parsed = parseSpecMarkdown(file, text, mode);
+      diagnostics.push(...parsed.diagnostics);
+      const blocks = [...parsed.requirements, ...parsed.deltas];
+      const reqId = (line: number) =>
+        blocks.find((block) => block.line <= line && block.endLine >= line)?.id ?? null;
+      for (const anchor of parsed.anchors) {
+        anchors.push(anchor);
+        rows.push({
+          anchor: `${anchor.kind}:${anchor.value}`,
+          file,
+          line: anchor.line,
+          reqId: reqId(anchor.line),
+          ok: true,
+        });
+      }
+      for (const finding of parsed.diagnostics) {
+        if (finding.code !== "INVALID_ANCHOR") continue;
+        const line = Number(finding.field?.slice(5));
+        const raw = markdownLines(text)[line - 1] ?? "";
+        rows.push({
+          anchor: raw.slice(raw.indexOf("Verified-by:") + 12).trim(),
+          file,
+          line,
+          reqId: reqId(line),
+          ok: false,
+        });
+      }
+    }
+    const evidence = Object.create(null) as Record<string, string>;
+    await loadAnchorSources(root, evidence, anchors, advisories);
+    const validated = validateAnchors(anchors, evidence);
+    diagnostics.push(...validated.diagnostics);
+    anchorFixes = validated.fixes;
+    resolved = true;
+  } catch (error) {
+    diagnostics.push(gitIssue(error as Error));
+  }
+  const failures = new Set(diagnostics.map((d) => JSON.stringify([d.file, d.field])));
+  const result = rows
+    .map((row) => ({
+      ...row,
+      ok:
+        resolved &&
+        row.ok &&
+        !failures.has(JSON.stringify([diagnosticFile(row.file), `line ${row.line}`])),
+    }))
+    .toSorted((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : a.line - b.line));
+  const passed = result.filter((row) => row.ok).length;
+  return {
+    ok: !hasDiagnosticErrors(diagnostics) && passed === result.length,
+    diagnostics: uniqueDiagnostics(diagnostics),
+    anchorFixes,
+    ...(advisories.length ? { advisories: sortDiagnostics(advisories) } : {}),
+    anchors: result,
+    summary: { total: result.length, passed, failed: result.length - passed },
+  };
 }

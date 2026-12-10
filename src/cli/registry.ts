@@ -706,6 +706,13 @@ export const COMMANDS = [
           ...specTextOutputFlags,
           requireSpecsFlag,
           specWorkspaceFlag,
+          {
+            name: "allow-warning",
+            type: "string-list",
+            description:
+              "Repeatable warning code to exempt from --strict (one uppercase code per flag)",
+            usage: "[--allow-warning=<CODE>]...",
+          },
         ],
         exitCodes: EXIT_CODES,
         help: "flags",
@@ -757,14 +764,21 @@ export const COMMANDS = [
         args: [
           {
             name: "anchor",
-            required: true,
+            required: false,
             variadic: true,
             description:
               "test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>",
-            usage: "<anchor...>",
+            usage: "[<anchor...>]",
           },
         ],
-        flags: [docFormat],
+        flags: [
+          docFormat,
+          {
+            name: "all",
+            type: "boolean",
+            description: "Check all live verification anchors instead of positional anchors",
+          },
+        ],
         exitCodes: EXIT_CODES,
         help: "flags",
       },
@@ -1039,6 +1053,11 @@ export const COMMANDS = [
       },
       specBaseFlag,
       { name: "strict", type: "boolean", description: "Fail on warnings; advisories never block" },
+      {
+        name: "strict-specs",
+        type: "boolean",
+        description: "Fail on spec sub-check warnings only",
+      },
       {
         name: "allow-warning",
         type: "string-list",

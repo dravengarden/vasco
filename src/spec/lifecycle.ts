@@ -10,7 +10,7 @@ import {
   refreshManagedIndex,
   SPEC_MAP,
 } from "../doc/auto-index.ts";
-import { isDurableSpecPath } from "../doc/graph.ts";
+import { isDurableSpecPath, isMarkdownPath, isSpecSetPath } from "../doc/graph.ts";
 import { loadWriteGuard } from "../doc/write-guard.ts";
 import {
   createDiagnostic,
@@ -27,7 +27,7 @@ import {
   type SpecChange,
   type SpecConfig,
 } from "../dsl/spec-contracts.ts";
-import { evaluateLoaded, loadSpecBundle, type LoadSpecOptions } from "./bundle.ts";
+import { evaluateLoaded, gitIssue, loadSpecBundle, type LoadSpecOptions } from "./bundle.ts";
 import {
   createRepoText,
   ensureRepoDir,
@@ -49,6 +49,7 @@ import {
   closedChangeTrailers,
   gitMarkdownBlob,
   gitSourcePaths,
+  gitText,
   headCommit,
   readTreeText,
   worktreePaths,
@@ -64,6 +65,7 @@ import type {
 import {
   DEFAULT_PROTECTED_PATHS,
   isLivingSpecPath,
+  matchSpecGlob,
   requireApproval,
   requireLivingSpecDelta,
   SPEC_CHANGES_DIR,
@@ -879,8 +881,12 @@ export async function auditSpecs(
 ): Promise<{
   readonly evaluation: EvalBundleResult;
   readonly diagnostics: readonly Diagnostic[];
+  readonly overlappingFiles?: readonly { file: string; areas: readonly string[] }[];
+  readonly uncoveredAreas?: readonly { directory: string; fileCount: number }[];
+  readonly uncoveredSummary?: { totalFiles: number; totalDirectories: number };
 }> {
-  const evaluation = evaluateLoaded(await loadSpecBundle(root, options));
+  const loaded = await loadSpecBundle(root, options);
+  const evaluation = evaluateLoaded(loaded);
   const diagnostics: Diagnostic[] = [...evaluation.diagnostics];
   const warn = (code: string, file: string, message: string, fix: string, line?: number) =>
     diagnostics.push(
@@ -947,8 +953,57 @@ export async function auditSpecs(
       );
     }
   }
+  const areas = Object.entries(evaluation.index.config.areas ?? {}).toSorted(([a], [b]) =>
+    a < b ? -1 : a > b ? 1 : 0,
+  );
+  const overlappingFiles: { file: string; areas: string[] }[] = [];
+  const uncovered = new Map<string, number>();
+  if (areas.length) {
+    const oldConfig = parseSpecConfig(loaded.bundle.headFiles?.[SPEC_CONFIG_PATH]).config;
+    try {
+      const paths = await gitText(loaded.root, ["ls-files", "-z", "--cached"]);
+      for (const file of [...new Set(paths.split("\0").filter(Boolean))].toSorted()) {
+        if (
+          file.startsWith("specs/") ||
+          file.startsWith("docs/") ||
+          isMarkdownPath(file) ||
+          isSpecSetPath(file, oldConfig, evaluation.index.config)
+        )
+          continue;
+        try {
+          if (!repoEntry(loaded.root, file)?.isFile()) continue;
+        } catch {
+          continue; // Exclude non-regular paths, including symlink ancestors.
+        }
+        const matches = areas
+          .filter(([, area]) => area.paths.some((glob) => matchSpecGlob(file, glob)))
+          .map(([name]) => name);
+        if (matches.length > 1 && overlappingFiles.length < 100)
+          overlappingFiles.push({ file, areas: matches });
+        if (matches.length === 0) {
+          const directory = file.includes("/") ? file.split("/")[0]! : ".";
+          uncovered.set(directory, (uncovered.get(directory) ?? 0) + 1);
+        }
+      }
+    } catch (error) {
+      diagnostics.push(gitIssue(error as Error));
+    }
+  }
   return {
     evaluation,
     diagnostics: sortDiagnostics(diagnostics),
+    ...(overlappingFiles.length ? { overlappingFiles } : {}),
+    ...(uncovered.size
+      ? {
+          uncoveredAreas: [...uncovered]
+            .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+            .slice(0, 100)
+            .map(([directory, fileCount]) => ({ directory, fileCount })),
+          uncoveredSummary: {
+            totalFiles: [...uncovered.values()].reduce((a, b) => a + b, 0),
+            totalDirectories: uncovered.size,
+          },
+        }
+      : {}),
   };
 }

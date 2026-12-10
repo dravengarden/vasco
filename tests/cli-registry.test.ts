@@ -68,12 +68,12 @@ const EXPECTED = [
     true,
     "none",
     "",
-    "base strict fix-anchors " + specText + " require-specs workspace",
+    "base strict fix-anchors " + specText + " require-specs workspace allow-warning",
   ],
   ["spec check-diff", false, "none", "range", specOutput],
   ["spec eval-bundle", false, "none", "", "stdin"],
   ["spec audit", false, "none", "", specText],
-  ["spec check-anchors", false, "none", "anchor...", "format"],
+  ["spec check-anchors", false, "none", "?anchor...", "format all"],
   ["hook", false, "none", "", ""],
   ["hook pre-tool-use", false, "none", "", "policy"],
   ["schema", false, "none", "?cmd ?sub", "format"],
@@ -89,7 +89,7 @@ const EXPECTED = [
     false,
     "none",
     "",
-    "only changed base strict allow-warning require-specs format workspace",
+    "only changed base strict strict-specs allow-warning require-specs format workspace",
   ],
   ["fix", true, "dry_run", "?paths...", "only include-protected dry-run format"],
 ] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];
@@ -280,12 +280,12 @@ describe("typed CLI registry", () => {
     ).toEqual(["a,b", "c"]);
   });
 
-  test("warning allowances are a repeatable unified-check flag in dispatch, help, and schema only", () => {
+  test("warning allowances and strict-specs are registered in dispatch, help, and schema", () => {
     expect(
       entries
         .filter(({ spec }) => spec.flags.some((flag) => flag.name === "allow-warning"))
         .map(({ path }) => path),
-    ).toEqual(["check"]);
+    ).toEqual(["spec check", "check"]);
     expect(resolveLeaf("check").parsed.lists["allow-warning"]).toEqual([]);
     expect(
       resolveLeaf(
@@ -307,8 +307,10 @@ describe("typed CLI registry", () => {
       expect(parseJson(sandbox.invoke({ argv: ["schema", "check"] }))).toEqual(command);
       const spec = schema.commands.find(({ name }) => name === "spec");
       const sub = spec?.subcommands?.find(({ name }) => name === "check");
-      expect(sub?.flags.some(({ name }) => name === "allow-warning")).toBe(false);
-      expect(sub?.usage).not.toContain("--allow-warning");
+      expect(sub?.flags.some(({ name }) => name === "allow-warning")).toBe(true);
+      expect(sub?.flags.some(({ name }) => name === "strict-specs")).toBe(false);
+      expect(command?.flags.find(({ name }) => name === "strict-specs")?.type).toBe("boolean");
+      expect(sub?.usage).toContain("--allow-warning");
 
       const help = sandbox.invoke({ argv: ["check", "--help"] });
       expect(help.code).toBe(0);
@@ -316,10 +318,10 @@ describe("typed CLI registry", () => {
       expect(help.stdout).toContain("Repeatable warning code to exempt from --strict");
       const specHelp = sandbox.invoke({ argv: ["spec", "check", "--help"] });
       expect(specHelp.code).toBe(0);
-      expect(specHelp.stdout).not.toContain("--allow-warning");
-      const rejected = sandbox.invoke({ argv: ["spec", "check", "--allow-warning=STALE_CHANGE"] });
+      expect(specHelp.stdout).toContain("--allow-warning");
+      const rejected = sandbox.invoke({ argv: ["spec", "check", "--allow-warning=UNKNOWN"] });
       expect(rejected.code).toBe(2);
-      expect(rejected.stderr).toContain("[UNKNOWN_FLAG]");
+      expect(rejected.stderr).toContain("INVALID_SPEC_ARGUMENT");
     });
   });
 

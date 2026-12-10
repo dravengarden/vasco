@@ -892,3 +892,104 @@ test("the index gate shares reachability in Git and Git-less source snapshots", 
     );
   }
 });
+
+test("strict-specs gates spec warnings without gating brownfield docs", () => {
+  withSandbox(
+    {
+      setup: "repo",
+      files: {
+        ...Object.fromEntries(
+          Array.from({ length: 501 }, (_, i) => [`docs/legacy-${i}.md`, "# Legacy\n"]),
+        ),
+        [CONFIG]: config(["specs/domains/missing.md"]),
+      },
+    },
+    (sandbox) => {
+      const result = check(sandbox, 1, "--strict-specs", "--only=spec,doc");
+      expect(
+        result.diagnostics.filter(
+          (d) => d.code === "DOC_DESCRIPTION_MISSING" && d.severity === "warning",
+        ).length,
+      ).toBe(501);
+      expect(result.diagnostics.find((d) => d.code === "MISSING_AREA_SPEC")?.severity).toBe(
+        "error",
+      );
+      check(sandbox, 0, "--strict-specs=false", "--only=spec,doc");
+      check(sandbox, 0, "--strict-specs", "--only=doc");
+      check(
+        sandbox,
+        0,
+        "--strict-specs",
+        "--only=spec,doc",
+        "--allow-warning=MISSING_AREA_SPEC",
+        "--allow-warning",
+        "MISSING_AREA_SPEC",
+      );
+      expect(
+        check(sandbox, 1, "--strict-specs", "--strict", "--only=spec,doc").diagnostics.every(
+          (d) => d.severity === "error",
+        ),
+      ).toBe(true);
+      check(sandbox, 1, "--strict", "--only=spec,doc");
+      check(sandbox, 1, "--strict-specs", "--changed", "--base=HEAD", "--only=spec,doc");
+      sandbox.write({ "docs/broken.md": "# Broken\n[missing](no.md)\n" });
+      check(sandbox, 1, "--strict-specs", "--only=doc", "--allow-warning=DOC_BROKEN_LINK");
+    },
+  );
+});
+
+test("docRules suppress only host findings on matching documents", () => {
+  withSandbox(
+    {
+      setup: "repo",
+      files: {
+        [CONFIG]:
+          'import { defineSpecConfig } from "vasco/dsl";\nexport default defineSpecConfig({version:1,docRules:{allowHostPaths:["docs/ops/**"]}});\n',
+        "docs/ops/host.md":
+          "# Host\n/root/example-fixture/path\n[host](file:///root/example-fixture/path)\n[missing](missing.md)\n[fragment](#nope)  \n",
+        "docs/neighbor.md":
+          "# Neighbor\n/root/example-fixture/path\n[host](file:///root/example-fixture/path)\n",
+      },
+    },
+    (sandbox) => {
+      const result = check(sandbox, 1, "--only=doc,fmt", "--strict");
+      expect(filesWith(result, "DOC_HOST_PATH")).toEqual(["docs/neighbor.md", "docs/neighbor.md"]);
+      for (const code of [
+        "DOC_DESCRIPTION_MISSING",
+        "DOC_WHITESPACE",
+        "DOC_BROKEN_LINK",
+        "DOC_BROKEN_ANCHOR",
+      ])
+        expect(filesWith(result, code)).toContain("docs/ops/host.md");
+      sandbox.write({
+        "docs/ops/host.md": "# Host\n/root/example-fixture/path\n[missing](missing.md)\n",
+      });
+      const changed = check(sandbox, 1, "--only=doc,fmt", "--changed");
+      expect(filesWith(changed, "DOC_HOST_PATH")).toEqual([]);
+      expect(filesWith(changed, "DOC_BROKEN_LINK")).toEqual(["docs/ops/host.md"]);
+    },
+  );
+});
+
+test("init placeholders are clean but nonempty placeholders and empty documents still get whitespace findings", () => {
+  withSandbox({ setup: "empty" }, (sandbox) => {
+    sandbox.git(sandbox.root, "init", "--template=", "-b", "main");
+    expect(run(sandbox, ["spec", "init"]).code).toBe(0);
+    expect(check(sandbox, 0, "--only=fmt").advisories).toEqual([]);
+    commit(sandbox, "Track scaffold");
+    expect(check(sandbox, 0, "--only=fmt").advisories).toEqual([]);
+    sandbox.write({
+      "specs/domains/.gitkeep": " ",
+      "docs/.gitkeep": "",
+      "docs/empty.md": "",
+      "specs/domains/empty.md": "",
+    });
+    const result = check(sandbox, 1, "--only=fmt");
+    expect(filesWith(result, "DOC_WHITESPACE")).toEqual(["docs/empty.md"]);
+    expect(
+      result.advisories.filter((d) => d.code === "SPEC_WHITESPACE").map((d) => d.file),
+    ).toEqual(["specs/domains/.gitkeep", "specs/domains/empty.md"]);
+    sandbox.write({ "docs/.gitkeep": " " });
+    expect(filesWith(check(sandbox, 1, "--only=fmt"), "DOC_WHITESPACE")).toContain("docs/.gitkeep");
+  });
+});

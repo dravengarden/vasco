@@ -14,12 +14,15 @@ with optional `specs/vasco-spec.ts` registrations (including transitional paths)
   mint IDs disjoint from active and closed changes.
 - **Scaffold:** init creates missing directories, placeholders, map and config without overwriting
   existing files; new changes use built-in or configured inert Markdown templates.
+  Zero-byte .gitkeep placeholders are valid; a fresh init must emit no whitespace findings
+  caused by its generated scaffold (req-spswrc).
 - **Boundary:** never create a working-tree archive or persist an execution workflow state;
   translations are presentation-only.
 
 - Verified-by: `test:tests/spec-core.test.ts::init creates Git-trackable empty directories and starter config without overwriting existing content`
 - Verified-by: `test:tests/spec-core.test.ts::zero-config init/new in an unborn repository; templates and custom kinds`
 - Verified-by: `test:tests/spec-core.test.ts::required areas warn on uncovered multi-file changes and configured CI targets resolve`
+- Verified-by: `test:tests/unified-check.test.ts::init placeholders are clean but nonempty placeholders and empty documents still get whitespace findings`
 
 ### req-cn92rb: Stable normative Markdown blocks
 

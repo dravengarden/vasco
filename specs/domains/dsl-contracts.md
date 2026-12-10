@@ -88,8 +88,16 @@ templates and optional approval/delta requirements; built-in kinds are
 feature, bug, architecture, ops and other. Area targets and templates must
 not refer to active change or archive paths.
 
+- Optional `docRules?: { allowHostPaths?: string[] }` in defineSpecConfig accepts only
+  a closed inert literal object with an optional unique array of nonempty clean repo-relative
+  POSIX globs, using the same grammar/matching as area source globs. Reject invalid shapes,
+  absolute/traversal paths and unknown keys. Omitted/empty rules grant no exemption;
+  never materialize defaults in existing parsed or emitted configs. Keep version 1 and the
+  zero-dependency DSL boundary.
+
 - Verified-by: `test:tests/dsl.test.ts::built-ins, custom kinds, frozen factories, and documented contracts`
 - Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp, receipt and array invariants hold`
+- Verified-by: `test:tests/dsl.test.ts::docRules is optional, inert, closed and uses unique clean area globs`
 
 ### req-hhgamt: Closed change metadata and receipt shapes
 

@@ -13,7 +13,8 @@ const ADDITIVE_HELP_LINES = [
 ];
 const SPEC_CHECK_USAGE =
   "vasco spec check [--base=<ref>] [--strict] [--fix-anchors] [--json | --format=json|table] [--include-text]";
-const CHECK_ANCHORS_USAGE = "  vasco spec check-anchors <anchor...> [--format=human|json]\n";
+const CHECK_ANCHORS_USAGE =
+  "  vasco spec check-anchors [<anchor...>] [--format=human|json] [--all]\n";
 const REQUIRE_SPECS_HELP =
   "  --require-specs  Require a specs/ directory even without tracked specs in the baseline\n";
 
@@ -76,7 +77,10 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
             .replace(closeUsage + "\n", closeUsage + workspaceUsage + " [--allow-open-refs]\n")
             .replace(
               SPEC_CHECK_USAGE + "\n",
-              SPEC_CHECK_USAGE + " [--require-specs]" + workspaceUsage + "\n",
+              SPEC_CHECK_USAGE +
+                " [--require-specs]" +
+                workspaceUsage +
+                " [--allow-warning=<CODE>]...\n",
             ) + CHECK_ANCHORS_USAGE;
       else if (argv[2] === "--help") {
         if (argv[1] === "status")
@@ -94,10 +98,14 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
           text =
             text.replace(
               SPEC_CHECK_USAGE + "\n",
-              SPEC_CHECK_USAGE + " [--require-specs]" + workspaceUsage + "\n",
+              SPEC_CHECK_USAGE +
+                " [--require-specs]" +
+                workspaceUsage +
+                " [--allow-warning=<CODE>]...\n",
             ) +
             REQUIRE_SPECS_HELP +
-            workspaceHelp;
+            workspaceHelp +
+            "  --allow-warning  Repeatable warning code to exempt from --strict (one uppercase code per flag)\n";
       }
       if (text !== expected.stdout.text) return { ...expected, stdout: { text } };
     }
@@ -122,7 +130,7 @@ export function frozenCliExpected(step: FrozenScenario["steps"][number]): CliCon
       if (argv[1] === "check")
         stderr = stderr.replace(
           "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text\n",
-          "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text, --require-specs, --workspace\n",
+          "  expected: --base, --strict, --fix-anchors, --json, --format, --include-text, --require-specs, --workspace, --allow-warning\n",
         );
       return { ...expected, stderr };
     }

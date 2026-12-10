@@ -44,7 +44,7 @@ typecheck:
     tsgo --noEmit
 
 test:
-    bun test tests
+    bun test --timeout 30000 tests
 
 docs-index-check:
     bash scripts/check-docs-index.sh

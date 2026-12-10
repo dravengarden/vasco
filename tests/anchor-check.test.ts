@@ -437,3 +437,127 @@ describe("spec check-anchors preflight and safe evidence reads", () => {
     );
   });
 });
+
+test("all anchor inventory counts occurrences, ignores literals, and fails unresolved rows", () => {
+  const change = "specs/changes/chg-123456-example/spec.md";
+  withSandbox(
+    {
+      setup: "repo",
+      files: {
+        "specs/vasco-spec.ts":
+          'import { defineSpecConfig } from "vasco/dsl";\nexport default defineSpecConfig({version:1, areas:{legacy:{paths:["src/**"],specs:["legacy/"]}}});\n',
+        "legacy/contract.md":
+          "# Legacy\n\n### req-123456: Contract\n- Verified-by: manual:inspect\n- Verified-by: manual:inspect\n\n```md\n- Verified-by: nope\n```\n- Verified-by: invalid\n- Verified-by: test:old.ts::unique\n- Verified-by: test:shared\n- Verified-by: check:missing\n",
+        [change]: "# Change\n\n## Verification\n- Verified-by: manual:review\n",
+        [change.replace(".md", ".ts")]:
+          'import { defineSpecChange } from "vasco/dsl";\nexport default defineSpecChange({version:1,id:"chg-123456",title:"Example",kind:"other",areas:[],targets:[],created:"2026-12-09T00:00:00Z"});\n',
+        "tests/a.test.ts":
+          'import { test } from "bun:test";\ntest("unique",()=>{});\ntest("shared",()=>{});\n',
+        "tests/b.test.ts": 'import { test } from "bun:test";\ntest("shared",()=>{});\n',
+        "docs/example.md": "# Example\n- Verified-by: invalid\n",
+      },
+    },
+    (sandbox) => {
+      const before = sandbox.git(sandbox.root, "status", "--porcelain");
+      const raw = invoke(sandbox, "spec", "check-anchors", "--all", "--format=json");
+      expect(raw.code).toBe(1);
+      const result = JSON.parse(raw.stdout);
+      expect(result.anchors).toEqual([
+        {
+          anchor: "manual:inspect",
+          file: "legacy/contract.md",
+          line: 4,
+          reqId: "req-123456",
+          ok: true,
+        },
+        {
+          anchor: "manual:inspect",
+          file: "legacy/contract.md",
+          line: 5,
+          reqId: "req-123456",
+          ok: true,
+        },
+        { anchor: "invalid", file: "legacy/contract.md", line: 10, reqId: "req-123456", ok: false },
+        {
+          anchor: "test:old.ts::unique",
+          file: "legacy/contract.md",
+          line: 11,
+          reqId: "req-123456",
+          ok: false,
+        },
+        {
+          anchor: "test:shared",
+          file: "legacy/contract.md",
+          line: 12,
+          reqId: "req-123456",
+          ok: false,
+        },
+        {
+          anchor: "check:missing",
+          file: "legacy/contract.md",
+          line: 13,
+          reqId: "req-123456",
+          ok: false,
+        },
+        { anchor: "manual:review", file: change, line: 4, reqId: null, ok: true },
+      ]);
+      expect(result.summary).toEqual({ total: 7, passed: 3, failed: 4 });
+      expect(result.anchorFixes.length).toBe(1);
+      expect(invoke(sandbox, "spec", "check-anchors", "--all").stdout).toContain(
+        "7 total, 3 passed, 4 failed",
+      );
+      expect(invoke(sandbox, "spec", "check-anchors", "--all", "manual:review").code).toBe(2);
+      expect(invoke(sandbox, "spec", "check-anchors").code).toBe(2);
+      expect(sandbox.git(sandbox.root, "status", "--porcelain")).toBe(before);
+      chmodSync(join(sandbox.root, "legacy/contract.md"), 0);
+      expect(invoke(sandbox, "spec", "check-anchors", "--all").code).toBe(1);
+      chmodSync(join(sandbox.root, "legacy/contract.md"), 0o644);
+      rmSync(join(sandbox.root, "legacy/contract.md"));
+      symlinkSync("../docs/example.md", join(sandbox.root, "legacy/contract.md"));
+      expect(invoke(sandbox, "spec", "check-anchors", "--all").code).toBe(1);
+    },
+  );
+  withSandbox({ setup: "repo" }, (sandbox) => {
+    const result = invoke(sandbox, "spec", "check-anchors", "--all", "--format=json");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout)).toEqual({
+      ok: true,
+      diagnostics: [],
+      anchorFixes: [],
+      anchors: [],
+      summary: { total: 0, passed: 0, failed: 0 },
+    });
+  });
+});
+
+test("all anchor inventory includes active packages regardless of approval state and reports parse errors", () => {
+  withSandbox({ setup: "repo" }, (sandbox) => {
+    const draft = invoke(sandbox, "spec", "new", "draft", "--kind=other", "--json");
+    expect(draft.code).toBe(0);
+    const approved = invoke(sandbox, "spec", "new", "approved", "--kind=other", "--json");
+    expect(approved.code).toBe(0);
+    const amended = invoke(sandbox, "spec", "new", "amended", "--kind=other", "--json");
+    expect(amended.code).toBe(0);
+    const changes = [draft, approved, amended].map((result) => JSON.parse(result.stdout));
+    for (const change of changes)
+      sandbox.write({
+        [change.markdownPath]: "# Change\n\n## Verification\n- Verified-by: manual:review\n",
+      });
+    const status = JSON.parse(invoke(sandbox, "spec", "status", "--json").stdout).status;
+    for (const change of changes.slice(1)) {
+      const digest = status.find((row: { id: string }) => row.id === change.meta.id).digest;
+      expect(
+        invoke(sandbox, "spec", "approve", change.meta.id, "--digest=" + digest, "--by=reviewer")
+          .code,
+      ).toBe(0);
+    }
+    expect(invoke(sandbox, "spec", "amend", changes[2].meta.id, "--reason=fixture").code).toBe(0);
+    const result = invoke(sandbox, "spec", "check-anchors", "--all", "--format=json");
+    expect(result.code).toBe(0);
+    expect(JSON.parse(result.stdout).summary).toEqual({ total: 3, passed: 3, failed: 0 });
+    sandbox.write({ [changes[0].metadataPath]: "not a contract" });
+    const invalid = invoke(sandbox, "spec", "check-anchors", "--all", "--format=json");
+    expect(invalid.code).toBe(1);
+    expect(JSON.parse(invalid.stdout).summary.total).toBe(3);
+  });
+});

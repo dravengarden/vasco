@@ -106,13 +106,16 @@ The spec sub-check includes workspace validation/parity when vasco.config.ts exi
 
 Validate local links and images against the repository snapshot; do not fetch external links.
 
-- Validate paths (including repo-root-relative paths), Markdown heading and explicit anchors, and valid one-based line ranges.
-- Report missing or escaping targets, broken fragments, unclosed fences and recognized machine-specific absolute paths/local file URLs.
-- Require nonempty description frontmatter for non-spec docs/ pages (warning by default, error under strict).
-- Do not feed document diagnostics into spec evaluation.
+- Validate local paths (including repo-root-relative), headings, explicit anchors and one-based line ranges;
+  report missing/escaping targets, broken fragments, unclosed fences and machine paths/local file URLs.
+- Require nonempty description frontmatter for non-spec docs/ pages (warning, error under full strict).
+- Current inert docRules.allowHostPaths globs match the owning repo-relative document path; suppress only
+  DOC_HOST_PATH (text and URL findings), never other checks. Absent/empty rules exempt nothing.
+- Keep document diagnostics out of spec evaluation.
 
 - Verified-by: `test:tests/unified-check.test.ts::doc check reports broken local links, malformed fragments, leaked paths and unclosed fences`
 - Verified-by: `test:tests/unified-check.test.ts::missing descriptions warn by default and become errors only under strict`
+- Verified-by: `test:tests/unified-check.test.ts::docRules suppress only host findings on matching documents`
 
 ### req-q8g13r: Navigation reachability and status
 
@@ -130,15 +133,15 @@ Require docs/INDEX.md with type: docs_index unless it is in the Spec Set, where 
 
 ### req-spswrc: Formatting without changing spec meaning
 
-Check four-step whitespace normalization (per the
-[spec engine](spec-engine/core-and-lifecycle.md#req-hx99pe-canonical-hashes)) in ordinary docs/ pages and the spec map.
+Check four-step whitespace normalization (req-hx99pe) in ordinary docs/ pages and the spec map.
 
 - For Spec Set text differences report advisories, even under strict.
-- Do not demand text formatting of binary evidence.
-- Validate canonical change spec.ts as inert metadata with equivalent semantic round-trip,
-  not raw equality to a particular emitted layout or external formatter.
+- Exclude binary evidence and zero-byte regular .gitkeep files (SPEC_WHITESPACE / DOC_WHITESPACE);
+  other empty text and nonempty placeholders retain existing normalization rules.
+- Validate canonical change spec.ts by inert semantic round-trip, not raw layout or external formatter.
 
 - Verified-by: `test:tests/unified-check.test.ts::fmt excludes the HEAD/current dynamic Spec Set, validates inert metadata, and checks the map`
+- Verified-by: `test:tests/unified-check.test.ts::init placeholders are clean but nonempty placeholders and empty documents still get whitespace findings`
 
 ### req-fjx7xw: Managed index regeneration
 

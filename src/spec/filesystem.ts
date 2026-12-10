@@ -112,11 +112,16 @@ export function fileIssue(path: string, error: Error): Diagnostic {
 }
 
 /** Fast spec-only snapshot, excluding evidence and custom template contents. */
-export function readSpecFiles(root: string): SpecFiles {
+export function readSpecFiles(
+  root: string,
+  options: { requireReadable?: boolean } = {},
+): SpecFiles {
   const files: Record<string, string> = Object.create(null) as Record<string, string>;
   const diagnostics: Diagnostic[] = [];
   const read = (path: string): string | undefined => {
     try {
+      const entry = options.requireReadable ? repoEntry(root, path) : undefined;
+      if (entry && (entry.mode & 0o444) === 0) throw new Error("Unreadable spec file.");
       const text = readRepoText(root, path);
       if (text !== undefined) files[path] = text;
       return text;
@@ -137,6 +142,8 @@ export function readSpecFiles(root: string): SpecFiles {
       const entry = repoEntry(root, path);
       if (entry === undefined) return;
       if (entry.isDirectory()) {
+        if (options.requireReadable && ((entry.mode & 0o444) === 0 || (entry.mode & 0o111) === 0))
+          throw new Error("Unreadable spec directory.");
         for (const child of readdirSync(join(root, path), { withFileTypes: true }).toSorted(
           (a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
         )) {
@@ -170,6 +177,8 @@ export function readSpecFiles(root: string): SpecFiles {
     const changes = repoEntry(root, SPEC_CHANGES_DIR);
     if (changes !== undefined) {
       if (!changes.isDirectory()) throw new Error("specs/changes must be a directory.");
+      if (options.requireReadable && ((changes.mode & 0o444) === 0 || (changes.mode & 0o111) === 0))
+        throw new Error("Unreadable changes directory.");
       for (const child of readdirSync(join(root, SPEC_CHANGES_DIR), { withFileTypes: true })) {
         const dir = `${SPEC_CHANGES_DIR}/${child.name}`;
         if (child.isFile() && isSpecScaffoldPlaceholder(dir)) continue;
@@ -183,6 +192,13 @@ export function readSpecFiles(root: string): SpecFiles {
             }),
           );
           continue;
+        }
+        if (options.requireReadable) {
+          const entry = repoEntry(root, dir);
+          if (entry && ((entry.mode & 0o444) === 0 || (entry.mode & 0o111) === 0)) {
+            diagnostics.push(fileIssue(dir, new Error("Unreadable change directory.")));
+            continue;
+          }
         }
         const markdown = read(dir + "/spec.md");
         const meta = read(dir + "/spec.ts");

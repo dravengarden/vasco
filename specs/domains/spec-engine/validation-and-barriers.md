@@ -36,7 +36,25 @@ keep change-level verification distinct. Static resolution never establishes tha
 
 ### req-swbvs2: Anchor preflight, safe evidence and relocation
 
-Check proposed anchors independently of spec config with read-only `spec check-anchors`.
+Read-only `spec check-anchors` accepts either one or more positional anchors or boolean
+`--all` (true), never both or neither (exit 2). Preserve the exact positional mode,
+including config independence, output, diagnostics, relocation warnings and exits.
+
+- **All mode:** use the live spec inventory and normative anchor parser to enumerate every
+  real Verified-by occurrence in Living Specs (including registered transitional paths)
+  and active change Markdown, including change-level verification. Exclude closed archives,
+  ordinary docs and literal examples. Count occurrences, not distinct values.
+- Resolve statically with existing safe evidence rules, no execution, repair or writes.
+  Malformed anchors, missing/ambiguous evidence and relocated hints fail their row;
+  retain relocation warnings/suggestions. Report spec discovery/read/parse failures as
+  errors, never a silently successful partial inventory.
+- **JSON:** retain ok, diagnostics, anchorFixes and optional advisories; add anchors
+  (one row per occurrence: anchor string, raw payload if malformed; repo-relative file,
+  one-based line, reqId or null outside a requirement/delta, boolean ok), and summary
+  (total, passed, failed). Sort by file then line, with total = passed + failed.
+  Human mode shows the same rows and totals, including zero anchors.
+  Exit 0 if all resolve and discovery succeeds; exit 1 otherwise. A pass is lexical
+  resolution only, not evidence of execution or manual completion.
 
 - Skip unreadable, non-UTF-8 and symlinked evidence with non-blocking advisories; do not resolve identities from skipped files.
 - A uniquely relocated file-hinted test produces a warning and replacement suggestion, not a guessed match among ambiguous identities.
@@ -45,6 +63,8 @@ Check proposed anchors independently of spec config with read-only `spec check-a
 - Verified-by: `test:tests/anchor-check.test.ts::preflight validates multiple proposed anchors without consulting or writing specs`
 - Verified-by: `test:tests/anchor-check.test.ts::all supported source extensions skip unreadable/non-UTF-8/symlink evidence as advisories, even in strict`
 - Verified-by: `test:tests/spec-core.test.ts::check --fix-anchors repairs only the relocated hint and --strict makes warnings fail`
+- Verified-by: `test:tests/anchor-check.test.ts::all anchor inventory counts occurrences, ignores literals, and fails unresolved rows`
+- Verified-by: `test:tests/anchor-check.test.ts::all anchor inventory includes active packages regardless of approval state and reports parse errors`
 
 ### req-k4t9kh: Repository and cross-repository references
 
@@ -109,7 +129,7 @@ Report missing area specs unless a registered file/prefix has an existing Living
 - **Root:** live checks enforce spec root presence with `--require-specs` and reject loss of a spec root
   containing files in the Git baseline (explicit base or HEAD).
 - Base checks include the historical barrier; write-barrier failures remain errors.
-- Under `spec check --strict`, warnings fail; advisories do not.
+- Under `spec check --strict`, non-allowed warnings fail; advisories do not (req-v25mk3).
 
 - Verified-by: `test:tests/spec-core.test.ts::missing area spec warnings distinguish typos, existing specs and active planned targets`
 - Verified-by: `test:tests/spec-core.test.ts::required areas warn on uncovered multi-file changes and configured CI targets resolve`
@@ -122,6 +142,7 @@ Report missing area specs unless a registered file/prefix has an existing Living
 - Verified-by: `test:tests/spec-core.test.ts::sync evidence is resolved in the exact commit, not later contract edits or the worktree`
 - Verified-by: `test:tests/spec-core.test.ts::range coverage does not suppress historical write-barrier errors`
 - Verified-by: `test:tests/spec-core.test.ts::merge sync evidence requires an actual combined spec resolution, not a clean import`
+- Verified-by: `test:tests/spec-cli.test.ts::spec check warning allowances validate known codes and preserve warning severity`
 
 ### req-7j2132: Spec health and maintenance
 
@@ -131,7 +152,24 @@ Report spec health as inspection findings, not automatic deletion or approval.
   (configured limits, default 300 lines/25 requirements).
 - **Audit:** additionally warn about missing requirement/ADDED/MODIFIED anchors, explicit manual
   verification, supplied runner inventory gaps and L2 bloat (over twice L1).
+- **Area inventory (live audit only):** with configured areas, inspect existing regular tracked
+  paths outside specs/, docs/, the HEAD/current Spec Set and Markdown documents; include
+  build/config files, exclude symlinks, deleted paths and untracked files. Use current area
+  source glob semantics regardless of requireSpec. Count distinct area IDs, not matching globs.
+- Add optional top-level `overlappingFiles`: rows { file, areas } with at least two matching
+  area IDs, sorted by repo-relative path and sorted area IDs, first 100 rows; compact human
+  output indicates truncation when present.
+- Add `uncoveredAreas` and `uncoveredSummary`: group zero-match files by first directory
+  component (root files under "."), sorted by directory. Rows { directory, fileCount },
+  first 100 groups; summary { totalFiles, totalDirectories } counts all uncovered paths/groups.
+  Include compact counts and grouped human output.
+- Omit overlap when empty; omit both uncovered fields when empty; omit all three when no
+  areas are configured. Inventory is informational, not diagnostics/advisories and never
+  escalated by strict checking. Keep existing audit keys, source projections and exit codes;
+  no new strict audit flag or pure bundle inputs.
 - Split large contracts while preserving IDs and review stale packages explicitly.
 
 - Verified-by: `test:tests/spec-core.test.ts::drafts may name future targets, but only Living Spec paths; bloat and stale thresholds are deterministic`
 - Verified-by: `test:tests/spec-core.test.ts::audit reports manual verification, unverified requirements, stale changes, and L2 thresholds`
+- Verified-by: `test:tests/spec-core.test.ts::live audit area inventory is sorted, capped, distinct, and informational`
+- Verified-by: `test:tests/spec-cli.test.ts::live audit prints informational area inventory in JSON and human output`

@@ -980,6 +980,15 @@ async function handleSpec({
   const formats = command.flags.find((flag) => flag.name === "format")?.choices ?? [];
   if (strings.format !== undefined && !formats.includes(strings.format))
     return invalid("Expected --format=json or --format=table.");
+  if (
+    sub === "check" &&
+    (lists["allow-warning"] ?? []).some(
+      (code) =>
+        !/^[A-Z][A-Z0-9_]*$/.test(code) ||
+        !spec.SPEC_CHECK_WARNING_CODES.some((known) => known === code),
+    )
+  )
+    return invalid("--allow-warning requires a known spec-check warning code per occurrence.");
   const format =
     booleans.json || strings.format === "json" || sub === "eval-bundle" ? "json" : "table";
   const output = <T extends SpecCliResult>(result: T, table: (result: T) => void): number => {
@@ -1088,6 +1097,7 @@ async function handleSpec({
           await spec.checkSpecs(root, {
             ...base,
             strict: booleans.strict === true,
+            allowWarnings: [...new Set(lists["allow-warning"])],
             fixAnchors: booleans["fix-anchors"] === true,
             requireSpecs: booleans["require-specs"] === true,
           }),
@@ -1114,14 +1124,29 @@ async function handleSpec({
         const { advisories, ...rest } = evaluation;
         return output(
           { ...audit, evaluation: rest, ...(advisories === undefined ? {} : { advisories }) },
-          (result) =>
+          (result) => {
             printSpecCheck(
               "spec audit",
               result.evaluation.index,
               result.diagnostics,
               !hasDiagnosticErrors(result.diagnostics),
               0,
-            ),
+            );
+            if (result.overlappingFiles) {
+              process.stdout.write(
+                `Overlapping files: ${result.overlappingFiles.length}${result.overlappingFiles.length === 100 ? " (first 100; display limit reached)" : ""}\n`,
+              );
+              for (const row of result.overlappingFiles)
+                process.stdout.write(`  ${row.file}: ${row.areas.join(", ")}\n`);
+            }
+            if (result.uncoveredSummary) {
+              process.stdout.write(
+                `Uncovered files: ${result.uncoveredSummary.totalFiles} in ${result.uncoveredSummary.totalDirectories} directories${result.uncoveredSummary.totalDirectories > 100 ? " (first 100 groups shown)" : ""}\n`,
+              );
+              for (const row of result.uncoveredAreas ?? [])
+                process.stdout.write(`  ${row.directory}: ${row.fileCount}\n`);
+            }
+          },
         );
       }
       default:

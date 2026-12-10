@@ -82,6 +82,8 @@ export interface SpecConfig {
   readonly kinds?: Readonly<Record<string, SpecKindConfig>>;
   /** Optional overrides to positive-integer Living Spec warning thresholds. */
   readonly bloatLimits?: SpecBloatLimits;
+  /** Optional document hygiene exemptions by clean repo-relative area-style glob; never bypass other checks. */
+  readonly docRules?: { readonly allowHostPaths?: readonly string[] };
 }
 
 /** Receipt for one human-reviewed snapshot; never compute a fresh approval on the user's behalf. */
@@ -170,7 +172,7 @@ export function defineSpecChange(change: SpecChange): SpecChange {
   return deepFreeze(change);
 }
 
-const CONFIG_KEYS = ["version", "visibility", "areas", "kinds", "bloatLimits"] as const;
+const CONFIG_KEYS = ["version", "visibility", "areas", "kinds", "bloatLimits", "docRules"] as const;
 const CHANGE_KEYS = [
   "version",
   "id",
@@ -381,6 +383,18 @@ export function validateSpecConfig(value: JsonValue, file: string): readonly Dia
       entry.requireLivingSpecDelta,
     );
   });
+  if (value.docRules !== undefined) {
+    diagnostics.push(...validateClosedObject(value.docRules, ["allowHostPaths"], file, "docRules"));
+    if (isPlainObject(value.docRules) && value.docRules.allowHostPaths !== undefined)
+      checkList(
+        diagnostics,
+        file,
+        "docRules.allowHostPaths",
+        value.docRules.allowHostPaths,
+        (path) => isSpecRepoPath(path, true),
+        "repo-relative path globs",
+      );
+  }
   if (value.bloatLimits !== undefined) {
     diagnostics.push(
       ...validateClosedObject(value.bloatLimits, ["maxLines", "maxReqs"], file, "bloatLimits"),
