@@ -28,8 +28,12 @@ Area-level `requireSpec` remains off during staged adoption.
 - [Document graph and safe writes](domains/doc-graph-and-writes.md)
 - [Static TypeScript DSL contracts](domains/dsl-contracts.md)
 - [Portable plugins and ecosystem](domains/plugins-and-ecosystem.md)
-- [Specification engine](domains/spec-engine.md)
 - [Workspace, worktrees and guards](domains/workspace-and-guards.md)
+
+## specs/domains/spec-engine
+
+- [Specification engine: core and lifecycle](domains/spec-engine/core-and-lifecycle.md)
+- [Specification engine: validation and barriers](domains/spec-engine/validation-and-barriers.md)
 
 <!-- vasco:auto-index:end -->
 

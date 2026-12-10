@@ -72,9 +72,11 @@ See the [SDD adoption guide](design/spec-driven-development.md) and the
 [parser isolation decision](../specs/decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)
 for the rationale.
 
-The [Specification engine](../specs/domains/spec-engine.md) and
+The specification engine's contracts cover
+[core and lifecycle](../specs/domains/spec-engine/core-and-lifecycle.md) and
+[validation and barriers](../specs/domains/spec-engine/validation-and-barriers.md).
 [Document graph and safe writes](../specs/domains/doc-graph-and-writes.md)
-define those respective contracts. The
+defines the document contract. The
 [CLI API v3 contract](../specs/domains/cli-api-v3.md) covers their shared
 command and wire surface.
 

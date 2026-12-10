@@ -123,7 +123,7 @@ change contents. Index and AGENTS.md line counts over 150 are advisories.
 ### req-spswrc: Formatting without changing spec meaning
 
 Check four-step whitespace normalization (per the
-[spec engine](spec-engine.md)) in ordinary docs/ pages and the spec map.
+[spec engine](spec-engine/core-and-lifecycle.md#req-hx99pe-canonical-hashes)) in ordinary docs/ pages and the spec map.
 For Spec Set text differences report advisories, even under strict;
 do not demand text formatting of binary evidence. Validate canonical
 change spec.ts as inert metadata with equivalent semantic round-trip,

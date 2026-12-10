@@ -40,7 +40,7 @@ export default defineSpecConfig({
     },
     "spec-engine": {
       paths: ["src/spec/**"],
-      specs: ["specs/domains/spec-engine.md"],
+      specs: ["specs/domains/spec-engine/"],
       requireSpec: false,
     },
     "doc-graph": {

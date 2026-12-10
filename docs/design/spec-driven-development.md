@@ -9,9 +9,11 @@ and deterministic validation. Coding agents, editors, and orchestrators own
 live task state, review presentation, annotations, and execution. No
 runtime-specific workflow or UI is part of the specification format.
 
-The [Specification engine](../../specs/domains/spec-engine.md) is the
-canonical normative contract for this design. This page explains its intent
-and adoption rather than duplicating its rules.
+The specification engine's Living Specs for
+[core and lifecycle](../../specs/domains/spec-engine/core-and-lifecycle.md) and
+[validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md)
+are the canonical normative contracts for this design. This page explains
+their intent and adoption rather than duplicating their rules.
 
 ## Motivation
 
@@ -88,8 +90,10 @@ nature of the work. For example, a feature and a bug can share the transport
 area without sharing the same review template. Start with the built-in kinds
 and add custom templates only when the repository needs them.
 The [DSL contracts](../../specs/domains/dsl-contracts.md) define the metadata
-shape and the [spec engine](../../specs/domains/spec-engine.md) defines its
-validation and lifecycle meaning.
+shape; the engine's
+[core and lifecycle](../../specs/domains/spec-engine/core-and-lifecycle.md) and
+[validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md)
+contracts define its lifecycle and validation meaning.
 
 ## Requirements, deltas and verification
 
@@ -101,9 +105,10 @@ the proposed behavior, so reviewers can understand what will be verified.
 The [transport example](../../examples/spec-lifecycle/specs/architecture/transport.md)
 shows a living requirement with a legacy alias and real test anchor.
 Its [draft change](../../examples/spec-lifecycle/specs/changes/chg-k9m2p4-add-retry-budget/spec.md)
-illustrates a change delta. The normative heading syntax, baseline semantics,
-references and anchor rules live in the
-[spec engine contract](../../specs/domains/spec-engine.md).
+illustrates a change delta. Normative heading syntax and baseline semantics
+live in the [core and lifecycle contract](../../specs/domains/spec-engine/core-and-lifecycle.md).
+Reference and anchor rules live in
+[validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md).
 
 ## Approval digest and lifecycle
 
@@ -123,9 +128,11 @@ A typical behavior change proceeds as follows:
    mechanical integration), then commit the result using the returned trailer.
 5. Use `vasco spec history` to inspect the retained proposal.
 
-The [spec engine contract](../../specs/domains/spec-engine.md) defines
+The [core and lifecycle contract](../../specs/domains/spec-engine/core-and-lifecycle.md) defines
 digest computation, derived states, checkpoint and integration preconditions,
-archive verification and trailer policy.
+and archive verification. See
+[validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md)
+for trailer policy.
 
 ## Check, audit and maintenance
 
@@ -138,7 +145,7 @@ garbage collector or a reason to grow another state database.
 Adopt the spec gate alongside the repository's ordinary tests. Start with
 read-only checks and tighten area coverage once the Living Specs are
 established. The engine's exact diagnostics, thresholds and write barrier
-are specified in the [Living Spec](../../specs/domains/spec-engine.md).
+are specified in [validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md).
 
 ## Read-only integration boundary
 
@@ -148,8 +155,10 @@ review and presentation surfaces that do not own file writes. Feedback
 and review refer to the canonical Markdown; translations can aid
 understanding without becoming a second approval surface.
 
-See the [spec engine](../../specs/domains/spec-engine.md) for the bundle and
-live reader invariants, the [parser isolation decision](../../specs/decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)
+See [core and lifecycle](../../specs/domains/spec-engine/core-and-lifecycle.md)
+for the bundle contract,
+[validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md)
+for the live reader invariants, the [parser isolation decision](../../specs/decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)
 for the document/spec boundary, and [CLI API v3](../../specs/domains/cli-api-v3.md)
 for the wire contract. Discover current commands and flags with
 `vasco spec --help` or `vasco schema spec --format=human`.

@@ -1,7 +1,9 @@
-# Specification engine
+# Specification engine: core and lifecycle
 
-Metadata follows the separate [DSL contracts](dsl-contracts.md); CLI result
-shapes follow [API v3](cli-api-v3.md).
+Metadata follows the separate [DSL contracts](../dsl-contracts.md); CLI result
+shapes follow [API v3](../cli-api-v3.md). See
+[validation and barriers](validation-and-barriers.md) for live checks and
+evidence policy.
 
 ### req-8a00av: Repository-owned living and proposed contracts
 
@@ -41,7 +43,7 @@ paths, including shared governing specs and changes targeting them but
 not transitive sibling-area leakage. Query IDs, legacy aliases, titles,
 areas and anchors. Ordinary doc navigation and link defects cannot change
 spec index/evaluation results (see the
-[parser isolation ADR](../decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)).
+[parser isolation ADR](../../decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)).
 
 - Verified-by: `test:tests/spec-core.test.ts::fast context/query index follows config areas/globs, legacy aliases, anchors and live edits`
 - Verified-by: `test:tests/spec-core.test.ts::context includes shared architecture without importing sibling areas or their unrelated changes`
@@ -61,21 +63,6 @@ repository files, invoke Git, evaluate modules or execute recipes.
 - Verified-by: `test:tests/spec-core.test.ts::drafts may name future targets, but only Living Spec paths; bloat and stale thresholds are deterministic`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
 
-### req-snhtjd: Safe live spec and Git evidence reads
-
-Read specs relative to the owning Git root, refusing symlinks in any
-component and invalid UTF-8 in spec files; pin committed baselines and
-read raw regular Git blobs. The read-only Git adapter uses bounded
-explicit queries without optional index locks, prompts, lazy fetches,
-replacement objects, hooks, fsmonitor or external conversion/filter
-drivers. Do not modify the repository configuration or index to inspect
-it. Treat a failed HEAD read as an error except on a genuinely unborn
-branch.
-
-- Verified-by: `test:tests/spec-core.test.ts::inspection disables configured fsmonitor/diff/filter drivers without changing repo config or index`
-- Verified-by: `test:tests/spec-core.test.ts::symlinked Living Specs and metadata cannot be read or mutated`
-- Verified-by: `test:tests/anchor-check.test.ts::Living Specs and spec.ts retain strict UTF-8 and symlink failures`
-
 ### req-qkkk42: Delta baselines and conflicts
 
 Delta-init stamps the hash of a unique committed HEAD requirement, adds
@@ -91,46 +78,6 @@ within a change and baseline drift.
 - Verified-by: `test:tests/spec-core.test.ts::same-tree conflicting edits, duplicate additions and living IDs fail; exact integrated additions pass`
 - Verified-by: `test:tests/spec-core.test.ts::manual integration with unchanged HEAD baseline passes check and close; baseline drift fails closed`
 - Verified-by: `test:tests/spec-core.test.ts::delta-init stamps HEAD, --apply integrates added/modified/removed requirements, and close archives the exact checkpoint`
-
-### req-vffy70: Static verification anchors
-
-Associate one Verified-by anchor per line with its containing normative
-block; keep change-level verification distinct. Resolve test identities
-(optionally path-qualified) lexically in supported Rust, JS/TS, Go,
-Python and Swift sources; comments, strings and recognized disabled
-declarations are not evidence. Resolve story exports, justfile recipes,
-package scripts or supplied check targets and nonempty manual notes.
-Missing or ambiguous identities fail validation. Static resolution
-never establishes that a test was run or passed.
-
-- Verified-by: `test:tests/spec-core.test.ts::built-in delta templates guide requirement-level anchors separately from change-level checks`
-- Verified-by: `test:tests/spec-core.test.ts::resolves qualified Rust/TS/Go test identities, story exports, and recipe/manual anchors`
-- Verified-by: `test:tests/spec-core.test.ts::rejects comments, ignored tests, wrong identity namespaces and missing/invalid anchors`
-- Verified-by: `test:tests/anchor-check.test.ts::resolves enabled declarations and skips comments, strings and disabled tests`
-
-### req-swbvs2: Anchor preflight, safe evidence and relocation
-
-Check proposed anchors independently of spec config with spec check-anchors.
-Skip unreadable, non-UTF-8 and symlinked evidence with non-blocking
-advisories, but do not resolve identities from skipped files. A uniquely
-relocated file-hinted test produces a warning and replacement suggestion,
-not a guessed match among ambiguous identities. Preflight is read-only;
-spec check --fix-anchors explicitly repairs the unique hint and rechecks.
-
-- Verified-by: `test:tests/anchor-check.test.ts::preflight validates multiple proposed anchors without consulting or writing specs`
-- Verified-by: `test:tests/anchor-check.test.ts::all supported source extensions skip unreadable/non-UTF-8/symlink evidence as advisories, even in strict`
-- Verified-by: `test:tests/spec-core.test.ts::check --fix-anchors repairs only the relocated hint and --strict makes warnings fail`
-
-### req-k4t9kh: Repository and cross-repository references
-
-Resolve local active/closed change IDs and ADR names or prefixes.
-Resolve project-qualified refs via a workspace registry when at its root
-or a registered child checkout. In standalone worktrees, warn that peer
-refs are unchecked rather than borrow an unrelated ambient workspace.
-Missing refs with available resolution context are errors.
-
-- Verified-by: `test:tests/spec-core.test.ts::resolve peer references from workspace and registered child checkouts; warn in standalone repositories`
-- Verified-by: `test:tests/examples.test.ts::multi-repo-workspace: registry and actual child repositories resolve cross-repo refs`
 
 ### req-hx99pe: Canonical hashes
 
@@ -200,47 +147,3 @@ and closing commit rather than squash them away.
 
 - Verified-by: `test:tests/spec-core.test.ts::rejects squashed/missing archives, invalid approvals, undeleted packages and non-trailer prose`
 - Verified-by: `test:tests/spec-core.test.ts::optional approval does not legitimize a stale recorded receipt in a closed archive`
-
-### req-xtmt55: Historical Living Spec write barrier
-
-For a two-dot range, check every non-merge commit and nontrivial dense
-combined merge resolutions against protected paths from its own and
-parent configs. Use registered spec paths or default directories when
-none are registered; exclude the map, active change paths and scaffold
-placeholders. Require a qualifying structured final-paragraph trailer:
-Vasco-Closed with verified archive, Vasco-Sync with comma-separated
-requirement IDs, or Vasco-Editorial with a nonempty reason.
-Clean merges need no synthetic trailer; prose mentions do not qualify.
-
-- Verified-by: `test:tests/spec-core.test.ts::checks each non-merge commit, parses trailers only, and protects configured transitional paths`
-- Verified-by: `test:tests/spec-core.test.ts::clean merges need no synthetic trailer, nontrivial combined conflict resolution does`
-- Verified-by: `test:tests/spec-core.test.ts::same-file clean merge with independent hunks is not a nontrivial combined resolution`
-
-### req-tpc1as: Live check and area coverage
-
-Report missing area specs unless a registered file/prefix has an
-existing Living Spec or active planned target. Opt-in requireSpec
-warns for two or more touched source paths or a touched registered
-contract without a matching active change; editing the map alone is
-not a contract touch. Live checks also enforce root presence with
---require-specs and reject loss of a spec root containing files in
-the Git baseline (explicit base or HEAD). Base checks include the
-historical barrier. Warnings fail under --strict; advisories do not.
-
-- Verified-by: `test:tests/spec-core.test.ts::missing area spec warnings distinguish typos, existing specs and active planned targets`
-- Verified-by: `test:tests/spec-core.test.ts::required areas warn on uncovered multi-file changes and configured CI targets resolve`
-- Verified-by: `test:tests/unified-check.test.ts::root is optional without baseline files; require-specs checks absence even on an unborn branch`
-- Verified-by: `test:tests/unified-check.test.ts::specs/README.md is neither a protected write-barrier path nor a contract touch`
-
-### req-7j2132: Spec health and maintenance
-
-Check overlap, stale active changes (over 30 days) and L1 Living
-Spec bloat (configured limits, default 300 lines/25 requirements).
-Audit additionally warns about missing requirement/ADDED/MODIFIED
-anchors, explicit manual verification, supplied runner inventory gaps
-and L2 bloat (over twice L1). These are inspection findings, not
-automatic deletion or approval; split large contracts while preserving
-IDs and review stale packages explicitly.
-
-- Verified-by: `test:tests/spec-core.test.ts::drafts may name future targets, but only Living Spec paths; bloat and stale thresholds are deterministic`
-- Verified-by: `test:tests/spec-core.test.ts::audit reports manual verification, unverified requirements, stale changes, and L2 thresholds`
