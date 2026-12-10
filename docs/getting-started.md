@@ -1,3 +1,7 @@
+---
+description: Set up, register, and work safely across Git repositories with Vasco.
+---
+
 # Getting Started with Vasco
 
 New to Vasco? This guide explains what Vasco does, when to use it, and how to

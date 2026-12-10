@@ -1,3 +1,7 @@
+---
+description: Reusable patterns for operating multi-repository workspaces with parallel agents.
+---
+
 # Production workspace patterns
 
 Lessons learned from running Vasco in production across multi-million-line

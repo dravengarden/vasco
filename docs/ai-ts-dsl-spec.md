@@ -1,3 +1,7 @@
+---
+description: Static TypeScript DSL guide, parsing model, and normative contract rules for Vasco.
+---
+
 # TypeScript DSL Guide & Specification (`vasco/dsl`)
 
 Vasco replaces brittle YAML, TOML, and JSON configuration files with a

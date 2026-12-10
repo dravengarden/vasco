@@ -11,6 +11,13 @@ Otherwise, fall back to the rules below.
 - Subject line ≤ 72 chars, imperative mood ("add foo", not "added foo")
 - Body explains _why_, not _what_. Diff shows what.
 
+## Spec trailers
+
+`Vasco-Closed:`, `Vasco-Sync:`, and `Vasco-Editorial:` must appear in the
+same final contiguous trailer paragraph as any other commit trailers, such as
+`Co-Authored-By:`. Do not separate these trailers with a blank line:
+`git interpret-trailers --parse` only reads the final trailer paragraph.
+
 ## Workspace registry commits
 
 Workspace registry commits can follow a `<area>: <verb>` form:

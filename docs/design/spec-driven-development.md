@@ -1,3 +1,7 @@
+---
+description: Vasco's spec-driven development contracts, Git-backed change lifecycle, and portable integration.
+---
+
 # Vasco spec-driven development (SDD)
 
 Vasco owns the portable specification engine, static contracts, Git archive

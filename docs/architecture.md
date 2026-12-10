@@ -1,3 +1,7 @@
+---
+description: Vasco's scope boundaries, module layers, Nix delivery model, and consumer DSL mirror.
+---
+
 # Vasco Architecture
 
 Vasco is designed as a small, dependable substrate for multi-repository

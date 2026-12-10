@@ -1,3 +1,7 @@
+---
+description: Vendor-neutral runtime support, portability boundaries, and layered safety enforcement.
+---
+
 # Agent runtimes (Vendor-neutral support)
 
 Vasco is built to work across **any** AI coding agent or human terminal

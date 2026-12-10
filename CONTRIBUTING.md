@@ -11,7 +11,7 @@ zero-dependency.
    `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `erasableSyntaxOnly`,
    `"types": []`, zero `any`, zero `unknown`.
 3. **Never execute untrusted workspace configs**: All workspace manifests
-   (`vasco.config.ts`, `project.ts`, `item.ts`) must be parsed through
+   (`vasco.config.ts`, `project.ts`) must be parsed through
    `src/dsl/inert-parser.ts`—never `import()`ed at CLI runtime.
 4. **Pure POSIX Git guards**: Hooks installed into `.git/hooks/` by
    `vasco guard install` must remain self-contained `#!/bin/sh` scripts with no

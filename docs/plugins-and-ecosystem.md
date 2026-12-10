@@ -1,3 +1,7 @@
+---
+description: Built-in Vasco plugins, runtime-neutral core boundaries, and ecosystem integration.
+---
+
 # Plugins & Ecosystem
 
 Vasco is intentionally small at its core so it can act as a clean,

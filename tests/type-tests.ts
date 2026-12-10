@@ -8,7 +8,7 @@ import { defineSpecConfig, defineSpecChange, type SpecChange } from "../src/dsl/
 // Valid workspace
 export const validWorkspace = defineWorkspace({
   version: 1,
-  name: "columbus",
+  name: "acme",
   runtimes: ["antigravity", "claude", "codex", "grok"],
 });
 
@@ -16,14 +16,14 @@ export const validWorkspace = defineWorkspace({
 export const badWorkspaceVersion = defineWorkspace({
   // @ts-expect-error version must be literal 1
   version: 2,
-  name: "columbus",
+  name: "acme",
   runtimes: ["codex"],
 });
 
 // Invalid workspace runtime
 export const badWorkspaceRuntime = defineWorkspace({
   version: 1,
-  name: "columbus",
+  name: "acme",
   // @ts-expect-error unknown runtime identifier
   runtimes: ["vscode"],
 });
@@ -115,7 +115,7 @@ export const invalidSpecAmendment = defineSpecChange({
 });
 export const invalidWorkspaceSpecField = defineWorkspace({
   version: 1,
-  name: "columbus",
+  name: "acme",
   runtimes: ["codex"],
   // @ts-expect-error WorkspaceConfig stays closed and has no spec field
   spec: validSpecConfig,
