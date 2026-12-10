@@ -77,6 +77,27 @@ describe("pure DocGraph and specification boundary", () => {
     expect(docs.index.changes.map((change) => change.markdownPath)).toEqual([CHANGE]);
   });
 
+  test("without HEAD evidence the Spec Set uses the working config and respects its templates", () => {
+    const template = "specs/templates/feature.md";
+    const docs = buildDocGraph({
+      files: {
+        ...FILES,
+        "specs/vasco-spec.ts": WORKING_CONFIG.replace(
+          "  areas: {",
+          '  kinds: { feature: { template: "' + template + '" } },\n  areas: {',
+        ),
+        [template]: "# Template\n\n### req-c3d4e5: Not normative\n",
+      },
+    });
+    expect(docs.headConfig).toBe(undefined);
+    expect(docs.documents.get(OLD_SPEC)?.scope).toBe("docs");
+    expect(docs.documents.get(NEW_SPEC)?.scope).toBe("specs");
+    expect(docs.documents.get(template)?.scope).toBe("docs");
+    expect(docs.documents.get(template)?.requirements).toEqual([]);
+    expect(docs.documents.get("specs/README.md")?.scope).toBe("docs");
+    expect(docs.documents.get(CHANGE_DIR + "/evidence/note.md")?.scope).toBe("specs");
+  });
+
   test("outline and show use the frozen RequirementBlock ranges, not heading section ranges", () => {
     const docs = graph();
     const outline = outlineDoc(docs, LIVING);

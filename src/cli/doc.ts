@@ -202,8 +202,8 @@ export async function runDoc({ root, command, parsed }: CommandInvocation): Prom
         message: err instanceof Error ? err.message : String(err),
         fix:
           query?.errorClass === "conflict"
-            ? "Use a specific repository-relative path or path#L<line> to disambiguate."
-            : "Check the target and Git worktree; use vasco doc find to discover documents.",
+            ? "Use a specific root-relative path or path#L<line> to disambiguate."
+            : "Check the target and selected directory or Git worktree; use vasco doc find to discover documents.",
       }),
       1,
       query,

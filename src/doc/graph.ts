@@ -15,7 +15,6 @@ import type {
 import {
   areasForSpec,
   changeDirectoryId,
-  DEFAULT_CONFIG,
   isLivingSpecPath,
   matchSpecGlob,
   pathWithin,
@@ -40,13 +39,18 @@ export type DocScope = "specs" | "docs";
 export type DocStatus = "draft" | "current" | "deprecated" | "historical";
 export type DocSearchRegion = "headings" | "requirements" | "frontmatter" | "body";
 
-/** Durable Living Specs (including ADRs) under either path registration. */
+/** Durable Living Specs (including ADRs) under current and, if present,
+ * HEAD path registration. A plain directory has no historical evidence.
+ */
 export function isDurableSpecPath(
   path: string,
-  headConfig: SpecConfig,
+  headConfig: SpecConfig | undefined,
   workingConfig: SpecConfig,
 ): boolean {
-  return isLivingSpecPath(path, headConfig) || isLivingSpecPath(path, workingConfig);
+  return (
+    isLivingSpecPath(path, workingConfig) ||
+    (headConfig !== undefined && isLivingSpecPath(path, headConfig))
+  );
 }
 
 /** The transitional Spec Set cannot shrink just by editing the working config.
@@ -54,7 +58,7 @@ export function isDurableSpecPath(
  */
 export function isSpecSetPath(
   path: string,
-  headConfig: SpecConfig,
+  headConfig: SpecConfig | undefined,
   workingConfig: SpecConfig,
 ): boolean {
   return (
@@ -90,10 +94,10 @@ function unique(values: readonly string[]): readonly string[] {
   return [...new Set(values)].toSorted();
 }
 
-function pathAreas(path: string, configs: readonly SpecConfig[]): readonly string[] {
+function pathAreas(path: string, configs: readonly (SpecConfig | undefined)[]): readonly string[] {
   return unique(
     configs.flatMap((config) =>
-      Object.entries(config.areas ?? {})
+      Object.entries(config?.areas ?? {})
         .filter(
           ([, area]) =>
             area.paths.some((glob) => matchSpecGlob(path, glob)) ||
@@ -146,7 +150,7 @@ export interface DocGraph {
   readonly documents: ReadonlyMap<string, DocumentNode>;
   readonly paths: ReadonlySet<string>;
   readonly index: SpecIndex;
-  readonly headConfig: SpecConfig;
+  readonly headConfig: SpecConfig | undefined;
 }
 
 export interface DocGraphInput {
@@ -154,7 +158,7 @@ export interface DocGraphInput {
   readonly files: Readonly<Record<string, string>>;
   /** Known regular repository files, including non-Markdown link/evidence targets. */
   readonly paths?: readonly string[];
-  readonly headConfig?: SpecConfig;
+  readonly headConfig?: SpecConfig | undefined;
 }
 
 /** Pure builder: no repo discovery, validation of links, or execution of metadata. */
@@ -163,7 +167,7 @@ export function buildDocGraph(input: DocGraphInput): DocGraph {
     .filter(([path]) => isSpecRepoPath(path))
     .toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   const config = parseSpecConfig(input.files[SPEC_CONFIG_PATH]).config;
-  const headConfig = input.headConfig ?? DEFAULT_CONFIG;
+  const headConfig = input.headConfig;
   const specFiles: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [path, source] of files) {
     const dir = changeDir(path);
@@ -217,7 +221,7 @@ export function buildDocGraph(input: DocGraphInput): DocGraph {
       ...(kind === "living" || kind === "adr"
         ? configuredAreas.length > 0
           ? []
-          : (living?.areas ?? areasForSpec(file, headConfig))
+          : (living?.areas ?? areasForSpec(file, headConfig ?? config))
         : []),
       ...(change?.meta.areas ?? []),
       ...frontmatterAreas(ast),

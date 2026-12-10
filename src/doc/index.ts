@@ -1,11 +1,11 @@
 // Live read-only adapter. The pure builder/scanner above this boundary never
 // consult Git, read host paths, or change the spec engine's input/diagnostics.
 
-import { lstatSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+import { lstatSync, readdirSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { decodeStrictUtf8, runReadOnlyGitBytes } from "../core/git.ts";
 import { createDiagnostic, type Diagnostic } from "../dsl/diagnostics.ts";
 import { isSpecRepoPath, type SpecConfig } from "../dsl/spec-contracts.ts";
-import { resolveSpecRepoRoot } from "../spec/bundle.ts";
 import { fileIssue, readRepoText } from "../spec/filesystem.ts";
 import { gitSourcePaths, headCommit, readTree, readTreeText } from "../spec/git-data.ts";
 import { DEFAULT_CONFIG, SPEC_CONFIG_PATH } from "../spec/paths.ts";
@@ -62,7 +62,7 @@ export interface DocSnapshot {
 function readSnapshot(
   root: string,
   paths: readonly string[],
-  headConfig: SpecConfig,
+  headConfig: SpecConfig | undefined,
   diagnostics?: Diagnostic[],
 ): DocSnapshot {
   const regular: string[] = [];
@@ -106,11 +106,63 @@ function readSnapshot(
   };
 }
 
-/** Enumerate tracked + non-ignored untracked regular files at the Git root.
- * No checkout, writes, cache, Git status refresh or workspace registration.
+/** Git can report "not a git repository" even when discovery encountered
+ * a damaged worktree (e.g. a missing HEAD). In that case, do not reinterpret
+ * its files as an ordinary directory. Include gitfiles and dangling markers.
+ */
+function hasGitMarker(directory: string): boolean {
+  for (let path = directory; ; path = dirname(path)) {
+    try {
+      lstatSync(join(path, ".git"));
+      return true;
+    } catch (error) {
+      if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    }
+    if (dirname(path) === path) return false;
+  }
+}
+
+/** Unlike the Git-only spec resolver, distinguish absence from inspection
+ * failure. Keep this fallback private to the read-only exploration adapter.
+ */
+async function docGitRoot(directory: string): Promise<string | undefined> {
+  const result = await runReadOnlyGitBytes(["rev-parse", "--show-toplevel"], {
+    cwd: directory,
+    env: { LC_ALL: "C" },
+  });
+  const stderr = result.stderr.trim();
+  if (!result.timedOut && !result.stdoutTruncated) {
+    if (result.exitCode === 0) {
+      const root = decodeStrictUtf8(result.stdout)?.trim();
+      if (root) return realpathSync(root);
+    }
+    if (
+      result.exitCode === 128 &&
+      result.stdout.length === 0 &&
+      (stderr === "fatal: not a git repository (or any of the parent directories): .git" ||
+        /^fatal: not a git repository \(or any parent up to mount point .+\)\nStopping at filesystem boundary \(GIT_DISCOVERY_ACROSS_FILESYSTEM not set\)\.$/.test(
+          stderr,
+        )) &&
+      !hasGitMarker(directory)
+    )
+      return undefined;
+  }
+  throw new Error(
+    `Cannot inspect Git worktree at ${directory}: ${stderr || "git rev-parse failed or returned an invalid root."}`,
+  );
+}
+
+/** Read-only exploration uses the Git root when available, and otherwise
+ * the selected directory. No checkout, writes, cache or workspace discovery.
  */
 export async function loadDocGraph(cwd: string): Promise<DocGraph> {
-  const root = await resolveSpecRepoRoot(cwd);
+  const directory = realpathSync(cwd);
+  // Validate the requested directory itself, even if Git could discover
+  // a readable worktree from an unreadable subdirectory.
+  lstatSync(directory + "/."); // requires directory search permission
+  readdirSync(directory);
+  const root = await docGitRoot(directory);
+  if (root === undefined) return loadDocDirectory(directory, { strict: true }).graph;
   const [paths, headConfig] = await Promise.all([gitSourcePaths(root), readHeadConfig(root)]);
   return readSnapshot(root, paths, headConfig).graph;
 }
@@ -127,9 +179,11 @@ export async function loadDocSnapshot(root: string): Promise<DocSnapshot> {
   return readSnapshot(root, await gitSourcePaths(root), headConfig, diagnostics);
 }
 
-/** A Git-less source distribution (e.g. a Nix source snapshot) can run
- * exactly the same index check over its regular files. Never follow links. */
-export function loadDocDirectory(root: string): DocSnapshot {
+/** A Git-less source distribution (e.g. a Nix source snapshot) supports the
+ * same queries and index check over its regular files. Never follow links.
+ * Exploration fails on read errors; the index check collects diagnostics.
+ */
+export function loadDocDirectory(root: string, options: { strict?: boolean } = {}): DocSnapshot {
   const paths: string[] = [];
   const walk = (prefix: string) => {
     for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
@@ -141,7 +195,7 @@ export function loadDocDirectory(root: string): DocSnapshot {
     }
   };
   walk("");
-  return readSnapshot(root, paths.toSorted(), DEFAULT_CONFIG, []);
+  return readSnapshot(root, paths.toSorted(), undefined, options.strict ? undefined : []);
 }
 
 /** Read additional line-anchor evidence only when a link needs it. */

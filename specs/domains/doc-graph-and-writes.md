@@ -5,17 +5,32 @@ The document layer follows the
 
 ### req-tsq94e: Live read-only graph boundary
 
-Build the document graph in memory over regular tracked and non-ignored untracked repository files.
+Build the document graph in memory, with directory fallback limited to read-only exploration.
 
-- Skip symlinks (including ancestors), non-files and deleted paths. Do not write an index or execute metadata.
-- Explore even unborn Git repositories without workspace registration or spec init; read-only exploration
-  remains useful with incomplete spec metadata.
-- **Spec Set:** union of Living Spec paths under HEAD and working-tree configs plus active change paths;
-  specs/README.md is navigation, never a normative document.
+- **Git worktree:** keep the existing snapshot of regular tracked and non-ignored untracked files.
+  The Spec Set remains the union of Living Spec paths under HEAD and working-tree configs plus
+  active change paths; unborn repositories work without spec init.
+- **No Git repository:** reuse `loadDocDirectory` at the selected directory, recursively enumerating
+  regular files and excluding `.git` entries. Use the working config/defaults and active change paths
+  for the Spec Set; do not invent HEAD evidence or apply Git tracking/ignore rules.
+- **Failure boundary:** absence of a repository permits fallback; an invalid directory or failed
+  inspection of an identified Git repository must still produce an operational diagnostic.
+  Never mask a Git read failure by silently changing enumeration modes.
+- **Both modes:** skip symlinked files/directories (including ancestors below the root), non-files and
+  deleted paths. `specs/README.md` is navigation, never normative content.
+  Do not write an index, cache or repository or execute metadata.
+  Explore without workspace registration or spec init and retain useful results with incomplete spec metadata.
 
 - Verified-by: `test:tests/doc-cli.test.ts::Git enumeration includes non-ignored untracked and tracked Markdown, skips symlinks/deletions, and makes no writes`
 - Verified-by: `test:tests/doc-cli.test.ts::pure docs in an unborn repository work without spec init, and spec index/eval-bundle remain isolated`
 - Verified-by: `test:tests/doc-graph.test.ts::dynamic Spec Set is the union of HEAD, working config and change paths, excluding the map`
+- Verified-by: `test:tests/doc-cli.test.ts::directory enumeration skips symlinks, nested .git entries, special files and deletions without writes`
+- Verified-by: `test:tests/doc-cli.test.ts::Git-less exploration uses working spec metadata only and keeps incomplete packages inspectable`
+- Verified-by: `test:tests/doc-cli.test.ts::invalid and inaccessible selected roots fail before Git or directory enumeration`
+- Verified-by: `test:tests/doc-cli.test.ts::both exploration modes report unreadable Markdown instead of returning a partial graph`
+- Verified-by: `test:tests/doc-cli.test.ts::failed root discovery and snapshot reads of identified Git worktrees never fall back`
+- Verified-by: `test:tests/doc-graph.test.ts::without HEAD evidence the Spec Set uses the working config and respects its templates`
+- Verified-by: `test:tests/examples.test.ts::wrapped distribution discovers and navigates its Git-less conventions tree`
 
 ### req-a4bjq2: Independent document scanner
 

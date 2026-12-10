@@ -53,12 +53,26 @@ when meaningful.
 ### req-j8r6bx: Preserve compatibility dispatch semantics
 
 Extract global root flags before command parsing; the last occurrence wins.
-Preserve root help and version aliases, including their existing handling of
-trailing arguments. Keep the frozen legacy help/parser policies explicit
-in the registry (such as ignored trailing arguments for project sync-index
-and the hook command's distinct help precedence and argument errors).
+Preserve root help and version aliases, including their existing handling of trailing arguments.
+
+- Keep frozen legacy help/parser policies explicit in the registry (including ignored trailing arguments
+  for project sync-index and the hook command's distinct help precedence and argument errors).
+- **Read-only doc root:** for `doc find`, `doc show`, `doc outline` and `doc refs`, resolve `--root`
+  (or cwd) to the owning Git root when present; otherwise use the selected directory itself.
+  Interpret relative targets and report file paths relative to that root.
+- **Compatibility:** both modes use the same filters, symbol resolution, exact Markdown slices,
+  line spans, human/JSON output shapes and exit meanings (0 success, 1 missing/conflict/operational
+  failure, 2 invalid invocation). Keep the four existing leaves and API version 3.
+- **Scope:** no new top-level command, workspace registration or write path. Do not broaden root
+  requirements for spec lifecycle, check, fix, doc new/mv or other commands.
 
 - Verified-by: `test:tests/cli-registry.test.ts::legacy help, root extraction and parser precedence remain explicit`
+- Verified-by: `test:tests/doc-cli.test.ts::Git-less find composes filters and ranks symbols identically from cwd and --root`
+- Verified-by: `test:tests/doc-cli.test.ts::Git-less show, outline and refs preserve exact Markdown, normative spans and structural edges`
+- Verified-by: `test:tests/doc-cli.test.ts::Git-less exploration preserves missing, ambiguous and invalid invocation exits`
+- Verified-by: `test:tests/doc-cli.test.ts::the selected Git-less directory is the root even when nested, and the last root flag wins`
+- Verified-by: `test:tests/doc-cli.test.ts::check, fix, doc mutations and live spec commands remain Git-only`
+- Verified-by: `test:tests/doc-cli.test.ts::schema/version retain the four read-only leaves alongside doc new and mv; human and JSON are supported`
 
 ### req-v25mk3: Exit and diagnostic contracts
 

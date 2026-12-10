@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import type { DocOutline, DocShow, DocRefsResult } from "../src/doc/graph.ts";
+import type { DocFindResult, DocOutline, DocShow, DocRefsResult } from "../src/doc/graph.ts";
 import type { CheckSpecResult, SpecQueryResult } from "../src/spec/index.ts";
 
 const kit = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -347,6 +347,92 @@ test("bundle discovery requires both sibling directories and ignores env/cwd dec
       examples: join(bundle, "examples"),
       conventions: join(bundle, "conventions"),
     });
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wrapped distribution discovers and navigates its Git-less conventions tree", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-distribution-"));
+  try {
+    const install = join(root, "install");
+    const share = join(install, "share", "vasco");
+    const bin = join(install, "bin");
+    const cwd = join(root, "consumer");
+    for (const dir of [share, bin, cwd]) mkdirSync(dir, { recursive: true });
+    const script = join(share, "vasco.js");
+    ok(root, "bun", "build", entry, "--target=bun", "--outfile=" + script);
+    ok(root, "cp", "-R", "--no-preserve=mode", examples, join(kit, "conventions"), share);
+    writeFileSync(join(share, "vasco-bunfig.toml"), readFileSync(config));
+    const executable = join(bin, "vasco");
+    // The runtime uses only the copied bundle, its own Bun config, and its
+    // installed data. It runs from a consumer directory with no workspace.
+    writeFileSync(
+      executable,
+      '#!/bin/sh\nset -eu\nshare="$(cd "$(dirname "$0")/../share/vasco" && pwd)"\n' +
+        'exec env -u BUN_OPTIONS bun --config="$share/vasco-bunfig.toml" --no-env-file run "$share/vasco.js" "$@"\n',
+      { encoding: "utf8", mode: 0o755 },
+    );
+    const isolated = { GIT_CEILING_DIRECTORIES: root };
+    const bundledJson = <T>(...args: string[]): T => {
+      const result = run(cwd, [executable, ...args, "--format=json"], isolated);
+      if (result.code !== 0)
+        throw new Error(`bundle ${args.join(" ")} failed:\n${result.out}\n${result.err}`);
+      expect(result.err).toBe("");
+      return JSON.parse(result.out) as T;
+    };
+    const version = bundledJson<VersionInfo>("version");
+    expect(version.api_version).toBe(3);
+    expect(version.features).toContain("examples-v1");
+    expect(version.features).toContain("doc-graph-v1");
+    expect(version.paths).toEqual({
+      examples: join(share, "examples"),
+      conventions: join(share, "conventions"),
+    });
+    const conventions = version.paths!.conventions;
+    expect(run(conventions, ["git", "rev-parse", "--show-toplevel"], isolated).code).not.toBe(0);
+    const doc = <T>(...args: string[]): T => bundledJson<T>("--root", conventions, "doc", ...args);
+
+    const matches = doc<DocFindResult>("find", "--scope=docs", "--status=current").matches;
+    for (const file of ["INDEX.md", "cli.md", "documentation-index.md"])
+      expect(matches.map((match) => match.file)).toContain(file);
+    expect(matches.every((match) => !match.file.startsWith("/") && match.kind === "doc")).toBe(
+      true,
+    );
+    expect(matches.find((match) => match.file === "INDEX.md")?.description).toContain(
+      "Navigate Vasco's portable engineering conventions",
+    );
+    const index = doc<DocShow>("show", "INDEX.md");
+    expect(index.file).toBe("INDEX.md");
+    expect(index.text).toBe(readFileSync(join(conventions, "INDEX.md"), "utf8"));
+    expect(index.text).toContain("[CLI conventions](cli.md)");
+    const outline = doc<DocOutline>("outline", "INDEX.md");
+    expect(outline.file).toBe("INDEX.md");
+    expect(outline.requirements).toEqual([]);
+    expect(
+      outline.headings.find((heading) => heading.slug === "contracts-and-documentation")?.level,
+    ).toBe(2);
+    const section = doc<DocShow>("show", "cli.md#read-only-document-exploration");
+    expect(section.file).toBe("cli.md");
+    expect(section.kind).toBe("heading");
+    expect(section.text).toContain("## Read-only document exploration\n");
+    const span = doc<DocShow>("show", "cli.md#read-only-document-exploration", "--span-only");
+    const { text: _text, ...withoutText } = section;
+    expect(span).toEqual(withoutText);
+    const incoming = doc<DocRefsResult>("refs", "cli.md");
+    expect(incoming.file).toBe("cli.md");
+    expect(
+      incoming.markdownLinks.some(
+        (link) => link.file === "INDEX.md" && link.label === "CLI conventions",
+      ),
+    ).toBe(true);
+    const indexRefs = doc<DocRefsResult>("refs", "INDEX.md");
+    expect(indexRefs.markdownLinks.some((link) => link.file === "knowledge-evolution.md")).toBe(
+      true,
+    );
+    expect(existsSync(join(conventions, ".git"))).toBe(false);
+    expect(existsSync(join(cwd, ".git"))).toBe(false);
+    expect(readFileSync(join(conventions, "INDEX.md"), "utf8")).toBe(index.text!);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
