@@ -25,7 +25,13 @@ import {
   touchedSpecPaths,
   type GitTree,
 } from "./git-data.ts";
-import type { Anchor, EvalBundleResult, SpecBundle, SpecIndex } from "./model.ts";
+import type {
+  Anchor,
+  EvalBundleResult,
+  RangeAreaEvidence,
+  SpecBundle,
+  SpecIndex,
+} from "./model.ts";
 import { isLivingSpecPath, SPEC_CONFIG_PATH } from "./paths.ts";
 import { evalBundle, indexBundle, parseSpecConfig } from "./pure.ts";
 
@@ -342,8 +348,11 @@ export async function loadSpecBundle(
   };
 }
 
-export function evaluateLoaded(loaded: LoadedSpecBundle): LiveEvalBundleResult {
-  const evaluated = evalBundle(loaded.bundle);
+export function evaluateLoaded(
+  loaded: LoadedSpecBundle,
+  rangeEvidence?: RangeAreaEvidence,
+): LiveEvalBundleResult {
+  const evaluated = evalBundle(loaded.bundle, rangeEvidence);
   return {
     ...evaluated,
     diagnostics: uniqueDiagnostics([...loaded.diagnostics, ...evaluated.diagnostics]),

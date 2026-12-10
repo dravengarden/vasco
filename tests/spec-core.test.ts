@@ -1525,6 +1525,301 @@ describe("structured trailer write barrier and immutable history", () => {
   });
 });
 
+const RELATED_TARGET = "specs/domains/related.md";
+const RELATED_REQ = "req-234567";
+const UI_TARGET = "specs/ui/display.md";
+const UI_REQ = "req-345678";
+const UNKNOWN_REQ = "req-999999";
+
+function seedRequiredAreas(root: string): string {
+  write(
+    root,
+    "specs/vasco-spec.ts",
+    configText({
+      version: 1,
+      areas: {
+        domains: { paths: ["src/domains/**"], specs: ["specs/domains/"], requireSpec: true },
+        ui: { paths: ["src/ui/**"], specs: [UI_TARGET], requireSpec: true },
+        infra: {
+          paths: ["src/infra/**"],
+          specs: ["specs/architecture/"],
+          requireSpec: true,
+        },
+      },
+    }),
+  );
+  write(root, TARGET, OLD);
+  write(root, RELATED_TARGET, `# Related\n\n### ${RELATED_REQ}: Related behavior\nContract.\n`);
+  write(root, UI_TARGET, `# Display\n\n### ${UI_REQ}: Display behavior\nContract.\n`);
+  write(root, "specs/architecture/runtime.md", "# Runtime\n");
+  return commit(root, "Seed required areas", "Vasco-Editorial: initial contracts");
+}
+
+function touchAreaSources(root: string, area: string, value = "changed"): void {
+  for (const name of ["a", "b"]) write(root, `src/${area}/${name}.ts`, `// ${value}\n`);
+}
+
+function uncoveredAreas(result: { readonly diagnostics: readonly Diagnostic[] }): string[] {
+  const findings = result.diagnostics.filter((d) => d.code === "SPEC_AREA_REQUIRES_CHANGE");
+  expect(findings.every((d) => d.severity === "warning")).toBe(true);
+  return findings.map((d) => d.field ?? "");
+}
+
+describe("required area coverage in live Git ranges", () => {
+  test("verified closure archives cover declared areas and target prefixes after package deletion", async () => {
+    await withRepo(async (root) => {
+      const base = seedRequiredAreas(root);
+      // The area name and target prefix match two different areas.
+      for (const [path, text] of Object.entries(packageFiles({ ...META, areas: ["ui"] }, MODIFIED)))
+        write(root, path, text);
+      const approved = await approveFixture(root, ID);
+      const checkpoint = commit(root, "Approved checkpoint");
+      touchAreaSources(root, "domains");
+      touchAreaSources(root, "ui");
+      expect((await checkSpecs(root, { strict: true, now: CREATED })).diagnostics).toEqual([]);
+
+      const closed = await closeSpec(root, ID, { apply: true, now: CREATED });
+      expect(closed.checkpointCommit).toBe(checkpoint);
+      const closing = commit(root, "Close approved change", closed.trailer);
+      const archive = await verifyClosedArchive(root, closing, ID);
+      noErrors(archive);
+      expect(archive.archive?.change.digest).toBe(approved.digest);
+      expect(read(root, TARGET)).toBe(INTEGRATED);
+      const checked = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(checked.index.changes).toEqual([]);
+      expect(checked.ok).toBe(true);
+      expect(checked.diagnostics).toEqual([]);
+      expect(checked.writeBarrier?.ok).toBe(true);
+
+      // A historical closure is not coverage when omitted from the range.
+      touchAreaSources(root, "domains", "later");
+      expect(uncoveredAreas(await checkSpecs(root, { strict: true, now: CREATED }))).toEqual([
+        "areas.domains.requireSpec",
+      ]);
+      commit(root, "Later source changes");
+      const outside = await checkSpecs(root, { base: closing, strict: true, now: CREATED });
+      expect(outside.ok).toBe(false);
+      expect(uncoveredAreas(outside)).toEqual(["areas.domains.requireSpec"]);
+      expect(outside.writeBarrier?.ok).toBe(true);
+
+      touchAreaSources(root, "infra");
+      commit(root, "Uncovered infrastructure changes");
+      const isolated = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(isolated.ok).toBe(false);
+      expect(uncoveredAreas(isolated)).toEqual(["areas.infra.requireSpec"]);
+      expect(isolated.writeBarrier?.ok).toBe(true);
+    });
+  });
+
+  test("missing and invalid closure archives cannot cover required areas", async () => {
+    await withRepo(async (root) => {
+      const base = seedRequiredAreas(root);
+      write(root, TARGET, INTEGRATED);
+      touchAreaSources(root, "domains");
+      commit(root, "Missing archive", `Vasco-Closed: ${ID}`);
+      const missing = await checkSpecs(root, { base, now: CREATED });
+      expect(missing.ok).toBe(false);
+      expect(uncoveredAreas(missing)).toEqual(["areas.domains.requireSpec"]);
+      expect(codes(missing)).toContain("CLOSURE_ARCHIVE_MISSING");
+      expect(codes(missing)).toContain("SPEC_WRITE_BARRIER");
+
+      const draft = await newSpec(root, "stale-archive", {
+        kind: "other",
+        areas: ["domains"],
+        targets: [TARGET],
+        now: CREATED,
+      });
+      const approved = await approveFixture(root, draft.meta.id);
+      write(root, draft.markdownPath, approved.text + "\nUnapproved content.\n");
+      const checkpoint = commit(root, "Amended checkpoint");
+      git(root, "rm", "-r", draft.dir);
+      write(root, TARGET, OLD);
+      touchAreaSources(root, "domains", "later");
+      const closing = commit(root, "Delete invalid archive", `Vasco-Closed: ${draft.meta.id}`);
+      // A returned archive alone is insufficient: its approval is invalid.
+      const archive = await verifyClosedArchive(root, closing, draft.meta.id);
+      expect(archive.archive).not.toBe(undefined);
+      expect(codes(archive)).toContain("CLOSURE_APPROVAL_INVALID");
+      const invalid = await checkSpecs(root, { base: checkpoint, now: CREATED });
+      expect(invalid.index.changes).toEqual([]);
+      expect(invalid.ok).toBe(false);
+      expect(uncoveredAreas(invalid)).toEqual(["areas.domains.requireSpec"]);
+      expect(codes(invalid)).toContain("CLOSURE_APPROVAL_INVALID");
+      expect(codes(invalid)).toContain("SPEC_WRITE_BARRIER");
+      expect(invalid.writeBarrier?.ok).toBe(false);
+    });
+  });
+
+  test("same-commit syncs cover modified and added specs but not unrelated areas or later ranges", async () => {
+    await withRepo(async (root) => {
+      const base = seedRequiredAreas(root);
+      write(root, TARGET, INTEGRATED);
+      touchAreaSources(root, "domains");
+      // A valid list only needs one ID in a changed Living Spec.
+      const sync = commit(root, "Sync contract and source", `Vasco-Sync: ${UNKNOWN_REQ}, ${REQ}`);
+      expect((await checkSpecs(root, { base, strict: true, now: CREATED })).diagnostics).toEqual(
+        [],
+      );
+      // A newly added registered Living Spec can itself supply sync evidence.
+      const newTarget = "specs/domains/added.md";
+      write(root, newTarget, `# Added\n\n### ${UNKNOWN_REQ}: New behavior\nContract.\n`);
+      const added = commit(root, "Add contract by sync", `Vasco-Sync: ${UNKNOWN_REQ}`);
+      const addedCheck = await checkSpecs(root, { base: sync, strict: true, now: CREATED });
+      expect(addedCheck.ok).toBe(true);
+      expect(addedCheck.diagnostics).toEqual([]);
+
+      touchAreaSources(root, "ui");
+      commit(root, "Uncovered UI sources");
+      const unrelated = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(unrelated.ok).toBe(false);
+      expect(uncoveredAreas(unrelated)).toEqual(["areas.ui.requireSpec"]);
+      expect(unrelated.writeBarrier?.ok).toBe(true);
+
+      // An exact file registration also accepts its own sync, independently.
+      write(root, UI_TARGET, read(root, UI_TARGET).replace("Contract.", "Updated contract."));
+      commit(root, "Sync display contract", `Vasco-Sync: ${UI_REQ}`);
+      const both = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(both.ok).toBe(true);
+      expect(both.diagnostics).toEqual([]);
+
+      touchAreaSources(root, "domains", "later");
+      commit(root, "Source edits after domain syncs");
+      const outside = await checkSpecs(root, { base: added, strict: true, now: CREATED });
+      expect(outside.ok).toBe(false);
+      expect(uncoveredAreas(outside)).toEqual(["areas.domains.requireSpec"]);
+    });
+  });
+
+  test("unrelated IDs, missing requirements, source-only, invalid, editorial and prose trailers do not cover areas", async () => {
+    const cases = [
+      { title: "Unrelated area ID", trailer: `Vasco-Sync: ${UI_REQ}`, spec: "modify", errors: [] },
+      {
+        title: "Unchanged sibling spec ID",
+        trailer: `Vasco-Sync: ${RELATED_REQ}`,
+        spec: "modify",
+        errors: [],
+      },
+      {
+        title: "Nonexistent ID",
+        trailer: `Vasco-Sync: ${UNKNOWN_REQ}`,
+        spec: "modify",
+        errors: [],
+      },
+      { title: "Source-only sync", trailer: `Vasco-Sync: ${REQ}`, spec: "unchanged", errors: [] },
+      { title: "Deleted spec sync", trailer: `Vasco-Sync: ${REQ}`, spec: "delete", errors: [] },
+      {
+        title: "Malformed ID list",
+        trailer: `Vasco-Sync: ${REQ}, invalid`,
+        spec: "modify",
+        errors: ["INVALID_SPEC_TRAILER", "SPEC_WRITE_BARRIER"],
+      },
+      {
+        title: "Editorial update",
+        trailer: "Vasco-Editorial: clarify wording",
+        spec: "modify",
+        errors: [],
+      },
+      {
+        title: `Mention Vasco-Sync: ${REQ} in commit prose`,
+        trailer: undefined,
+        spec: "modify",
+        errors: ["SPEC_WRITE_BARRIER"],
+      },
+    ];
+    for (const scenario of cases) {
+      await withRepo(async (root) => {
+        const base = seedRequiredAreas(root);
+        touchAreaSources(root, "domains");
+        if (scenario.spec === "modify")
+          write(root, TARGET, INTEGRATED + `\nMentions ${UNKNOWN_REQ} in prose.\n`);
+        else if (scenario.spec === "delete") rmSync(join(root, TARGET));
+        commit(root, scenario.title, scenario.trailer);
+        const result = await checkSpecs(root, { base, strict: true, now: CREATED });
+        expect(result.ok).toBe(false);
+        expect({ scenario: scenario.title, areas: uncoveredAreas(result) }).toEqual({
+          scenario: scenario.title,
+          areas: ["areas.domains.requireSpec"],
+        });
+        expect(result.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(
+          scenario.errors,
+        );
+        expect(result.writeBarrier?.ok).toBe(scenario.errors.length === 0);
+      });
+    }
+  });
+
+  test("sync evidence is resolved in the exact commit, not later contract edits or the worktree", async () => {
+    await withRepo(async (root) => {
+      const base = seedRequiredAreas(root);
+      touchAreaSources(root, "domains");
+      commit(root, "Source-only sync", `Vasco-Sync: ${REQ}`);
+      write(root, TARGET, INTEGRATED);
+      commit(root, "Sync naming a not-yet-existing requirement", `Vasco-Sync: ${UNKNOWN_REQ}`);
+      write(root, TARGET, INTEGRATED + `\n### ${UNKNOWN_REQ}: Future requirement\nContract.\n`);
+      const local = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(local.ok).toBe(false);
+      expect(uncoveredAreas(local)).toEqual(["areas.domains.requireSpec"]);
+      expect(local.writeBarrier?.ok).toBe(true);
+      commit(root, "Later contract edit", "Vasco-Editorial: fixture update");
+      const later = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(later.ok).toBe(false);
+      expect(uncoveredAreas(later)).toEqual(["areas.domains.requireSpec"]);
+      expect(later.writeBarrier?.ok).toBe(true);
+    });
+  });
+
+  test("range coverage does not suppress historical write-barrier errors", async () => {
+    await withRepo(async (root) => {
+      const base = seedRequiredAreas(root);
+      touchAreaSources(root, "domains");
+      write(root, TARGET, INTEGRATED);
+      commit(root, "Covered sync", `Vasco-Sync: ${REQ}`);
+      write(root, TARGET, OLD);
+      commit(root, "Protected edit without trailer");
+      touchAreaSources(root, "domains", "later");
+      commit(root, "Later source edit");
+      const result = await checkSpecs(root, { base, now: CREATED });
+      expect(result.ok).toBe(false);
+      expect(uncoveredAreas(result)).toEqual([]);
+      expect(result.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+        ["SPEC_WRITE_BARRIER", "error"],
+      ]);
+      expect(result.writeBarrier?.ok).toBe(false);
+    });
+  });
+
+  test("merge sync evidence requires an actual combined spec resolution, not a clean import", async () => {
+    await withRepo(async (root) => {
+      const base = seedRequiredAreas(root);
+      git(root, "checkout", "-b", "side");
+      write(root, TARGET, INTEGRATED);
+      commit(root, "Side contract edit", "Vasco-Editorial: fixture update");
+      git(root, "checkout", "main");
+      touchAreaSources(root, "domains");
+      commit(root, "Main source edits");
+      git(root, "merge", "--no-ff", "side", "-m", "Clean merge", "-m", `Vasco-Sync: ${REQ}`);
+      const clean = git(root, "rev-parse", "HEAD");
+      const imported = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(imported.ok).toBe(false);
+      expect(uncoveredAreas(imported)).toEqual(["areas.domains.requireSpec"]);
+      expect(imported.writeBarrier?.ok).toBe(true);
+
+      git(root, "checkout", "-b", "conflict-side");
+      write(root, TARGET, OLD.replace("Old contract.", "Side contract."));
+      commit(root, "Side conflict", "Vasco-Editorial: fixture update");
+      git(root, "checkout", "main");
+      write(root, TARGET, OLD.replace("Old contract.", "Main contract."));
+      commit(root, "Main conflict", "Vasco-Editorial: fixture update");
+      expect(gitRun(root, ["merge", "--no-ff", "conflict-side"]).exitCode).not.toBe(0);
+      write(root, TARGET, OLD.replace("Old contract.", "Resolved contract."));
+      commit(root, "Sync in combined resolution", `Vasco-Sync: ${REQ}`);
+      const resolved = await checkSpecs(root, { base: clean, strict: true, now: CREATED });
+      expect(resolved.ok).toBe(true);
+      expect(resolved.diagnostics).toEqual([]);
+    });
+  });
+});
+
 describe("workspace reference resolution", () => {
   test("resolve peer references from workspace and registered child checkouts; warn in standalone repositories", async () => {
     await withRepo(async (root) => {
@@ -1596,12 +1891,19 @@ describe("additional governance and read-only invariants", () => {
     const result = evalBundle(bundle);
     noErrors(result);
     expect(codes(result)).toEqual(["SPEC_AREA_REQUIRES_CHANGE"]);
-    noErrors(
-      evalBundle({
-        ...bundle,
-        files: { ...files, ...packageFiles({ ...META, areas: ["runtime"] }, "# Draft\n") },
-      }),
-    );
+    // Historical IDs alone are not range coverage in the pure bundle.
+    expect(evalBundle({ ...bundle, closedChanges: [ID] }).diagnostics).toEqual(result.diagnostics);
+    for (const meta of [
+      { ...META, areas: ["runtime"], targets: [] },
+      { ...META, areas: ["unrelated"] },
+    ]) {
+      expect(
+        evalBundle({
+          ...bundle,
+          files: { ...files, ...packageFiles(meta, "# Draft\n") },
+        }).diagnostics,
+      ).toEqual([]);
+    }
     expect(
       codes(evalBundle({ ...bundle, files: { ...files, "specs/archive/old.md": "# Archive\n" } })),
     ).toContain("SPEC_ARCHIVE_FORBIDDEN");

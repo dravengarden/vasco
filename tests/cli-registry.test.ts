@@ -78,7 +78,7 @@ const EXPECTED = [
   ["doc refs", false, "none", "target", "format"],
   ["doc new", true, "dry_run", "path", "description status category title dry-run format"],
   ["doc mv", true, "dry_run", "old-path new-path", "dry-run plan-digest format"],
-  ["check", false, "none", "", "only changed base strict require-specs format"],
+  ["check", false, "none", "", "only changed base strict allow-warning require-specs format"],
   ["fix", true, "dry_run", "?paths...", "only include-protected dry-run format"],
 ] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];
 
@@ -266,6 +266,49 @@ describe("typed CLI registry", () => {
         "prune-ignored-path"
       ],
     ).toEqual(["a,b", "c"]);
+  });
+
+  test("warning allowances are a repeatable unified-check flag in dispatch, help, and schema only", () => {
+    expect(
+      entries
+        .filter(({ spec }) => spec.flags.some((flag) => flag.name === "allow-warning"))
+        .map(({ path }) => path),
+    ).toEqual(["check"]);
+    expect(resolveLeaf("check").parsed.lists["allow-warning"]).toEqual([]);
+    expect(
+      resolveLeaf(
+        "check",
+        "--allow-warning=STALE_CHANGE",
+        "--allow-warning",
+        "DOC_DESCRIPTION_MISSING",
+        "--allow-warning",
+        "STALE_CHANGE",
+      ).parsed.lists["allow-warning"],
+    ).toEqual(["STALE_CHANGE", "DOC_DESCRIPTION_MISSING", "STALE_CHANGE"]);
+
+    withSandbox({ setup: "empty" }, (sandbox) => {
+      const schema = parseJson(sandbox.invoke({ argv: ["schema", "--format=json"] })) as CliSchema;
+      expect(schema.api_version).toBe(3);
+      const command = schema.commands.find(({ name }) => name === "check");
+      expect(command?.flags.find(({ name }) => name === "allow-warning")?.type).toBe("string-list");
+      expect(command?.usage).toContain("[--allow-warning=<CODE>]...");
+      expect(parseJson(sandbox.invoke({ argv: ["schema", "check"] }))).toEqual(command);
+      const spec = schema.commands.find(({ name }) => name === "spec");
+      const sub = spec?.subcommands?.find(({ name }) => name === "check");
+      expect(sub?.flags.some(({ name }) => name === "allow-warning")).toBe(false);
+      expect(sub?.usage).not.toContain("--allow-warning");
+
+      const help = sandbox.invoke({ argv: ["check", "--help"] });
+      expect(help.code).toBe(0);
+      expect(help.stdout).toContain("[--allow-warning=<CODE>]...");
+      expect(help.stdout).toContain("Repeatable warning code to exempt from --strict");
+      const specHelp = sandbox.invoke({ argv: ["spec", "check", "--help"] });
+      expect(specHelp.code).toBe(0);
+      expect(specHelp.stdout).not.toContain("--allow-warning");
+      const rejected = sandbox.invoke({ argv: ["spec", "check", "--allow-warning=STALE_CHANGE"] });
+      expect(rejected.code).toBe(2);
+      expect(rejected.stderr).toContain("[UNKNOWN_FLAG]");
+    });
   });
 
   test("legacy help, root extraction and parser precedence remain explicit", () => {

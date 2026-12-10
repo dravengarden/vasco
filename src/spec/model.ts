@@ -94,6 +94,13 @@ export interface AnchorFix {
   readonly to: string;
 }
 
+/** Pre-verified area coverage from a live two-dot range inspection. This is
+ * evaluator context, not an additional field of the public JSON bundle. */
+export interface RangeAreaEvidence {
+  readonly closedChanges: readonly Pick<SpecChange, "areas" | "targets">[];
+  readonly syncedSpecPaths: readonly string[];
+}
+
 /**
  * JSON-serializable, pre-read input. Keys are repo-relative POSIX file paths;
  * values are strictly decoded UTF-8, including any original BOM.

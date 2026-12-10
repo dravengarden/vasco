@@ -22,8 +22,9 @@ import {
 import { fileIssue, readRepoText, replaceRepoText, repoEntry } from "./filesystem.ts";
 import { readTree, resolveCommit } from "./git-data.ts";
 import type { Anchor, AnchorFix } from "./model.ts";
-import { SPEC_ROOT } from "./paths.ts";
-import { checkDiff, type CheckDiffResult } from "./write-barrier.ts";
+import { SPEC_CONFIG_PATH, SPEC_ROOT } from "./paths.ts";
+import { parseSpecConfig } from "./pure.ts";
+import { inspectSpecRange, type CheckDiffResult } from "./write-barrier.ts";
 
 export interface CheckSpecOptions extends LoadSpecOptions {
   readonly strict?: boolean;
@@ -108,8 +109,22 @@ export async function checkSpecs(
   root: string,
   options: CheckSpecOptions = {},
 ): Promise<CheckSpecResult> {
+  const evaluate = async (loaded: LoadedSpecBundle) => {
+    const range =
+      options.base === undefined
+        ? undefined
+        : await inspectSpecRange(
+            loaded.root,
+            `${options.base}..${loaded.head ?? "HEAD"}`,
+            parseSpecConfig(loaded.bundle.files[SPEC_CONFIG_PATH]).config,
+          );
+    return {
+      evaluated: evaluateLoaded(loaded, range?.areaEvidence),
+      barrier: range?.writeBarrier,
+    };
+  };
   let loaded = await loadSpecBundle(root, options);
-  let evaluated = evaluateLoaded(loaded);
+  let { evaluated, barrier } = await evaluate(loaded);
   const fixedAnchors: AnchorFix[] = [];
   const repairDiagnostics: Diagnostic[] = [];
   if (options.fixAnchors === true && evaluated.anchorFixes.length > 0) {
@@ -131,10 +146,8 @@ export async function checkSpecs(
       }
     }
     loaded = await loadSpecBundle(root, options);
-    evaluated = evaluateLoaded(loaded);
+    ({ evaluated, barrier } = await evaluate(loaded));
   }
-  const barrier =
-    options.base === undefined ? undefined : await checkDiff(loaded.root, `${options.base}..HEAD`);
   const diagnostics = uniqueDiagnostics([
     ...evaluated.diagnostics,
     ...repairDiagnostics,

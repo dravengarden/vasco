@@ -1025,6 +1025,13 @@ export const COMMANDS = [
       },
       specBaseFlag,
       { name: "strict", type: "boolean", description: "Fail on warnings; advisories never block" },
+      {
+        name: "allow-warning",
+        type: "string-list",
+        description:
+          "Repeatable warning code to exempt from --strict (one uppercase code per flag)",
+        usage: "[--allow-warning=<CODE>]...",
+      },
       requireSpecsFlag,
       docFormat,
     ],

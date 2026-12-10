@@ -20,9 +20,10 @@ import {
   resolveCommit,
   type GitTree,
 } from "./git-data.ts";
-import type { ChangePackage } from "./model.ts";
+import type { ChangePackage, RangeAreaEvidence } from "./model.ts";
 import {
   changeDirectoryId,
+  isLivingSpecPath,
   isSpecScaffoldPlaceholder,
   pathWithin,
   protectedSpecPaths,
@@ -30,7 +31,7 @@ import {
   SPEC_CHANGES_DIR,
   SPEC_CONFIG_PATH,
 } from "./paths.ts";
-import { parseChangeSpec, parseSpecConfig } from "./pure.ts";
+import { parseChangeSpec, parseLivingSpec, parseSpecConfig } from "./pure.ts";
 
 export interface ArchivedChange {
   readonly id: string;
@@ -168,6 +169,11 @@ export interface CheckDiffResult {
   readonly diagnostics: readonly Diagnostic[];
 }
 
+export interface SpecRangeInspection {
+  readonly writeBarrier: CheckDiffResult;
+  readonly areaEvidence: RangeAreaEvidence;
+}
+
 function validSync(value: string): boolean {
   const ids = value.split(",").map((id) => id.trim());
   return ids.length > 0 && ids.every((id) => SPEC_REQUIREMENT_ID_PATTERN.test(id));
@@ -181,14 +187,56 @@ function splitRange(range: string): readonly [string, string] {
   return [refs[0], refs[1]];
 }
 
+/** A sync's IDs must resolve in a changed, surviving Living Spec in this
+ * commit's tree, never in HEAD, a different commit or the worktree. */
+async function syncedSpecs(
+  root: string,
+  commit: string,
+  merge: boolean,
+  paths: readonly string[],
+  ids: ReadonlySet<string>,
+  config: SpecConfig,
+): Promise<readonly string[]> {
+  const prefixes = Object.values(config.areas ?? {})
+    .filter((area) => area.requireSpec === true)
+    .flatMap((area) => area.specs);
+  const candidates = paths.filter(
+    (path) => isLivingSpecPath(path, config) && prefixes.some((prefix) => pathWithin(path, prefix)),
+  );
+  if (candidates.length === 0) return [];
+  const tree = await readTree(root, commit, candidates);
+  const matched: string[] = [];
+  for (const path of candidates) {
+    const entry = tree.get(path);
+    if (entry === undefined || (entry.mode !== "100644" && entry.mode !== "100755")) continue;
+    // Clean merges do not introduce their parents' syncs a second time.
+    if (merge && !(await denseMergeChangesPath(root, commit, path))) continue;
+    const parsed = parseLivingSpec(path, await readTreeText(root, entry), config);
+    if (
+      !hasDiagnosticErrors(parsed.diagnostics) &&
+      parsed.spec.requirements.some((req) => ids.has(req.id))
+    )
+      matched.push(path);
+  }
+  return matched;
+}
+
 /**
  * Inspect every non-merge commit's own diff, then dense combined merge diffs.
  * Protection is resolved from each commit and its parents, including the old
  * config when a commit removes or changes protected path registrations.
+ * Live checks may also collect area coverage under the current area map,
+ * reusing these exact structured trailers and archive validations.
  */
-export async function checkDiff(root: string, range: string): Promise<CheckDiffResult> {
+export async function inspectSpecRange(
+  root: string,
+  range: string,
+  coverageConfig?: SpecConfig,
+): Promise<SpecRangeInspection> {
   const diagnostics: Diagnostic[] = [];
   const checkedCommits: string[] = [];
+  const closedChanges: RangeAreaEvidence["closedChanges"][number][] = [];
+  const syncedSpecPaths = new Set<string>();
   try {
     const [baseRef, tipRef] = splitRange(range);
     const [base, tip] = await Promise.all([
@@ -220,7 +268,8 @@ export async function checkDiff(root: string, range: string): Promise<CheckDiffR
         for (const ref of [commit, ...parents]) {
           for (const path of protectedSpecPaths(await getConfig(ref))) protectedPaths.add(path);
         }
-        const paths = (await changedCommitPaths(root, commit, merge)).filter(
+        const changedPaths = await changedCommitPaths(root, commit, merge);
+        const paths = changedPaths.filter(
           (path) =>
             path !== "specs/README.md" &&
             !isSpecChangePath(path) &&
@@ -232,11 +281,20 @@ export async function checkDiff(root: string, range: string): Promise<CheckDiffR
         for (const id of trailers["Vasco-Closed"]) {
           const result = await verifyClosedArchive(root, commit, id);
           diagnostics.push(...result.diagnostics);
-          qualifying ||= result.archive !== undefined && !hasDiagnosticErrors(result.diagnostics);
+          if (result.archive !== undefined && !hasDiagnosticErrors(result.diagnostics)) {
+            qualifying = true;
+            closedChanges.push({
+              areas: result.archive.change.meta.areas,
+              targets: result.archive.change.meta.targets,
+            });
+          }
         }
+        const syncIds = new Set<string>();
         for (const value of trailers["Vasco-Sync"]) {
-          if (validSync(value)) qualifying = true;
-          else
+          if (validSync(value)) {
+            qualifying = true;
+            for (const id of value.split(",")) syncIds.add(id.trim());
+          } else
             diagnostics.push(
               commitIssue(
                 commit,
@@ -272,14 +330,33 @@ export async function checkDiff(root: string, range: string): Promise<CheckDiffR
               "Use Vasco-Closed with a retained checkpoint, Vasco-Sync with req- IDs, or Vasco-Editorial with a reason.",
             ),
           );
+        if (coverageConfig !== undefined && syncIds.size > 0) {
+          for (const path of await syncedSpecs(
+            root,
+            commit,
+            merge,
+            changedPaths,
+            syncIds,
+            coverageConfig,
+          ))
+            syncedSpecPaths.add(path);
+        }
       }
     }
   } catch (error) {
     diagnostics.push(gitIssue(error as Error));
   }
   return {
-    ok: !hasDiagnosticErrors(diagnostics),
-    checkedCommits,
-    diagnostics: uniqueDiagnostics(diagnostics),
+    writeBarrier: {
+      ok: !hasDiagnosticErrors(diagnostics),
+      checkedCommits,
+      diagnostics: uniqueDiagnostics(diagnostics),
+    },
+    areaEvidence: { closedChanges, syncedSpecPaths: [...syncedSpecPaths].toSorted() },
   };
+}
+
+/** Keep the historical barrier's public result independent of area coverage. */
+export async function checkDiff(root: string, range: string): Promise<CheckDiffResult> {
+  return (await inspectSpecRange(root, range)).writeBarrier;
 }

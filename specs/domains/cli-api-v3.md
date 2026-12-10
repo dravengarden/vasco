@@ -62,15 +62,28 @@ and the hook command's distinct help precedence and argument errors).
 
 ### req-v25mk3: Exit and diagnostic contracts
 
-Use the API's exit meanings: 0 success, 1 validation or operational failure,
-2 invalid invocation. Retain command-specific error/format behavior captured
-in the v3 fixtures, including legacy exceptions. Usage diagnostics identify
-the argument or flag problem and offer a registry-based correction where
-possible; supported structured operation diagnostics remain machine-readable.
+Use the API's exit meanings: 0 success, 1 validation or operational failure, 2 invalid invocation.
+Retain command-specific error/format behavior captured in the v3 fixtures, including legacy exceptions.
+
+- Usage diagnostics identify the argument or flag problem and offer a registry-based correction
+  where possible; supported structured operation diagnostics remain machine-readable.
+- **Unified check only:** add repeatable `--allow-warning=<CODE>` (equals or separated value).
+  Each occurrence takes one case-sensitive code fully matching `[A-Z][A-Z0-9_]*`; reject empty
+  or malformed values, including comma lists and wildcard patterns, as invalid invocations (exit 2).
+- Accumulate codes; duplicates have no additional effect. An unknown but well-formed code matches nothing.
+- **Strict mode:** preserve warning severity for matching findings and promote every other warning to an error.
+  Without `--strict`, the flag has no effect on check success.
+- Never remove findings or downgrade actual errors. Preserve diagnostics in both human and JSON output
+  and keep advisories non-blocking.
+- Expose the flag in unified check help and schema through the command registry, not in `spec check`;
+  retain API version 3.
 
 - Verified-by: `test:tests/cli-registry.test.ts::schema usage errors preserve CLI parsing conventions`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
 - Verified-by: `check:verify`
+- Verified-by: `test:tests/unified-check.test.ts::strict warning allowances retain findings, preserve errors and never block advisories`
+- Verified-by: `test:tests/unified-check.test.ts::warning allowances reject empty, comma-separated, wildcard and malformed codes with usage errors`
+- Verified-by: `test:tests/cli-registry.test.ts::warning allowances are a repeatable unified-check flag in dispatch, help, and schema only`
 
 ### req-s7tarr: Complete structured output and compact tables
 

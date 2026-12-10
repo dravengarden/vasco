@@ -76,17 +76,31 @@ against protected paths from its own and parent configs.
 
 Report missing area specs unless a registered file/prefix has an existing Living Spec or active planned target.
 
-- **Coverage:** opt-in requireSpec warns for two or more touched source paths or a touched registered
-  contract without a matching active change; editing the map alone is not a contract touch.
+- **Coverage trigger:** with opt-in `requireSpec`, two or more touched source paths or a touched
+  registered contract require coverage; editing the map alone is not a contract touch.
+  Warn if neither a matching active change nor qualifying range evidence covers the area.
+- **Range evidence:** live `--base` checks also accept qualifying evidence from `base..HEAD`:
+  - `Vasco-Closed:` — a verified archive with matching areas or targets.
+  - `Vasco-Sync:` — a valid trailer naming a requirement in the area's Living Spec, with that spec changed by the same commit.
+- Unrelated or invalid trailers, `Vasco-Editorial:`, prose mentions and out-of-range trailers never count.
+  Evidence for one area must not clear another area's warning. Without qualifying range evidence
+  retain the active-change rule; pure evaluation never reads Git.
 - **Root:** live checks enforce spec root presence with `--require-specs` and reject loss of a spec root
   containing files in the Git baseline (explicit base or HEAD).
-- **Range:** base checks include the historical barrier.
-- Warnings fail under `--strict`; advisories do not.
+- Base checks include the historical barrier; write-barrier failures remain errors.
+- Under `spec check --strict`, warnings fail; advisories do not.
 
 - Verified-by: `test:tests/spec-core.test.ts::missing area spec warnings distinguish typos, existing specs and active planned targets`
 - Verified-by: `test:tests/spec-core.test.ts::required areas warn on uncovered multi-file changes and configured CI targets resolve`
 - Verified-by: `test:tests/unified-check.test.ts::root is optional without baseline files; require-specs checks absence even on an unborn branch`
 - Verified-by: `test:tests/unified-check.test.ts::specs/README.md is neither a protected write-barrier path nor a contract touch`
+- Verified-by: `test:tests/spec-core.test.ts::verified closure archives cover declared areas and target prefixes after package deletion`
+- Verified-by: `test:tests/spec-core.test.ts::missing and invalid closure archives cannot cover required areas`
+- Verified-by: `test:tests/spec-core.test.ts::same-commit syncs cover modified and added specs but not unrelated areas or later ranges`
+- Verified-by: `test:tests/spec-core.test.ts::unrelated IDs, missing requirements, source-only, invalid, editorial and prose trailers do not cover areas`
+- Verified-by: `test:tests/spec-core.test.ts::sync evidence is resolved in the exact commit, not later contract edits or the worktree`
+- Verified-by: `test:tests/spec-core.test.ts::range coverage does not suppress historical write-barrier errors`
+- Verified-by: `test:tests/spec-core.test.ts::merge sync evidence requires an actual combined spec resolution, not a clean import`
 
 ### req-7j2132: Spec health and maintenance
 

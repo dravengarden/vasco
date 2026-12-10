@@ -222,6 +222,171 @@ describe("unified read-only check", () => {
     );
   });
 
+  test("strict warning allowances retain findings, preserve errors and never block advisories", () => {
+    const metadata = [
+      'import { defineSpecChange } from "vasco/dsl";',
+      "export default defineSpecChange({",
+      '  version: 1, id: "chg-123456", kind: "other", title: "Behavior",',
+      '  areas: [], targets: [], created: "2000-01-01T00:00:00Z",',
+      "});",
+      "",
+    ].join("\n");
+    withSandbox(
+      {
+        setup: "repo",
+        files: {
+          [INDEX]: index("[Guide](guide.md)\n"),
+          "docs/guide.md": "# Guide\n",
+          "AGENTS.md": "# Agent guide\n" + "line\n".repeat(150),
+          [META]: metadata,
+          [CHANGE + "/spec.md"]: "# Waiting change\n",
+        },
+      },
+      (sandbox) => {
+        const normal = check(sandbox, 0);
+        expect(normal.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+          ["DOC_DESCRIPTION_MISSING", "warning"],
+          ["STALE_CHANGE", "warning"],
+        ]);
+        expect(normal.advisories.map((a) => a.code)).toEqual(["AGENTS_OVER_LINE_BUDGET"]);
+        const strict = check(sandbox, 1, "--strict");
+        expect(strict.diagnostics).toEqual(
+          normal.diagnostics.map((d) => ({ ...d, severity: "error" })),
+        );
+        expect(check(sandbox, 1, "--strict", "--allow-warning=UNKNOWN_7")).toEqual(strict);
+
+        const staleAllowed = check(sandbox, 1, "--strict", "--allow-warning=STALE_CHANGE");
+        expect(staleAllowed.diagnostics).toEqual(
+          normal.diagnostics.map((d) =>
+            d.code === "STALE_CHANGE" ? d : { ...d, severity: "error" },
+          ),
+        );
+        expect(staleAllowed.advisories).toEqual(normal.advisories);
+        const selfCheck = () =>
+          Bun.spawnSync(["bash", join(sourceRoot, "scripts/check-self.sh"), "--format=json"], {
+            cwd: sandbox.root,
+            env: sandbox.env,
+            stdout: "pipe",
+            stderr: "pipe",
+          });
+        const failedGate = selfCheck();
+        expect(failedGate.exitCode).toBe(1);
+        expect(failedGate.stderr.toString()).toBe("");
+        expect(JSON.parse(failedGate.stdout.toString())).toEqual(staleAllowed);
+        sandbox.write({ "docs/guide.md": page() });
+        const passedGate = selfCheck();
+        expect(passedGate.exitCode).toBe(0);
+        expect(passedGate.stderr.toString()).toBe("");
+        expect(JSON.parse(passedGate.stdout.toString())).toEqual({
+          ...normal,
+          diagnostics: normal.diagnostics.filter((d) => d.code === "STALE_CHANGE"),
+        });
+        sandbox.write({ "docs/guide.md": "# Guide\n" });
+        expect(
+          check(
+            sandbox,
+            1,
+            "--strict",
+            "--allow-warning=STALE_CHANGE",
+            "--allow-warning",
+            "STALE_CHANGE",
+          ),
+        ).toEqual(staleAllowed);
+        const allowed = [
+          "--allow-warning=STALE_CHANGE",
+          "--allow-warning",
+          "DOC_DESCRIPTION_MISSING",
+          "--allow-warning=STALE_CHANGE",
+          "--allow-warning=UNKNOWN_7",
+          "--allow-warning=AGENTS_OVER_LINE_BUDGET",
+        ];
+        expect(check(sandbox, 0, "--strict", ...allowed)).toEqual(normal);
+        expect(check(sandbox, 0, ...allowed)).toEqual(normal);
+        expect(check(sandbox, 0, "--allow-warning=UNKNOWN_7")).toEqual(normal);
+
+        const failed = run(sandbox, ["check", "--strict", "--allow-warning=STALE_CHANGE"]);
+        const passed = run(sandbox, ["check", "--strict", ...allowed]);
+        expect(failed.code).toBe(1);
+        expect(failed.stdout).toBe("check failed\n");
+        expect(passed.code).toBe(0);
+        expect(passed.stdout).toBe("check ok\n");
+        for (const human of [failed, passed]) {
+          expect(human.stderr).toContain("[STALE_CHANGE]");
+          expect(human.stderr).toContain("[DOC_DESCRIPTION_MISSING]");
+          expect(human.stderr).toContain("Advisories (non-blocking)");
+          expect(human.stderr).toContain("[AGENTS_OVER_LINE_BUDGET]");
+        }
+
+        sandbox.write({ "docs/guide.md": "# Guide\n\n[Broken](missing.md)\n" });
+        const errors = check(sandbox, 1, "--allow-warning=DOC_BROKEN_LINK");
+        expect(errors.diagnostics.find((d) => d.code === "DOC_BROKEN_LINK")?.severity).toBe(
+          "error",
+        );
+        expect(
+          check(sandbox, 1, "--strict", ...allowed, "--allow-warning=DOC_BROKEN_LINK"),
+        ).toEqual(errors);
+        expect(errors.advisories).toEqual(normal.advisories);
+        const humanError = run(sandbox, [
+          "check",
+          "--strict",
+          ...allowed,
+          "--allow-warning=DOC_BROKEN_LINK",
+        ]);
+        expect(humanError.code).toBe(1);
+        expect(humanError.stdout).toBe("check failed\n");
+        expect(humanError.stderr).toContain("[DOC_BROKEN_LINK]");
+
+        // spec check has its own unchanged strict behavior.
+        const specStrict = specCheck(sandbox, 1, "--strict");
+        expect(specStrict.diagnostics.map((d) => [d.code, d.severity])).toEqual([
+          ["STALE_CHANGE", "warning"],
+        ]);
+      },
+    );
+  });
+
+  test("warning allowances reject empty, comma-separated, wildcard and malformed codes with usage errors", () => {
+    withSandbox({ setup: "empty" }, (sandbox) => {
+      // Argument validation precedes Git or graph inspection, even without strict.
+      for (const value of [
+        "",
+        "STALE_CHANGE,DOC_DESCRIPTION_MISSING",
+        "*",
+        "STALE_*",
+        "stale_change",
+        "STALE_Change",
+        "STALE-CHANGE",
+        "7STALE",
+        "_STALE",
+        " STALE_CHANGE",
+        "STALE_CHANGE ",
+        "STALE_CHANGE\n",
+      ]) {
+        for (const flags of [
+          ["--allow-warning=" + value],
+          ["--allow-warning=STALE_CHANGE", "--allow-warning", value],
+        ]) {
+          const result = run(sandbox, ["check", "--format=json", ...flags]);
+          expect(result.code).toBe(2);
+          expect(result.stderr).toBe("");
+          const parsed = JSON.parse(result.stdout) as UnifiedCheckResult;
+          expect(parsed.ok).toBe(false);
+          expect(codes(parsed)).toEqual(["INVALID_CHECK_ARGUMENT"]);
+          expect(parsed.diagnostics[0]?.message).toContain("--allow-warning");
+          expect(parsed.diagnostics[0]?.fix).toContain("vasco check");
+        }
+      }
+      const missing = run(sandbox, ["check", "--allow-warning"]);
+      expect(missing.code).toBe(2);
+      expect(missing.stderr).toContain("MISSING_FLAG_VALUE");
+      const human = run(sandbox, ["check", "--strict", "--allow-warning=*"]);
+      expect(human.code).toBe(2);
+      expect(human.stdout).toBe("check failed\n");
+      expect(human.stderr).toContain("[INVALID_CHECK_ARGUMENT]");
+      expect(human.stderr).toContain("--allow-warning");
+    });
+  });
+
   test("reachability is transitive, requires actual links, and rejects stale/misclassified index entries", () => {
     withSandbox(
       {

@@ -8,6 +8,7 @@ import type {
   DeltaEntry,
   LivingSpec,
   AnchorFix,
+  RangeAreaEvidence,
 } from "./model.ts";
 import { normalizeSpecMarkdown } from "./digest.ts";
 import { validateAnchors } from "./anchors.ts";
@@ -272,23 +273,26 @@ function overlapWarnings(changes: readonly ChangePackage[]): Diagnostic[] {
   return diagnostics;
 }
 
-function requiredAreaWarnings(index: SpecIndex, touched: readonly string[]): readonly Diagnostic[] {
+function requiredAreaWarnings(
+  index: SpecIndex,
+  touched: readonly string[],
+  rangeEvidence?: RangeAreaEvidence,
+): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   for (const [name, area] of Object.entries(index.config.areas ?? {})) {
     if (area.requireSpec !== true) continue;
     const sourceCount = new Set(
       touched.filter((path) => area.paths.some((glob) => matchSpecGlob(path, glob))),
     ).size;
-    const contractTouched = touched.some(
-      (path) => path !== "specs/README.md" && area.specs.some((prefix) => pathWithin(path, prefix)),
-    );
+    const matchesSpec = (path: string) => area.specs.some((prefix) => pathWithin(path, prefix));
+    const contractTouched = touched.some((path) => path !== "specs/README.md" && matchesSpec(path));
     if (sourceCount < 2 && !contractTouched) continue;
+    const matchesChange = (meta: RangeAreaEvidence["closedChanges"][number]) =>
+      meta.areas.includes(name) || meta.targets.some(matchesSpec);
     if (
-      index.changes.some(
-        (change) =>
-          change.meta.areas.includes(name) ||
-          change.meta.targets.some((path) => area.specs.some((prefix) => pathWithin(path, prefix))),
-      )
+      index.changes.some((change) => matchesChange(change.meta)) ||
+      rangeEvidence?.closedChanges.some(matchesChange) ||
+      rangeEvidence?.syncedSpecPaths.some(matchesSpec)
     )
       continue;
     diagnostics.push(
@@ -337,6 +341,7 @@ export function validateSpecIndex(
   index: SpecIndex,
   headSpecs: readonly LivingSpec[],
   bundle: SpecBundle,
+  rangeEvidence?: RangeAreaEvidence,
 ): { readonly diagnostics: readonly Diagnostic[]; readonly anchorFixes: readonly AnchorFix[] } {
   const live = requirementsById(index.livingSpecs);
   const head = requirementsById(headSpecs);
@@ -414,7 +419,7 @@ export function validateSpecIndex(
   diagnostics.push(
     ...overlapWarnings(index.changes),
     ...missingAreaSpecWarnings(index),
-    ...requiredAreaWarnings(index, bundle.touchedPaths ?? []),
+    ...requiredAreaWarnings(index, bundle.touchedPaths ?? [], rangeEvidence),
   );
   const anchors = validateAnchors(
     [

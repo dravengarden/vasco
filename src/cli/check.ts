@@ -183,6 +183,12 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
     strings.only === undefined ? CHECKS : strings.only.split(",").map((name) => name.trim());
   if (requested.some((name) => !CHECKS.some((check) => check === name)))
     return invalid(invocation, "--only must be a comma-separated subset of spec,doc,index,fmt.");
+  const allowedWarnings = new Set(parsed.lists["allow-warning"]);
+  if ([...allowedWarnings].some((code) => !/^[A-Z][A-Z0-9_]*$/.test(code)))
+    return invalid(
+      invocation,
+      "--allow-warning requires one code matching [A-Z][A-Z0-9_]* per occurrence.",
+    );
   const selected = new Set(requested);
   const json = strings.format === "json";
   const base = strings.base;
@@ -190,6 +196,14 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
   const diagnostics: Diagnostic[] = [];
   const repoDiagnostics: Diagnostic[] = [];
   const advisories: Advisory[] = [];
+  const finalize = (findings: readonly Diagnostic[]) =>
+    uniqueDiagnostics(
+      findings.map((d) =>
+        strict && d.severity === "warning" && !allowedWarnings.has(d.code)
+          ? { ...d, severity: "error" }
+          : d,
+      ),
+    );
   const collect = (result: DocFindings) => {
     diagnostics.push(...result.diagnostics);
     advisories.push(...result.advisories);
@@ -263,11 +277,7 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
         repoDiagnostics.push(gitIssue(error as Error));
       }
     }
-    const findings = uniqueDiagnostics(
-      [...scoped, ...repoDiagnostics].map((d) =>
-        strict && d.severity === "warning" ? { ...d, severity: "error" } : d,
-      ),
-    );
+    const findings = finalize([...scoped, ...repoDiagnostics]);
     return report(
       {
         ok: !hasDiagnosticErrors(findings),
@@ -278,7 +288,7 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
     );
   } catch (error) {
     if (isBrokenPipe(error)) throw error;
-    const findings = uniqueDiagnostics([
+    const findings = finalize([
       ...diagnostics,
       ...repoDiagnostics,
       createDiagnostic({

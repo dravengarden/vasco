@@ -30,6 +30,7 @@ import type {
   ChangeStatus,
   EvalBundleResult,
   LivingSpec,
+  RangeAreaEvidence,
   SpecBundle,
   SpecIndex,
 } from "./model.ts";
@@ -358,7 +359,7 @@ function checkedWorkspaceRefs(
 }
 
 /** Parse, index and validate an entirely pre-read JSON bundle, with stable diagnostic ordering. */
-export function evalBundle(input: SpecBundle): EvalBundleResult {
+export function evalBundle(input: SpecBundle, rangeEvidence?: RangeAreaEvidence): EvalBundleResult {
   const diagnostics: Diagnostic[] = [];
   if (!isPlainObject(input)) {
     bundleIssue(diagnostics, "<bundle>", "Expected a JSON bundle object.");
@@ -414,7 +415,7 @@ export function evalBundle(input: SpecBundle): EvalBundleResult {
     ...(blobOids !== undefined ? { blobOids } : {}),
     ...(now !== undefined ? { now } : {}),
   };
-  const checked = validateSpecIndex(index, headSpecs, bundle);
+  const checked = validateSpecIndex(index, headSpecs, bundle, rangeEvidence);
   diagnostics.push(...checked.diagnostics);
   return {
     index,
