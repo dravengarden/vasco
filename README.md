@@ -1,9 +1,9 @@
 <div align="center">
   <img src="site/assets/vasco-logo.png" alt="Vasco logo" width="104" height="104" />
   <h1>Vasco</h1>
-  <p><strong>Keep every repo fenced. Keep every agent fast.</strong></p>
+  <p><strong>AI-first SDD &amp; anti-rot governance for repos &amp; monorepos — multi-language, multi-vendor AI (Codex, Claude, etc.), proven in practice on 10M+ LOC.</strong></p>
   <p>
-    A <strong>Nix-first</strong>, vendor-neutral multi-repo workspace CLI, statically parsed TypeScript DSL, and safety guardrail for teams and AI coding agents.
+    Keep specifications, implementation, and verification in sync with continuous governance that works across single repositories, monorepos, and multi-repo workspaces.
   </p>
   <p>
     <a href="https://dravengarden.github.io/vasco/"><strong>Website</strong></a> ·
@@ -14,13 +14,15 @@
     <a href="SECURITY.md">Security</a>
   </p>
   <p>
-    <code>Production-proven</code> · <code>Nix-first</code> · <code>Vendor-neutral</code> · <code>Static TS DSL</code> · <code>Minimal dependencies</code> · <code>Apache-2.0</code>
+    <code>AI-first SDD</code> · <code>Anti-rot governance</code> · <code>Multi-language</code> · <code>Multi-vendor AI</code> · <code>10M+ LOC</code> · <code>Apache-2.0</code>
   </p>
 </div>
 
 ---
 
 ## Why Vasco?
+
+Spec-driven development (SDD) gives agents a shared, durable contract for what they build. Vasco keeps that contract from rotting through digest-bound approval, verification anchors, and Git-backed specification history.
 
 When you work across many Git repositories with multiple AI coding agents running in parallel (Claude Code, Codex, Antigravity, Cursor, OpenCode, Gemini CLI, and plain terminals), four problems show up immediately:
 
@@ -35,7 +37,7 @@ When you work across many Git repositories with multiple AI coding agents runnin
 
 Vasco is not a prototype. It runs daily in production across multi-machine NixOS and Linux engineering fleets:
 
-- **Millions of lines of code** organized across dozens of active polyglot repositories (Rust, Go, TypeScript, Nix, Swift, Web).
+- **10M+ lines of code** organized across dozens of active polyglot repositories (Rust, Go, TypeScript, Nix, Swift, Web).
 - **835 concurrent live Git worktrees** inventoried and conservatively garbage-collected across repositories in **4.66 seconds** with zero false deletions (checking active `/proc` handles, reflogs, submodules/gitlinks, and in-progress rebases or merges before pruning).
 - **Fail-closed safety in daily multi-agent runs** — blocking accidental commits on stable checkouts, stray stashes, force-pushes, and leaked credentials in diagnostics before they cause damage.
 

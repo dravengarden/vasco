@@ -7,9 +7,11 @@ description: Documentation index for the Vasco product repository.
 
 ## Scope
 
-Product documentation for **Vasco** — a Nix-first, vendor-neutral multi-repo
-workspace CLI, statically parsed TypeScript DSL, and safety guardrail for teams
-and AI coding agents.
+Product documentation for **Vasco** — AI-first SDD & anti-rot governance for repos & monorepos —
+multi-language, multi-vendor AI (Codex, Claude, etc.), proven in practice on 10M+ LOC.
+
+Vasco brings spec-driven development and continuous governance to single
+repositories, monorepos, and multi-repo workspaces.
 
 ## Reading order
 
