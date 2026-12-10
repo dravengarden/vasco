@@ -9,7 +9,11 @@ and deterministic validation. Coding agents, editors, and orchestrators own
 live task state, review presentation, annotations, and execution. No
 runtime-specific workflow or UI is part of the specification format.
 
-## Motivation and invariants
+The [Specification engine](../../specs/domains/spec-engine.md) is the
+canonical normative contract for this design. This page explains its intent
+and adoption rather than duplicating its rules.
+
+## Motivation
 
 - **Living truth, not dated plans:** Living Specs describe effective
   requirements. Active change packages describe proposed deltas. Closed
@@ -17,15 +21,12 @@ runtime-specific workflow or UI is part of the specification format.
 - **Small changes stay small:** fix against an existing requirement directly
   when appropriate. Use scoped change packages and explicit approvals when
   behavior or architecture changes. There are no blocking edit hooks.
-- **Portable data:** Markdown is the canonical English source of truth.
-  Optional translations are presentation-only and must not become another
-  specification or approval authority.
-- **Minimal dependencies:** `src/dsl/` is self-contained, zero-dependency and
-  statically parsed. `src/spec/` owns the spec engine; a pure bundle entrypoint
-  shares its parser, digest and validator with the live CLI.
-- **Versioned API:** consumers use `vasco version --format=json` and check
-  `api_version: 3` and `spec-v1`. Repository spec configuration is separate
-  from the closed workspace contract `vasco.config.ts`.
+- **Portable data:** one canonical Markdown source enables human review and
+  presentation across tools and languages.
+- **Minimal dependencies:** a static DSL and a pure evaluator let external
+  readers share the live CLI's model without duplicating validators.
+- **Versioned API:** consumers discover capabilities through version JSON
+  and use the stable [API contract](../../specs/domains/cli-api-v3.md).
 
 ## Repository layout
 
@@ -70,7 +71,7 @@ export default defineSpecConfig({
     transport: {
       paths: ["src/transport/**"],
       specs: ["specs/architecture/transport.md"],
-      requireSpec: true,
+      requireSpec: false,
     },
   },
   bloatLimits: { maxLines: 300, maxReqs: 25 },
@@ -82,193 +83,76 @@ package. For compiler integration, consumers may mirror `src/dsl/` at a
 pinned revision and map the import to that local mirror. See
 [the DSL spec](../ai-ts-dsl-spec.md).
 
-Areas (including UI) and change kinds are orthogonal. Built-in kinds:
-
-| Kind | Purpose | Template sections | Living Spec delta on close |
-|---|---|---|---|
-| `feature` | New or changed behavior | Goal, Delta, Verification | Required |
-| `bug` | Complex defect | Symptom & Reproduction, Root Cause, Fix & Regression Guard, Delta, Verification | Optional |
-| `architecture` | Boundaries, decisions, migrations | Context, Options & Trade-offs, Decision & Invariants, Migration / Compatibility, Delta, Verification | Required |
-| `ops` | Operations and tooling changes | Blast Radius, Pre-Flight Checks, Execution / Cutover Plan, Rollback Plan, Post-Deploy Receipt, Verification | Optional |
-| `other` | Audits, experiments, other scoped work | Background / Goal, Done Criteria | Optional |
-
-The optional `kinds` map can register a custom kind or override a built-in
-with a repo-relative Markdown template, `requireApproval`, and
-`requireLivingSpecDelta`. Approval is required by default. The
-`requireSpec` area setting warns on multi-file or contract changes without a
-matching active change. Adopt it per area after Living Specs are established.
-
-`src/dsl/spec-contracts.ts` is the source of truth for schema fields. A
-change package's `spec.ts` declares its version, stable `chg-` ID, title,
-kind, areas, target paths, optional refs, and UTC creation timestamp.
-`approved` and `amendments` are receipts, not mutable workflow status.
+Areas describe which product modules a change affects; kinds describe the
+nature of the work. For example, a feature and a bug can share the transport
+area without sharing the same review template. Start with the built-in kinds
+and add custom templates only when the repository needs them.
+The [DSL contracts](../../specs/domains/dsl-contracts.md) define the metadata
+shape and the [spec engine](../../specs/domains/spec-engine.md) defines its
+validation and lifecycle meaning.
 
 ## Requirements, deltas and verification
 
-Living Specs use ordinary Markdown with stable six-symbol lowercase
-Crockford Base32 requirement IDs (no i/l/o/u). An existing requirement
-identifier can remain searchable as a parenthesized legacy alias:
+A Living Spec is organized around stable requirements rather than growing
+into a chronological log. A change package proposes additions, modifications
+and removals against that truth. It carries test or other evidence alongside
+the proposed behavior, so reviewers can understand what will be verified.
 
-```markdown
-# Transport
-
-### req-a1b2c3 (RFC-001): No retry after success
-
-A successful response does not require a retry.
-
-- Verified-by: `test:tests/transport.test.ts::does not retry success`
-```
-
-The requirement parser ignores examples inside fenced/indented code, HTML
-blocks and non-normative nested headings. Use `vasco spec query RFC-001` to
-look up a legacy alias.
-
-A change's Markdown declares normative deltas:
-
-- `### ADDED req-<6char>: <title>`
-- `### MODIFIED req-<6char> @ sha256:<12-hex>: <title>`
-- `### REMOVED req-<6char> @ sha256:<12-hex>: <title>`
-
-`vasco spec delta-init` stamps the baseline hash of each committed
-requirement block. Both check and close compare baselines against committed
-`HEAD:` Living Specs, not the already-edited working tree. If another
-change updates that requirement and is merged, the outdated baseline fails
-closed. While HEAD matches, the working tree may contain the original
-requirement or the exact integrated delta. A new ID must not exist in HEAD
-or be claimed by another active addition.
-
-Put requirement-level `Verified-by:` anchors inside the requirement or
-ADDED/MODIFIED block, not only in the change-level Verification section:
-
-| Anchor | Static validation |
-|---|---|
-| `test:<identity>` or `test:<path>::<test-name>` | Resolve a real non-ignored test declaration by identity, optionally with file hint |
-| `story:<path>::<export>` | Resolve an exported story |
-| `check:<recipe>` | Resolve a justfile recipe, package script, or configured check target |
-| `manual:<note>` | Non-empty note for explicit human verification |
-
-File-hinted tests moved to a unique new location produce a warning;
-`vasco spec check --fix-anchors` repairs the hint. Missing or ambiguous
-symbols are errors. Static resolution does not prove a test passed: run the
-owning repository's actual quality gate. Never fabricate a test anchor or
-mark an untested requirement as verified.
-
-Refs identify local active/closed change IDs or ADRs, optionally prefixed
-with a registered project identifier (e.g. `core:adr-a1b2c3`). Closed changes
-are resolved through structured Git trailers.
+The [transport example](../../examples/spec-lifecycle/specs/architecture/transport.md)
+shows a living requirement with a legacy alias and real test anchor.
+Its [draft change](../../examples/spec-lifecycle/specs/changes/chg-k9m2p4-add-retry-budget/spec.md)
+illustrates a change delta. The normative heading syntax, baseline semantics,
+references and anchor rules live in the
+[spec engine contract](../../specs/domains/spec-engine.md).
 
 ## Approval digest and lifecycle
 
-One canonicalizer (`src/spec/digest.ts`) serves both CLI and pure readers.
+A digest identifies the human-reviewed proposal independently of irrelevant
+editor whitespace and receipt fields. The canonicalizer is shared by
+interactive tools and the CLI. The Git checkpoint keeps an inspectable record
+of the proposal that led to the resulting Living Spec.
 
-1. Decode Markdown as strict UTF-8, strip one leading BOM, convert CRLF/CR
-   to LF, strip trailing ASCII spaces and tabs from each line, and normalize
-   trailing newlines to exactly one LF. Preserve all other code points.
-2. Encode canonical JSON with ordered fields `id`, `kind`, `areas`, `targets`,
-   `refs` (each array sorted; missing refs treated as empty).
-3. Hash `"vasco-spec-v1\0" + canonicalMetaJson + "\0" + normalizedMarkdown`
-   with SHA-256, returned as `sha256:<64-hex>`.
+A typical behavior change proceeds as follows:
 
-Approval records the reviewed digest, exact Markdown Git blob OID, UTC
-timestamp and approver identity. Approve only the digest actually reviewed
-and explicitly authorized by the user. State is derived:
+1. Draft a scoped change with `vasco spec new`; use `spec delta-init` when
+   modifying existing requirements.
+2. Present the draft to the reviewer, record the explicit approval when
+   required, and commit the checkpoint.
+3. Implement the agreed change and run the project's quality gate.
+4. Integrate and close with `vasco spec close` (or use `--apply` for supported
+   mechanical integration), then commit the result using the returned trailer.
+5. Use `vasco spec history` to inspect the retained proposal.
 
-- **Draft**: no approval receipt.
-- **Approved**: receipt matches the canonical digest and no later amendment
-  supersedes it.
-- **Amended**: changed governance or Markdown invalidates the digest, or an
-  amendment at or after the approval timestamp supersedes the receipt.
+The [spec engine contract](../../specs/domains/spec-engine.md) defines
+digest computation, derived states, checkpoint and integration preconditions,
+archive verification and trailer policy.
 
-`vasco spec amend` records intent without approving. Never auto-supply the
-latest digest on a user's behalf.
+## Check, audit and maintenance
 
-Every kind, including approval-exempt kinds, requires a committed pre-close
-checkpoint:
+Use `vasco spec context` to find the governing requirements before editing,
+`spec check` for validation during development, and `spec check-diff` for
+history checks. Periodically run `spec audit` to identify verification gaps,
+oversized specs and old drafts. Audit is a prompt for maintenance, not a
+garbage collector or a reason to grow another state database.
 
-1. Draft with `vasco spec new`, review the proposal and use
-   `vasco spec approve <chg-id> --digest=<approved-digest>` when required.
-2. Commit the package, including any approval receipt. Its files must match
-   HEAD at close. Verify the implementation, required targets, and deltas.
-3. Run `vasco spec close <chg-id>` (with `--apply` for mechanical delta
-   integration). It validates the checkpoint, required/current approval,
-   committed baselines, working-tree integration and anchors, then removes
-   the package. Do not commit Living Spec deltas before close.
-4. Commit integration and deletion with the emitted
-   `Vasco-Closed: chg-<6char>` trailer. Verify the closing commit with
-   `vasco spec check-diff`. For closing commit C, the retained first parent
-   C^1 must hold the package and any required valid approval.
-5. `vasco spec history <chg-id>` locates C by structured trailer and reads
-   C^1. Never squash away the checkpoint and closing commit; merge or use a
-   commit-preserving rebase. Do not create a working-tree spec archive.
-
-## Check, audit and write barrier
-
-`vasco spec check` validates static schema, unique IDs, references, delta
-baselines, conflicts, and verification anchors. Hard errors fail the check;
-warnings fail only with `--strict`. Warnings include unchecked cross-repo
-refs in standalone worktrees, relocated test hints, overlapping changes,
-missing area specs, uncovered required areas, oversized Living Specs and
-active changes older than 30 days.
-
-`vasco spec check-diff <base>..HEAD` checks each commit's protected paths
-(configured area specs and default Living Spec directories). A change to a
-protected spec needs a structured trailer:
-
-- `Vasco-Closed: chg-<6char>` — verify checkpoint, approval when applicable
-  and deletion.
-- `Vasco-Sync: req-<6char>[, req-...]` — right-sized direct requirement sync.
-- `Vasco-Editorial: <reason>` — prose-only clarification or anchor updates.
-
-Nontrivial conflict resolutions in merge commits are subject to the same
-check; clean merges do not need synthetic trailers. Trailer discovery uses
-Git's structured trailer parsing, not message substring matching.
-
-Index, context and query scan live data; no index JSON is committed.
-`vasco spec audit` adds unanchored requirement, manual verification and
-major bloat warnings. Minor GC happens at close; periodic major GC splits
-oversized specs while preserving IDs and normative meaning, and reviews
-stale drafts. Semantic changes and deletion of active packages need user
-approval, not automatic garbage collection.
+Adopt the spec gate alongside the repository's ordinary tests. Start with
+read-only checks and tighten area coverage once the Living Specs are
+established. The engine's exact diagnostics, thresholds and write barrier
+are specified in the [Living Spec](../../specs/domains/spec-engine.md).
 
 ## Read-only integration boundary
 
-External readers may obtain an inert, pre-read JSON bundle and call
-`vasco spec eval-bundle --stdin`. Its input contains repo-relative files,
-optional HEAD files, closed IDs, workspace reference IDs, blob OIDs,
-touched paths and an optional clock. It never invokes Git, opens repository
-files, or evaluates user code. The CLI live adapter collects the same data
-using contained regular file reads and a hardened Git reader (no optional
-locks, network lazy fetching, hooks, or repository filters during reads).
+External readers can use the pre-read JSON bundle evaluated by
+`vasco spec eval-bundle --stdin` without a local checkout. This enables
+review and presentation surfaces that do not own file writes. Feedback
+and review refer to the canonical Markdown; translations can aid
+understanding without becoming a second approval surface.
 
-Consumers should pin the source snapshot for display and deliver feedback
-against canonical Markdown (including when displaying a translation).
-Only an explicit digest-bound approval may affect lifecycle metadata.
-Review or presentation surfaces need not write spec files at all; use the
-owning repository's agent workflow to apply reviewed edits and the CLI to
-validate the resulting history.
-
-## CLI reference
-
-| Command after `vasco spec` | Purpose |
-|---|---|
-| `init` | Scaffold spec directories and config |
-| `new <slug> --kind=<kind>` | Create an active change; supply areas, targets and refs as needed |
-| `delta-init <chg-id> <req-id>...` | Stamp committed baseline hashes |
-| `index` | List Living Specs and active packages |
-| `context <paths...>` | Find governing areas, specs and changes |
-| `query <term>` | Find IDs, aliases, titles, areas or anchors |
-| `status --json` | Active changes, state, digest and blob OID |
-| `approve <chg-id> --digest=<approved-digest>` | Record explicit approval |
-| `amend <chg-id> --reason=<why>` | Supersede an approval |
-| `close <chg-id> [--apply]` | Check checkpoint and integrate a change |
-| `history <chg-id>` | Retrieve the closed package from Git |
-| `check [--strict] [--fix-anchors]` | Validate specs and anchors |
-| `check-diff <base>..HEAD` | Verify Git write barrier and archives |
-| `eval-bundle --stdin` | Pure JSON evaluation |
-| `audit` | Inspect stale changes, bloat and verification gaps |
-
-Use `vasco spec --help` for exact flags. Prefer structured JSON for tools
-and automation.
+See the [spec engine](../../specs/domains/spec-engine.md) for the bundle and
+live reader invariants, the [parser isolation decision](../../specs/decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)
+for the document/spec boundary, and [CLI API v3](../../specs/domains/cli-api-v3.md)
+for the wire contract. Discover current commands and flags with
+`vasco spec --help` or `vasco schema spec --format=human`.
 
 ## Adoption and tested examples
 

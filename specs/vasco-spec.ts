@@ -35,12 +35,12 @@ export default defineSpecConfig({
     },
     workspace: {
       paths: ["src/core/**", "src/legacy/**", "plugins/vasco-hooks/hooks/**"],
-      specs: [],
+      specs: ["specs/domains/workspace-and-guards.md"],
       requireSpec: false,
     },
     "spec-engine": {
       paths: ["src/spec/**"],
-      specs: [],
+      specs: ["specs/domains/spec-engine.md"],
       requireSpec: false,
     },
     "doc-graph": {

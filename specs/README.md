@@ -25,6 +25,8 @@ unmigrated domains retain their existing contracts.
 
 - [CLI API v3](domains/cli-api-v3.md)
 - [Static TypeScript DSL contracts](domains/dsl-contracts.md)
+- [Specification engine](domains/spec-engine.md)
+- [Workspace, worktrees and guards](domains/workspace-and-guards.md)
 
 <!-- vasco:auto-index:end -->
 
