@@ -20,7 +20,7 @@ export default defineSpecConfig({
     },
     dsl: {
       paths: ["src/dsl/**", "package.json"],
-      specs: [],
+      specs: ["specs/domains/dsl-contracts.md"],
       requireSpec: false,
     },
     cli: {
@@ -30,7 +30,7 @@ export default defineSpecConfig({
         "tests/fixtures/contract-freeze-v3/**",
         "tests/capture-contract-freeze-v3.ts",
       ],
-      specs: [],
+      specs: ["specs/domains/cli-api-v3.md"],
       requireSpec: false,
     },
     workspace: {

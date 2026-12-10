@@ -1,0 +1,121 @@
+# CLI API v3
+
+### req-0gagxy: Version and capability discovery
+
+`vasco version --format=json` reports version, integer api_version (3),
+build_revision, runtime and ordered features without loading a workspace.
+Preserve existing features, including spec-v1 and legacy-toml, and advertise
+only supported capabilities. Optional examples-v1 and paths follow the
+[distribution discovery contract](../architecture/packaging-and-isolation.md).
+
+- Verified-by: `test:tests/examples.test.ts::API v3 discovers source examples independently of cwd and rejects the retired command`
+- Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
+
+### req-q41wxc: One typed command registry
+
+The ordered command tree in [src/cli/registry.ts](../../src/cli/registry.ts)
+is the source of command lookup, flags, defaults, argument shapes, help,
+mutation/confirmation metadata and schema introspection. Each dispatchable
+leaf has a handler and no undeclared route is dispatchable. Keep help and
+schema consistent with the registry rather than maintain another inventory.
+
+- Verified-by: `test:tests/cli-registry.test.ts::complete ordered command tree with explicit mutation and confirmation metadata`
+- Verified-by: `test:tests/cli-registry.test.ts::all supported CLI help is rendered from registry metadata`
+
+### req-v5dp62: Explicit argument and flag shapes
+
+Use declared positional arity (including optional and variadic arguments)
+and named flags for secondary scope. In particular, worktree creation has
+one name positional and a project flag, not two positional identifiers.
+The standard flag parser supports separated and equals values, boolean
+negation and explicit boolean values, and repeatable declared list flags;
+unknown flags produce repair diagnostics. Preserve declared defaults and
+the documented exceptions to ordinary parsing.
+
+- Verified-by: `test:tests/cli-registry.test.ts::registry argument shapes drive existing arity checks, including optional and variadic args`
+- Verified-by: `test:tests/cli-registry.test.ts::dispatch parses each declared flag and default through the same registry`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::runCli returns version API 3 and guides 2-positional worktree create mistakes`
+
+### req-dp2feb: Read-only schema introspection
+
+`vasco schema [cmd] [sub]` defaults to JSON, supports human output and
+never invokes the target or requires workspace discovery. Root JSON
+contains api_version, features, global_flags, exit_codes and commands.
+A targeted response equals the corresponding registry node, including
+usage, args, flags, mutation and confirmation, exitCodes and help policy.
+Unknown targets fail with a registry-derived diagnostic and suggestion
+when meaningful.
+
+- Verified-by: `test:tests/cli-registry.test.ts::default JSON is deterministic, complete, read-only and independent of workspace discovery`
+- Verified-by: `test:tests/cli-registry.test.ts::human root, command, and subcommand schemas describe their metadata`
+- Verified-by: `test:tests/cli-registry.test.ts::unknown targets exit 2 with registry-based UNKNOWN_COMMAND diagnostics and suggestions`
+
+### req-j8r6bx: Preserve compatibility dispatch semantics
+
+Extract global root flags before command parsing; the last occurrence wins.
+Preserve root help and version aliases, including their existing handling of
+trailing arguments. Keep the frozen legacy help/parser policies explicit
+in the registry (such as ignored trailing arguments for project sync-index
+and the hook command's distinct help precedence and argument errors).
+
+- Verified-by: `test:tests/cli-registry.test.ts::legacy help, root extraction and parser precedence remain explicit`
+
+### req-v25mk3: Exit and diagnostic contracts
+
+Use the API's exit meanings: 0 success, 1 validation or operational failure,
+2 invalid invocation. Retain command-specific error/format behavior captured
+in the v3 fixtures, including legacy exceptions. Usage diagnostics identify
+the argument or flag problem and offer a registry-based correction where
+possible; supported structured operation diagnostics remain machine-readable.
+
+- Verified-by: `test:tests/cli-registry.test.ts::schema usage errors preserve CLI parsing conventions`
+- Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
+- Verified-by: `check:verify`
+
+### req-s7tarr: Complete structured output and compact tables
+
+For supported JSON modes, keep stdout parseable and separate status messages
+from the payload. Complete pending stdout/stderr writes at CLI shutdown,
+including large pipe responses; tolerate an early-closing reader without
+a spurious diagnostic. Normalize multiline/tabular cell text before sizing
+columns and avoid padding the final column.
+
+- Verified-by: `test:tests/spec-cli.test.ts::spec check and eval-bundle drain complete large JSON via real pipes, including early-closing readers`
+- Verified-by: `test:tests/spec-cli.test.ts::table cells normalize line breaks and tabs before measuring widths and never pad the last column`
+
+### req-dzcbwd: Spec JSON projections
+
+Live spec commands with an index or change response return metadata-only
+JSON by default, omitting raw source fields (including requirement/delta
+markdown and body) without stripping similarly named arbitrary map keys.
+Where declared, --include-text requests the complete response; --json
+is the supported shorthand on the spec commands that declare it.
+Spec eval-bundle --stdin always returns the full pure evaluation, works
+outside Git and does not require a workspace.
+
+- Verified-by: `test:tests/spec-cli.test.ts::spec CLI defaults to metadata-only JSON, supports full source on demand and renders compact tables`
+- Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
+
+### req-wa8xrz: Mutation confirmation metadata
+
+Declare mutation capabilities and confirmation modes in the registry.
+Require --yes for removing a project registration, worktree or managed
+Git guards. Worktree GC plans without --yes. Document new/move and fix
+support an explicit read-only --dry-run. Commands with conditional
+mutation (such as spec check with anchor repair) advertise that capability
+even when the default path is read-only.
+
+- Verified-by: `test:tests/cli-registry.test.ts::complete ordered command tree with explicit mutation and confirmation metadata`
+- Verified-by: `check:verify`
+
+### req-f98n72: Preserve the frozen v3 contract
+
+Keep the [contract-freeze-v3 fixtures](../../tests/fixtures/contract-freeze-v3/README.md)
+byte-exact, with complete integrity inventory. Maintain captured invocation
+results (exit code, stdout and stderr), externally consumed JSON field names
+and shapes, and normative parser/digest/anchor semantics. Permit only the
+explicitly declared additive expectations already covered by the
+compatibility tests; do not recapture fixtures to hide drift.
+
+- Verified-by: `test:tests/contract-freeze-integrity.test.ts::API v3 fixture integrity: exact bytes and complete file inventory without Git`
+- Verified-by: `check:verify`

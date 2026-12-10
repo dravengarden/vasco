@@ -4,10 +4,10 @@ description: Static TypeScript DSL guide, parsing model, and normative contract 
 
 # TypeScript DSL Guide & Specification (`vasco/dsl`)
 
-Vasco replaces brittle YAML, TOML, and JSON configuration files with a
-**statically parsed TypeScript DSL**. This document explains *why* Vasco uses
+Vasco uses a **statically parsed TypeScript DSL** for workspace and repository
+contracts, with legacy TOML compatibility for older workspaces. This document explains *why* Vasco uses
 TypeScript for configuration, *how* static parsing works without executing user
-code, and the normative rules behind `src/dsl/`.
+code, and where to find the contract rules for `src/dsl/`.
 
 ---
 
@@ -34,7 +34,7 @@ Authoring contracts as ordinary TypeScript solves all three:
 3. **Zero extra schema languages**: you do not need JSON Schema generators,
    CUE toolchains, or custom language servers just to validate workspace data.
 
-## How it stays safe: static AST parsing (zero code execution)
+## How it stays safe: inert parsing (zero code execution)
 
 A common concern with `.ts` configuration files is security and determinism:
 *"If the config is TypeScript, does running `vasco validate` execute arbitrary
@@ -55,32 +55,19 @@ export const project = defineProject({
 });
 ```
 
-What is allowed in a contract file:
+The example looks like an ordinary TypeScript helper call, but the CLI uses
+its own literal-data lexer and parser. It extracts the declaration and checks
+it against the schema instead of running the helper or loading its imports.
+An editor or type checker can still use the real helper and its JSDoc.
 
-- `import type { ... }` statements for static typing.
-- Exactly one value import matching the allowlisted helper (`defineWorkspace`,
-  `defineProject`, `defineSpecConfig`, `defineSpecChange`, or your custom factory).
-- One exported declaration (`export const ... = define*(...)` or
-  `export default define*(...)`) containing pure literal objects, arrays,
-  strings, numbers, booleans, and `null`.
-
-What is rejected immediately:
-
-- Arbitrary function calls, expressions, loops, or side effects.
-- Spread operators (`...other`), computed keys, `__proto__`, `toJSON`, or
-  duplicate object keys.
-- Interpolated template literals (`` `${process.env.SECRET}` ``).
-- Type-checker suppression comments (`@ts-nocheck`, `@ts-ignore`,
-  `@ts-expect-error`) inside authored contracts.
-
-Result: you get the full authoring ergonomics of TypeScript with the safety,
-speed, and determinism of a pure data format.
+Result: you get the authoring ergonomics of TypeScript with the safety,
+speed, and determinism of a pure data format. See the normative grammar
+linked below before writing a contract.
 
 ## Self-repairing diagnostics
 
-Every validator collects **all** issues in a single pass and returns structured,
-redacted diagnostics designed so both humans and AI agents fix mistakes in one
-edit:
+Validators collect independent schema issues and return structured, redacted
+diagnostics designed to help humans and agents repair mistakes in one edit:
 
 ```text
 [UNKNOWN_KEY] project-defs/payments/project.ts#defaultBrnch
@@ -91,63 +78,18 @@ edit:
   fix:      Did you mean "defaultBranch"? Rename this property or remove it.
 ```
 
-All diagnostic outputs pass through `src/dsl/diagnostics.ts`, which
-automatically redacts credentials, tokens, URL userinfo (`user:pass@host`),
-PEM blocks, and terminal escape sequences before printing text or JSON.
+The same sanitized diagnostic record can be rendered as text or JSON. A typo
+can be repaired from the expected keys and suggested replacement rather than
+by reading the validator implementation.
 
 ---
 
 ## Normative Specification
 
-The rules below govern `src/dsl/` and every contract schema built on it.
+The canonical [Static TypeScript DSL contracts](../specs/domains/dsl-contracts.md)
+define the supported syntax, schemas, validation and diagnostic rules,
+JSDoc, filesystem safety and emitter behavior.
 
-### 1. Flat, named, closed types
-
-1. **Named `interface`s and discriminated unions only**: model every variant as
-   a separate named `interface` discriminated by a literal tag (`kind`, `type`,
-   `status`, `mode`).
-2. **Explicit mutual exclusion**: mark fields forbidden on a variant as
-   `readonly field?: never;` so the TypeScript compiler reports the error at
-   the exact field instead of a confusing union mismatch.
-3. **No type-level gymnastics**: avoid deeply nested conditional or mapped
-   types whose expanded diagnostics obscure the real bug.
-4. **Zero `any` and zero `unknown`**: every schema and validator compiles
-   under `strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`,
-   `verbatimModuleSyntax`, `erasableSyntaxOnly`, and `"types": []`.
-5. **Single-source enums (`defineEnum`)**: drive compile-time union types,
-   runtime allow-lists, and diagnostic `expected` messages from one
-   `defineEnum([... ] as const)` call.
-6. **Closed runtime validation & `deepFreeze`**: structural TypeScript typing
-   alone cannot guarantee closed objects across boundaries; validators reject
-   every undeclared key recursively and freeze returned records.
-
-### 2. Mandatory JSDoc contract
-
-Every exported contract `interface`, every `readonly` property (except `: never`
-exclusions), and every `define*` factory must carry concise JSDoc covering:
-
-1. **Meaning**: what durable fact the field represents.
-2. **Format & path base**: expected pattern or base directory for relative
-   paths.
-3. **Prohibitions ("Never")**: forbidden values (secrets, `..`, symlinks,
-   ephemeral runtime state).
-4. **Registration & `@example`** (on `define*` helpers): where the file lives
-   and a minimal valid snippet.
-
-`src/dsl/jsdoc-lint.ts` enforces this mechanically in tests and CI.
-
-### 3. Filesystem containment & parity (`src/dsl/fs-guard.ts`)
-
-- Relative paths must be clean POSIX paths without `..`, backslashes, or NUL
-  bytes.
-- `resolveInRepoNoBounce` walks symlinks hop-by-hop so bounce-back escapes
-  (`/repo/a -> /etc -> /repo/b`) are always rejected.
-- Registry directories are verified for exact 1:1 parity against generated
-  index files (`project-defs/index.ts`).
-
-### 4. Minimal dependencies & mirroring
-
-`src/dsl/` has **zero `node_modules` dependencies** and uses only built-in
-runtime APIs. Consuming workspaces can mirror `src/dsl/` directly into their
-repository (e.g., `schema/vasco-dsl/`) and verify byte-for-byte parity in CI
-without a package registry or external build step.
+For the dependency and consumer-mirror contract see
+[Packaging and isolation](../specs/architecture/packaging-and-isolation.md).
+The prose and example above are an authoring guide, not a separate contract.
