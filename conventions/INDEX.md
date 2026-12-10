@@ -29,6 +29,9 @@ conventions and the verified examples when they fit the project's needs.
 - [Authoring for agents](authoring-for-agents.md) — high-signal guidance
   and structured requirements.
 
+- [Parallel spec migration](parallel-spec-migration.md) — partition batches and integrate evidence.
+- [Doc-vs-code triage](doc-vs-code-triage.md) — resolve drift, trade-offs, and verification gaps.
+
 ## Knowledge and automation
 
 - [Agent skill conventions](skills.md) — portable reusable workflows.
