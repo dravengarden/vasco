@@ -1,0 +1,66 @@
+import { defineSpecConfig } from "vasco/dsl";
+
+export default defineSpecConfig({
+  version: 1,
+  visibility: "public",
+  bloatLimits: { maxLines: 250, maxReqs: 20 },
+  areas: {
+    "core-scope": {
+      paths: [
+        "flake.nix",
+        "nix/**",
+        "vasco-kit.json",
+        "bunfig.toml",
+        "justfile",
+        "scripts/**",
+        ".github/workflows/**",
+      ],
+      specs: [],
+      requireSpec: false,
+    },
+    dsl: {
+      paths: ["src/dsl/**", "package.json"],
+      specs: [],
+      requireSpec: false,
+    },
+    cli: {
+      paths: [
+        "src/main.ts",
+        "src/cli/**",
+        "tests/fixtures/contract-freeze-v3/**",
+        "tests/capture-contract-freeze-v3.ts",
+      ],
+      specs: [],
+      requireSpec: false,
+    },
+    workspace: {
+      paths: ["src/core/**", "src/legacy/**", "plugins/vasco-hooks/hooks/**"],
+      specs: [],
+      requireSpec: false,
+    },
+    "spec-engine": {
+      paths: ["src/spec/**"],
+      specs: [],
+      requireSpec: false,
+    },
+    "doc-graph": {
+      paths: ["src/doc/**"],
+      specs: [],
+      requireSpec: false,
+    },
+    plugins: {
+      paths: [
+        "plugins/vasco-core/**",
+        "plugins/vasco-spec/**",
+        "plugins/vasco-hooks/.claude-plugin/**",
+        "plugins/vasco-hooks/.codex-plugin/**",
+        "conventions/**",
+        "examples/**",
+        ".claude-plugin/**",
+        ".agents/**",
+      ],
+      specs: [],
+      requireSpec: false,
+    },
+  },
+});

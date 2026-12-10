@@ -7,7 +7,8 @@ const root = realpathSync(process.argv[2]);
 const forbidden = [
   [
     "private repository or fleet identifier",
-    /(?<![a-z0-9])(?:columbus|carrack|suger|zion|cowboy|matrix|vasco-harness)(?![a-z0-9])/i,
+    // Qualified phrases such as compatibility matrix are ordinary prose.
+    /(?<![a-z0-9])(?:columbus|carrack|suger|zion|cowboy|vasco-harness|(?<!\b(?:compatibility|support|build|test|feature|runtime|ci)[ \t]+)matrix)(?![a-z0-9])/i,
   ],
   ["internal requirement alias", /\bCR-\d+\b/i],
   [
@@ -25,6 +26,34 @@ const forbidden = [
     /\b(?:AskUserQuestion|RequestUserInput|request_user_input|CreateSessionDialog|DesktopArtifactBrowser|DesktopDocReview|useReviewTarget|SpecMetadataCard|Cockpit v4)\b/i,
   ],
 ];
+const legacyRootEnvironment =
+  /\b(?:COLUMBUS|LATTICE|LASSO)_(?:ROOT|WORKTREE_ROOT|SESSION_WORKTREE_ROOT)\b/g;
+// Preserve existing regression inputs, not entire files or diagnostic categories.
+// These fixtures deliberately exercise legacy identifiers, aliases and host paths.
+const legacyAliasFixture = /\(CR-13\)|"CR-13"/g;
+const testFixtures = new Map([
+  [
+    "tests/dsl.test.ts",
+    [
+      /\["matrix", "vasco"\]/g,
+      /"columbus:chg-invalid!"/g,
+      /name: "columbus", runtimes: \["codex"\], spec: \{ version: 1 \}/g,
+    ],
+  ],
+  [
+    "tests/examples.test.ts",
+    [/^  "(?:COLUMBUS|LATTICE|LASSO)_ROOT",$/gm, /"Private alias: CR-7\\n"/g],
+  ],
+  ["tests/spec-cli.test.ts", [legacyAliasFixture]],
+  ["tests/spec-core.test.ts", [legacyAliasFixture]],
+  [
+    "tests/unified-check.test.ts",
+    [
+      /"\[web\]\(https:\/\/example\.invalid\/home\/help#fragment\)"/g,
+      /"User directory: \/Users\/sample-user\/work"/g,
+    ],
+  ],
+]);
 let failed = false;
 let fileCount = 0;
 let linkCount = 0;
@@ -35,14 +64,23 @@ function issue(file, message) {
 }
 
 function checkHygiene(file, source) {
-  // Only the already-supported workspace CLI root environment fallbacks are
-  // allowed to retain legacy names. Never leak them into packaged guidance.
+  // Preserve the workspace CLI's supported legacy root environment fallbacks.
+  // Never allow them in packaged guidance.
   const path = relative(root, file);
   if (path === "src/core/root.ts" || path === "src/core/worktree.ts") {
-    source = source.replace(
-      /\b(?:COLUMBUS|LATTICE|LASSO)_(?:ROOT|WORKTREE_ROOT|SESSION_WORKTREE_ROOT)\b/g,
-      "",
-    );
+    source = source.replace(legacyRootEnvironment, "");
+  }
+  for (const fixture of testFixtures.get(path) ?? []) {
+    source = source.replace(fixture, "");
+  }
+  if (path === "scripts/check-conventions.mjs") {
+    // Scan this script too, excluding only its own exact pattern definitions.
+    const definitions = new Set([
+      ...forbidden.map(([, pattern]) => pattern),
+      legacyRootEnvironment,
+      ...[...testFixtures.values()].flat(),
+    ]);
+    for (const pattern of definitions) source = source.replace(pattern.toString(), "");
   }
   for (const [category, pattern] of forbidden) {
     if (pattern.test(source)) issue(file, category);
@@ -107,16 +145,16 @@ for (const name of ["conventions", "examples"]) {
   else walk(tree, tree);
 }
 // The wrapped share directory contains only the two knowledge-base trees.
-// At source verification time also enforce hygiene in the published product
-// guidance, plugins, and implementation.
-for (const name of ["plugins", "docs", "src"]) {
+// At source verification time also enforce hygiene in product guidance,
+// specs, plugins, implementation, tests, and repository tooling.
+for (const name of ["plugins", "docs", "src", "specs", "tests", "site", "scripts", ".github"]) {
   const tree = join(root, name);
   if (existsSync(tree)) {
     if (lstatSync(tree).isDirectory()) walk(tree, undefined);
     else issue(tree, "expected a regular directory");
   }
 }
-for (const name of ["README.md", "AGENTS.md", "SECURITY.md"]) {
+for (const name of ["README.md", "AGENTS.md", "SECURITY.md", "CHANGELOG.md", "CONTRIBUTING.md"]) {
   const file = join(root, name);
   if (existsSync(file)) {
     if (lstatSync(file).isFile()) inspect(file, undefined);

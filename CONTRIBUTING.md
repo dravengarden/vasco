@@ -33,7 +33,7 @@ Before opening a pull request or merging:
 
 - Format with `nix develop -c just fmt`
 - Pass `nix develop -c just verify` (formatting, `oxlint`, skills check, `tsgo`,
-  `bun test`, docs index check, and site check)
+  `bun test`, docs index check, self-check, conventions check, and site check)
 - Verify packaging with `nix build .#default` and `nix build .#standalone`
 - Follow [Conventional Commits](conventions/commits.md) (`feat(dsl): ...`,
   `fix(hooks): ...`, `docs: ...`)

@@ -31,10 +31,10 @@ alias install := build
 
 fmt:
     # Golden contract fixtures are byte-frozen; format test code, not captured data.
-    oxfmt src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs '!tests/fixtures/contract-freeze-v3/**'
+    oxfmt src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs specs/vasco-spec.ts '!tests/fixtures/contract-freeze-v3/**'
 
 format-check:
-    oxfmt --check src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs '!tests/fixtures/contract-freeze-v3/**'
+    oxfmt --check src tests plugins/vasco-hooks/hooks scripts/check-conventions.mjs specs/vasco-spec.ts '!tests/fixtures/contract-freeze-v3/**'
 
 lint:
     oxlint
@@ -49,13 +49,16 @@ test:
 docs-index-check:
     bash scripts/check-docs-index.sh
 
+self-check:
+    bash scripts/check-self.sh
+
 site-check:
     bash scripts/check-site.sh
 
 conventions-check:
     bash scripts/check-conventions.sh
 
-verify: format-check lint typecheck test docs-index-check conventions-check site-check
+verify: format-check lint typecheck test docs-index-check self-check conventions-check site-check
     @echo "verify ok"
 
 doctor:

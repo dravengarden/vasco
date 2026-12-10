@@ -28,6 +28,7 @@ and AI coding agents.
 
 ## Contracts & design
 
+- [Living Specs](../specs/README.md) — canonical normative contract tree
 - [`contracts/requirements.md`](contracts/requirements.md) — core scope boundaries and invariants
 - [`contracts/agent-runtimes.md`](contracts/agent-runtimes.md) — vendor-neutral multi-agent runtime support
 - [`design/instance-patterns.md`](design/instance-patterns.md) — production multi-repo workspace patterns

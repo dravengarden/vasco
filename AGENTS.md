@@ -2,12 +2,15 @@
 
 Multi-repo Git workspace, worktree hygiene CLI, and zero-dependency TypeScript
 DSL library (`project`, `setup`, `guard`, `worktree`, `spec`, `validate`,
-`doctor`, `version` API 3) built on Bun 1.4.5. Keep this repository slim and
-runtime-neutral.
+`check`, `fix`, `doc`, `schema`, `doctor`, `version` API 3) built on Bun
+1.4.5. Keep this repository slim and runtime-neutral.
 
+- Canonical normative contracts: [`specs/`](specs/README.md), adopted incrementally.
 - Contract: [`docs/contracts/requirements.md`](docs/contracts/requirements.md)
 - AI TS DSL specification: [`docs/ai-ts-dsl-spec.md`](docs/ai-ts-dsl-spec.md)
 - Gate: `nix develop -c just verify`
+- Source CLI: `scripts/vasco-dev.sh`; self-hosted spec and doc gate:
+  `nix develop -c just self-check`
 - Package build: `nix build .#default`
 - Keep CLI API version 3 stable (`vasco version --format=json` reports `"api_version": 3`).
 - Keep `src/dsl/` strictly zero-dependency and self-contained for byte-verified
