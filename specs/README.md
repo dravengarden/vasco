@@ -5,8 +5,9 @@ durable decisions. Living Specs belong in `architecture/` and `domains/`,
 ADRs in `decisions/`, and proposed deltas in `changes/`.
 
 The area map in `vasco-spec.ts` links implementation paths to their contracts.
-The Living Specs here supersede corresponding normative prose in `docs/`;
-unmigrated domains retain their existing contracts.
+All seven areas have registered contracts. The Living Specs below supersede
+corresponding normative prose in `docs/`; the guides explain usage and design.
+Area-level `requireSpec` remains off during staged adoption.
 
 <!-- vasco:auto-index:start -->
 
@@ -24,7 +25,9 @@ unmigrated domains retain their existing contracts.
 ## specs/domains
 
 - [CLI API v3](domains/cli-api-v3.md)
+- [Document graph and safe writes](domains/doc-graph-and-writes.md)
 - [Static TypeScript DSL contracts](domains/dsl-contracts.md)
+- [Portable plugins and ecosystem](domains/plugins-and-ecosystem.md)
 - [Specification engine](domains/spec-engine.md)
 - [Workspace, worktrees and guards](domains/workspace-and-guards.md)
 

@@ -45,7 +45,7 @@ export default defineSpecConfig({
     },
     "doc-graph": {
       paths: ["src/doc/**"],
-      specs: [],
+      specs: ["specs/domains/doc-graph-and-writes.md"],
       requireSpec: false,
     },
     plugins: {
@@ -59,7 +59,7 @@ export default defineSpecConfig({
         ".claude-plugin/**",
         ".agents/**",
       ],
-      specs: [],
+      specs: ["specs/domains/plugins-and-ecosystem.md"],
       requireSpec: false,
     },
   },

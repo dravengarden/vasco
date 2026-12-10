@@ -10,31 +10,26 @@ dependencies**, **vendor-neutral**, and **statically validated**.
 
 ## Scope boundary
 
-Vasco owns **multi-repo workspace mechanics** and **declarative contract
-primitives**. It explicitly stays out of:
-
-- Agent chat threads, task plans, subagent orchestration, and memory (owned by
-  your agent runtimes and orchestrators)
-- Host infrastructure, NixOS system configs, cloud resource inventories, and
-  deployment pipelines (owned by your workspace instance)
-- Heavy build systems or third-layer package managers
+Vasco is the substrate for repository-owned workspace mechanics and static
+contract primitives. Runtimes and consuming instances build on this layer.
+The [product scope](../specs/architecture/product-scope.md) defines the
+boundary; the [Living Specs map](../specs/README.md) is the canonical entry
+point for the product's normative contracts and architectural decisions.
 
 ## Layered enforcement model
 
-Safety does not depend on any single AI vendor or shell wrapper:
+The design separates common repository safety from agent ergonomics:
 
-1. **Git layer (`vasco guard install`)** — Pure POSIX `/bin/sh` hooks
-   (`pre-commit`, `reference-transaction`, `pre-push`) protect clean primary
-   checkouts, block stray stashes, and guard default branches for *every* tool
-   and human.
-2. **CLI & Static TS DSL (`vasco`, `src/dsl/`)** — Self-checking CLI commands
-   and zero-eval contract validation catch mistakes with single-turn
-   self-repairing diagnostics.
-3. **Optional Harness Plugins (`plugins/vasco-core`, `plugins/vasco-hooks`,
-   `plugins/vasco-spec`)** —
-   Portable skills, fail-closed `PreToolUse` and read-only `SessionStart` hooks give
-   hook-capable coding agents immediate workspace context and pre-execution
-   guardrails.
+1. **Git layer** — `vasco guard install` supplies portable Git hooks for
+   every tool and human, independent of the active agent harness.
+2. **CLI & Static TS DSL** — workspace, spec and documentation commands share
+   self-contained validation and machine-readable diagnostics.
+3. **Optional harness plugins** — portable skills, PreToolUse guardrails and
+   SessionStart facts surface earlier feedback to supported coding agents.
+
+See [Workspace, worktrees and guards](../specs/domains/workspace-and-guards.md)
+and [Portable plugins and ecosystem](../specs/domains/plugins-and-ecosystem.md)
+for the enforcement and integration contracts.
 
 ## Module layout
 
@@ -50,7 +45,7 @@ src/
 │   ├── fs-guard.ts       Anti-bounce symlink containment & registry parity
 │   ├── emit.ts           Allowlisted atomic emitter with read-only --check
 │   ├── jsdoc-lint.ts     4-part JSDoc linter for contract schemas
-│   └── runtime.d.ts      Minimal strict ambient types ("types": [])
+│   └── runtime.d.ts      Minimal strict ambient types
 ├── core/         Workspace & Git mechanics
 │   ├── git.ts            Safe subprocess Git runner
 │   ├── root.ts           Workspace root discovery & contract loader
@@ -58,7 +53,8 @@ src/
 │   ├── projects.ts       Project registry CRUD, fast-forward updates, index sync
 │   └── worktree.ts       Cross-repo worktree inventory & conservative GC
 ├── spec/         Living specs, change lifecycle, digest, index and validation
-├── cli/          Self-repairing flag parser & table/JSON output
+├── doc/          Independent document graph, checks and safe document writes
+├── cli/          Command registry, schema, flag parsing & output adapters
 └── main.ts       CLI router & built-in `vasco hook pre-tool-use`
 
 plugins/
@@ -67,41 +63,35 @@ plugins/
 └── vasco-spec/   Portable spec and spec-migrate skills
 ```
 
-## Spec-driven development
+## Spec-driven development and documents
 
-`vasco spec` manages English Markdown living requirements and scoped change
-packages in `specs/`. The independent static config `specs/vasco-spec.ts`
-uses zero-dependency `src/dsl/spec-contracts.ts`; it does not change the
-workspace contract. `src/spec/` provides the pure parser and digest logic,
-on-demand indexing, lifecycle, verification anchors and Git trailer checks.
-Approval checkpoints and close commits preserve changes in Git history, not
-a separate archive or runtime state mirror.
+The spec engine handles repository-owned requirements and Git-backed change
+packages. DocGraph gives agents and editors an additional navigation and
+document maintenance layer without replacing the normative parser.
+See the [SDD adoption guide](design/spec-driven-development.md) and the
+[parser isolation decision](../specs/decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)
+for the rationale.
 
-The optional spec skill teaches right-sizing without blocking edit hooks.
-The SessionStart hook adds a best-effort active-change count. API v3 uses
-`vasco spec` as the canonical change workflow. See the
-[SDD design](design/spec-driven-development.md) for details.
+The [Specification engine](../specs/domains/spec-engine.md) and
+[Document graph and safe writes](../specs/domains/doc-graph-and-writes.md)
+define those respective contracts. The
+[CLI API v3 contract](../specs/domains/cli-api-v3.md) covers their shared
+command and wire surface.
 
 ## Nix-first packaging & delivery
 
-Vasco is packaged through a single pinned `flake.nix` with minimal runtime
-dependencies:
-
-| Output | Target | Isolation & behavior |
-|---|---|---|
-| `packages.default` | NixOS & Nix-managed Linux / macOS hosts | Thin wrapper stripping `BUN_OPTIONS`, loading an immutable Nix-store `bunfig.toml`, and passing `--no-env-file` so untrusted repo configs can never hijack execution |
-| `packages.standalone` | Non-Nix `x86_64-linux` hosts | Offline single-file baseline glibc executable (`--no-compile-autoload-dotenv`, `--no-compile-autoload-bunfig`) with zero `/nix/store/` links |
-| `devShells.default` | Contributors & CI | Pinned Bun, `tsgo`, `oxlint`, `oxfmt`, `just`, `shellcheck`, and `nixfmt` |
-
-The wrapped distribution ships `examples/` and `conventions/` at
-`share/vasco/` beside the bundled script. `vasco version --format=json`
-advertises `examples-v1` and the corresponding `paths` only when both
-directories exist. They are optional in the standalone executable.
-See [exemplars](../conventions/exemplars.md) for discovery and borrowing.
+The pinned flake provides the wrapped default CLI for Nix hosts,
+a standalone baseline Linux executable for non-Nix hosts, and a
+contributor dev shell with the verification toolchain. The wrapped
+distribution also provides the example and convention knowledge base.
+See [Packaging and isolation](../specs/architecture/packaging-and-isolation.md)
+for the normative startup, standalone, dependency and discovery rules,
+and [exemplar conventions](../conventions/exemplars.md) for usage.
 
 ## Consumer mirror boundary
 
-Consuming workspaces can pin Vasco in `flake.lock` and mirror `src/dsl/`,
-`plugins/vasco-core/`, `plugins/vasco-hooks/`, and `plugins/vasco-spec/` directly into their own
-repository, checking byte-for-byte parity in CI. No external package registry
-or runtime download is required.
+Consumers compose their own domain schemas and workflows with pinned
+Vasco contracts rather than a Vasco fork. The same
+[Packaging and isolation contract](../specs/architecture/packaging-and-isolation.md)
+defines the mirror boundary. See [workspace patterns](design/instance-patterns.md)
+for examples of instance ownership.
