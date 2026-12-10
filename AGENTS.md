@@ -6,7 +6,7 @@ DSL library (`project`, `setup`, `guard`, `worktree`, `spec`, `validate`,
 1.4.5. Keep this repository slim and runtime-neutral.
 
 - Canonical normative contracts: [`specs/`](specs/README.md), adopted incrementally.
-- Contract: [`docs/contracts/requirements.md`](docs/contracts/requirements.md)
+- Contract: [`specs/architecture/product-scope.md`](specs/architecture/product-scope.md)
 - AI TS DSL specification: [`docs/ai-ts-dsl-spec.md`](docs/ai-ts-dsl-spec.md)
 - Gate: `nix develop -c just verify`
 - Source CLI: `scripts/vasco-dev.sh`; self-hosted spec and doc gate:

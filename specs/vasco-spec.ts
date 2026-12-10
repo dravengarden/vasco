@@ -15,7 +15,7 @@ export default defineSpecConfig({
         "scripts/**",
         ".github/workflows/**",
       ],
-      specs: [],
+      specs: ["specs/architecture/", "specs/decisions/"],
       requireSpec: false,
     },
     dsl: {
