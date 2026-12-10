@@ -7,7 +7,7 @@ ADRs in `decisions/`, and proposed deltas in `changes/`.
 The area map in `vasco-spec.ts` links implementation paths to their contracts.
 All seven areas have registered contracts. The Living Specs below supersede
 corresponding normative prose in `docs/`; the guides explain usage and design.
-Area-level `requireSpec` remains off during staged adoption.
+Area-level `requireSpec` is enforced for the five core code areas; `core-scope` and `plugins` remain opt-out.
 
 <!-- vasco:auto-index:start -->
 

@@ -21,7 +21,7 @@ export default defineSpecConfig({
     dsl: {
       paths: ["src/dsl/**", "package.json"],
       specs: ["specs/domains/dsl-contracts.md"],
-      requireSpec: false,
+      requireSpec: true,
     },
     cli: {
       paths: [
@@ -31,22 +31,22 @@ export default defineSpecConfig({
         "tests/capture-contract-freeze-v3.ts",
       ],
       specs: ["specs/domains/cli-api-v3.md"],
-      requireSpec: false,
+      requireSpec: true,
     },
     workspace: {
       paths: ["src/core/**", "src/legacy/**", "plugins/vasco-hooks/hooks/**"],
       specs: ["specs/domains/workspace-and-guards.md"],
-      requireSpec: false,
+      requireSpec: true,
     },
     "spec-engine": {
       paths: ["src/spec/**"],
       specs: ["specs/domains/spec-engine/"],
-      requireSpec: false,
+      requireSpec: true,
     },
     "doc-graph": {
       paths: ["src/doc/**"],
       specs: ["specs/domains/doc-graph-and-writes.md"],
-      requireSpec: false,
+      requireSpec: true,
     },
     plugins: {
       paths: [
