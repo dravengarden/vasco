@@ -37,6 +37,7 @@ and AI coding agents.
 ## Reference knowledge base
 
 - [Examples](../examples/README.md) — verified repository layouts and spec lifecycle
+- [Conventions index](../conventions/INDEX.md) — portable engineering guidance and knowledge evolution
 - [Exemplar conventions](../conventions/exemplars.md) — discovery and safe borrowing
 
 ## Project governance

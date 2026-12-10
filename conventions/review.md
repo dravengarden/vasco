@@ -1,3 +1,9 @@
+---
+description: Review code and design using scoped judgment and deterministic verification evidence.
+category: workflow
+status: current
+---
+
 # Review convention
 
 Follow the owning repository's guidance. Deterministic gates run before

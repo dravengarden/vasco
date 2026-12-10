@@ -1,3 +1,9 @@
+---
+description: Write concise commit messages and structured specification trailers.
+category: governance
+status: current
+---
+
 # Commit messages
 
 ## Per project

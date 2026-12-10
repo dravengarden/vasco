@@ -1,3 +1,9 @@
+---
+description: Author portable agent skills with canonical workflows and validated discovery metadata.
+category: automation
+status: current
+---
+
 # Agent skill conventions
 
 Skills encode reusable judgment and workflows not already guaranteed by a

@@ -1,3 +1,9 @@
+---
+description: Design CLI commands, structured output, and read-only document queries.
+category: cli
+status: current
+---
+
 # CLI conventions
 
 Vasco ships one CLI, `vasco`, built locally into `./bin` by `just build`.

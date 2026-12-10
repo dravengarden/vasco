@@ -16,8 +16,10 @@ zero-dependency.
 4. **Pure POSIX Git guards**: Hooks installed into `.git/hooks/` by
    `vasco guard install` must remain self-contained `#!/bin/sh` scripts with no
    runtime dependency on `vasco`, `bun`, or `python3`.
-5. **Complete documentation index**: Every new Markdown page must be indexed in
-   [`docs/INDEX.md`](docs/INDEX.md) (`just docs-index-check`).
+5. **Complete documentation indexes**: Every Markdown page under `docs/` must
+   be reachable from [`docs/INDEX.md`](docs/INDEX.md) (`just docs-index-check`).
+   Packaged conventions use their own [index](conventions/INDEX.md) and
+   integrity gate (`just conventions-check`).
 
 ## Development workflow
 

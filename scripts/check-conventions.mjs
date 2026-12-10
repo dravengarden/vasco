@@ -4,6 +4,12 @@ import { existsSync, lstatSync, readFileSync, readdirSync, realpathSync } from "
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 const root = realpathSync(process.argv[2]);
+const conventions = join(root, "conventions");
+const conventionLinks = new Map();
+const markdownPath = /\.(?:md|markdown|mdown|mkd)$/i;
+const binaryPath =
+  /\.(?:png|jpe?g|gif|webp|avif|bmp|ico|tiff?|pdf|zip|gz|tgz|tar|bz2|xz|zst|7z|rar|bin|exe|dll|so|dylib|o|a|class|jar|wasm|woff2?|ttf|otf|mp[34]|m4[av]|wav|ogg|webm|mov|flac|db|sqlite3?|docx?|xlsx?|pptx?)$/i;
+const statuses = new Set(["draft", "current", "deprecated", "historical"]);
 const forbidden = [
   [
     "private repository or fleet identifier",
@@ -105,19 +111,88 @@ function checkTarget(tree, file, destination) {
     if (isAbsolute(inside) || inside === ".." || inside.startsWith(".." + sep))
       throw new Error("link escapes knowledge-base tree");
     if (!lstatSync(target).isFile()) throw new Error("not a regular file");
+    return target;
   } catch {
     issue(file, `broken or escaping relative Markdown link: ${JSON.stringify(destination)}`);
   }
 }
 
+function checkFrontmatter(file, source) {
+  const lines = source.split(/\r\n|\n|\r/);
+  const end = lines.findIndex((line, i) => i > 0 && /^(?:---|\.\.\.)[ \t]*$/.test(line));
+  if (!/^---[ \t]*$/.test(lines[0]) || end < 0) {
+    issue(file, "missing or unterminated YAML frontmatter (expected a description)");
+    return source;
+  }
+  try {
+    // Keep the packaged checker independent of src/ and Git. Bun provides
+    // both YAML and Markdown parsers in the same pinned runtime.
+    const fields = Bun.YAML.parse(lines.slice(1, end).join("\n"));
+    if (
+      fields === null ||
+      typeof fields !== "object" ||
+      Array.isArray(fields) ||
+      !Object.hasOwn(fields, "description") ||
+      typeof fields.description !== "string" ||
+      fields.description.trim() === ""
+    )
+      issue(file, "frontmatter requires a non-empty description string scalar");
+    if (fields && Object.hasOwn(fields, "status") && !statuses.has(fields.status))
+      issue(file, "frontmatter status must be draft, current, deprecated, or historical");
+  } catch {
+    issue(file, "invalid YAML frontmatter");
+  }
+  // Metadata is not navigation: link-looking descriptions are not edges.
+  return lines.slice(end + 1).join("\n");
+}
+
+function checkConventionIndex() {
+  const index = join(conventions, "INDEX.md");
+  if (!conventionLinks.has(index)) {
+    issue(index, "missing conventions/INDEX.md");
+    return;
+  }
+  const seen = new Set();
+  const pending = [index];
+  while (pending.length > 0) {
+    const file = pending.pop();
+    if (seen.has(file)) continue;
+    seen.add(file);
+    for (const target of conventionLinks.get(file) ?? []) pending.push(target);
+  }
+  for (const file of conventionLinks.keys()) {
+    if (!seen.has(file)) issue(file, "Markdown file is unreachable from conventions/INDEX.md");
+  }
+}
+
 function inspect(file, tree) {
   fileCount++;
-  const source = readFileSync(file, "utf8");
+  const bytes = readFileSync(file);
+  const isConvention = tree === conventions;
+  let source;
+  if (isConvention) {
+    if (binaryPath.test(file) || bytes.includes(0)) {
+      issue(file, "binary file is not allowed in conventions/ (expected plain text)");
+      return;
+    }
+    try {
+      source = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+      issue(file, "conventions/ requires valid UTF-8 plain text");
+      return;
+    }
+  } else source = bytes.toString("utf8");
   checkHygiene(file, relative(root, file) + "\n" + source);
-  if (tree && file.endsWith(".md")) {
+  if (tree && markdownPath.test(file)) {
+    const edges = isConvention ? new Set() : undefined;
+    if (edges) {
+      conventionLinks.set(file, edges);
+      source = checkFrontmatter(file, source);
+    }
     Bun.markdown.render(source, {
       link: (_text, { href }) => {
-        checkTarget(tree, file, href);
+        const target = checkTarget(tree, file, href);
+        if (target !== undefined && markdownPath.test(target)) edges?.add(target);
         return "";
       },
       image: (_text, { src }) => {
@@ -144,6 +219,7 @@ for (const name of ["conventions", "examples"]) {
     issue(tree, "missing knowledge-base directory");
   else walk(tree, tree);
 }
+checkConventionIndex();
 // The wrapped share directory contains only the two knowledge-base trees.
 // At source verification time also enforce hygiene in product guidance,
 // specs, plugins, implementation, tests, and repository tooling.

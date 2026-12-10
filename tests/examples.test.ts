@@ -352,35 +352,131 @@ test("bundle discovery requires both sibling directories and ignores env/cwd dec
   }
 });
 
-test("knowledge-base integrity gate detects broken/escaping links and private material", () => {
+const conventionHeader = "---\ndescription: Portable guidance.\nstatus: current\n---\n\n";
+
+function withKnowledgeBase(
+  verify: (root: string, dir: string, check: () => ReturnType<typeof run>) => void,
+): void {
   const root = mkdtempSync(join(tmpdir(), "vasco-conventions-"));
   try {
     const dir = join(root, "conventions");
     mkdirSync(dir);
     mkdirSync(join(root, "examples"));
-    const page = join(dir, "README.md");
     const check = () => run(root, ["bash", join(kit, "scripts/check-conventions.sh"), root]);
-    writeFileSync(join(dir, "target (1).md"), "# Target\n");
-    writeFileSync(page, "[inline](<target (1).md#target>)\n\n[ref][id]\n\n[id]: <target (1).md>\n");
+    // Model the wrapped knowledge base: no Git metadata or product sources.
+    verify(root, dir, check);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+test("knowledge-base integrity gate detects broken/escaping links and private material", () => {
+  withKnowledgeBase((root, dir, check) => {
+    const page = join(dir, "INDEX.md");
+    const writeIndex = (body: string) => writeFileSync(page, conventionHeader + body);
+    writeFileSync(join(dir, "target (1).md"), conventionHeader + "# Target\n");
+    writeIndex("[inline](<target (1).md#target>)\n\n[ref][id]\n\n[id]: <target (1).md>\n");
     expect(check().code).toBe(0);
-    writeFileSync(page, "[ref][id]\n\n[id]: missing.md\n");
+    writeIndex("[ref][id]\n\n[id]: missing.md\n");
     const missing = check();
     expect(missing.code).toBe(1);
     expect(missing.err).toContain("broken or escaping relative Markdown link");
     writeFileSync(join(root, "examples/target.md"), "# Elsewhere\n");
-    writeFileSync(page, "[escape](../examples/target.md)\n");
+    writeIndex("[escape](../examples/target.md)\n");
     expect(check().code).toBe(1);
-    writeFileSync(page, "![image](missing.png)\n");
+    writeIndex("![image](missing.png)\n");
     expect(check().code).toBe(1);
     symlinkSync(join(root, "examples/target.md"), join(dir, "linked.md"));
-    writeFileSync(page, "[escape](linked.md)\n");
+    writeIndex("[escape](linked.md)\n");
     expect(check().code).toBe(1);
     rmSync(join(dir, "linked.md"));
-    writeFileSync(page, "Private alias: CR-7\n");
+    writeIndex("Private alias: CR-7\n");
     const privateMaterial = check();
     expect(privateMaterial.code).toBe(1);
     expect(privateMaterial.err).toContain("internal requirement alias");
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  });
+});
+
+test("conventions require an index and transitive navigation through genuine Markdown links", () => {
+  withKnowledgeBase((_root, dir, check) => {
+    const page = join(dir, "INDEX.md");
+    mkdirSync(join(dir, "topics"));
+    writeFileSync(
+      join(dir, "topics/INDEX.md"),
+      conventionHeader + "[Topic](topic%20one.markdown)\n",
+    );
+    writeFileSync(
+      join(dir, "topics/topic one.markdown"),
+      conventionHeader + "[Parent](INDEX.md)\n",
+    );
+    const missingIndex = check();
+    expect(missingIndex.code).toBe(1);
+    expect(missingIndex.err).toContain("missing conventions/INDEX.md");
+
+    // A cycle, a mention in metadata, an image, a fenced link and an unused
+    // reference definition are not navigation from the canonical index.
+    writeFileSync(
+      page,
+      '---\ndescription: "[Topics](topics/INDEX.md)"\n---\n\n' +
+        "# Index\n\n![Image](topics/INDEX.md)\n\n" +
+        "```md\n[Example](topics/INDEX.md)\n```\n\n[unused]: topics/INDEX.md\n",
+    );
+    const unreachable = check();
+    expect(unreachable.code).toBe(1);
+    expect(unreachable.err).toContain("conventions/topics/INDEX.md: Markdown file is unreachable");
+    expect(unreachable.err).toContain(
+      "conventions/topics/topic one.markdown: Markdown file is unreachable",
+    );
+
+    writeFileSync(page, conventionHeader + "[Topics][nav]\n\n[nav]: topics/INDEX.md\n");
+    expect(check().code).toBe(0);
+  });
+});
+
+test("conventions require YAML descriptions, valid statuses and plain text in the packaged tree", () => {
+  withKnowledgeBase((_root, dir, check) => {
+    const page = join(dir, "INDEX.md");
+    const invalidMetadata = [
+      "# No frontmatter\n",
+      "---\ndescription: Not closed\n",
+      "---\nstatus: current\n---\n",
+      "---\ndescription: # Only a comment\n---\n",
+      '---\ndescription: "  "\n---\n',
+      "---\ndescription: [not, a, scalar]\n---\n",
+      "---\ndescription:\n  key: value\n---\n",
+      "---\ndescription: null\n---\n",
+    ];
+    for (const source of invalidMetadata) {
+      writeFileSync(page, source);
+      const result = check();
+      expect(result.code).toBe(1);
+      expect(result.err).toContain("description");
+    }
+    for (const status of ["obsolete", "null", "[current]", '""']) {
+      writeFileSync(page, `---\ndescription: Good guidance.\nstatus: ${status}\n---\n`);
+      const result = check();
+      expect(result.code).toBe(1);
+      expect(result.err).toContain("frontmatter status must be");
+    }
+    writeFileSync(page, "---\ndescription: >\n  Valid guidance.\n---\n");
+    writeFileSync(join(dir, "notes.txt"), "Plain text needs no Markdown metadata.\n");
+    expect(check().code).toBe(0);
+    for (const [name, content] of [
+      ["image.PNG", "Not even a textual placeholder."],
+      ["embedded.txt", "text\0with NUL"],
+      ["encoded.txt", new Uint8Array([0xff])],
+    ] as const) {
+      // Check nested files even when they are not linked from the index.
+      const nested = join(dir, "assets");
+      mkdirSync(nested, { recursive: true });
+      const file = join(nested, name);
+      writeFileSync(file, content);
+      const result = check();
+      expect(result.code).toBe(1);
+      expect(result.err).toContain(name);
+      expect(result.err).toContain("plain text");
+      rmSync(file);
+    }
+    expect(check().code).toBe(0);
+  });
 });

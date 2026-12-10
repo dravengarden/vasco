@@ -1,3 +1,9 @@
+---
+description: Discover verified examples and safely borrow transferable repository patterns.
+category: knowledge
+status: current
+---
+
 # Exemplar discovery and safe borrowing
 
 ## Built-in knowledge base (default)

@@ -1,3 +1,9 @@
+---
+description: Maintain reachable documentation indexes and use the full read-only repository check.
+category: documentation
+status: current
+---
+
 # Documentation index convention
 
 Every Vasco-owned documentation tree has one canonical navigation entry:

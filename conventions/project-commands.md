@@ -1,3 +1,9 @@
+---
+description: Discover and run the owning project's native development and verification commands.
+category: workflow
+status: current
+---
+
 # Project-owned commands
 
 A workspace registry identifies repositories; it does not declare their
