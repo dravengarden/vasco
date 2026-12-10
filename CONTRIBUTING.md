@@ -38,6 +38,53 @@ Before opening a pull request or merging:
 - Follow [Conventional Commits](conventions/commits.md) (`feat(dsl): ...`,
   `fix(hooks): ...`, `docs: ...`)
 
+## Self-hosted specifications
+
+The [Living Specs](specs/README.md) are the canonical product contracts.
+Use the checkout's own CLI through `scripts/vasco-dev.sh` in the pinned dev
+shell, not a globally installed Vasco that may have different behavior:
+
+```bash
+nix develop -c bash scripts/vasco-dev.sh spec context src/cli/check.ts
+nix develop -c bash scripts/vasco-dev.sh spec status --format=json
+nix develop -c just self-check
+nix develop -c bash scripts/check-self.sh --base origin/main
+```
+
+The self-check runs the unified repository check with specs required; the
+range form also checks the historical Living Spec write barrier. CI runs
+both the full verification gate and the range gate (against the PR merge
+commit's first parent or the previous push commit).
+
+Follow the [spec-driven development workflow](docs/design/spec-driven-development.md).
+For a behavior or architecture change, create a draft with `spec new`, stamp
+existing requirement baselines with `spec delta-init`, and obtain explicit
+user approval of the canonical digest before implementation. Commit the
+approved package as a checkpoint, verify the implementation, and integrate
+and close it with `spec close`. Keep the checkpoint and closing commits.
+
+Every non-merge commit that touches a protected Living Spec (and every
+nontrivial merge resolution touching one) must carry an appropriate
+[spec trailer](conventions/commits.md):
+
+- `Vasco-Sync: req-<6char>[, req-<6char>]` for a right-sized direct contract
+  sync: make the small change against the named requirements in the same
+  commit, without bypassing approval for larger behavior changes.
+- `Vasco-Closed: chg-<6char>` when integrating a change and deleting its
+  package; the complete, currently approved (when required) package must
+  remain in that commit's first parent. Use the trailer emitted by close.
+- `Vasco-Editorial: <reason>` for a non-normative edit with a concrete reason,
+  not to authorize changed requirements.
+
+Put these in the final contiguous trailer paragraph of the commit message
+with any `Co-Authored-By:` or other trailers, separated from the body by a
+blank line but with no blank line between trailers. Git's trailer parser
+does not treat a mention in prose as authorization.
+
+**Do not squash-merge.** Merge with history preserved (a merge commit or a
+fast-forward), so the write barrier and Git-backed archive can verify each
+commit and retrieve the closing commit's first-parent checkpoint.
+
 ## Adding or changing contracts
 
 Any exported contract interface, field, or `define*` factory in `src/dsl/` must

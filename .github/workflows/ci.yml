@@ -23,12 +23,31 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Install Nix
         uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Run full verification gate
         run: nix develop -c just verify
+
+      - name: Check Living Spec write barrier across the commit range
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            BASE=$(git rev-parse HEAD^1)
+            nix develop -c bash scripts/check-self.sh --base "$BASE"
+          elif [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
+            echo "Skipping range write barrier: push has no previous commit."
+          else
+            if ! git merge-base --is-ancestor "$BEFORE" HEAD; then
+              echo "::error::Push before commit $BEFORE is not an ancestor of HEAD; cannot verify the write barrier."
+              exit 1
+            fi
+            nix develop -c bash scripts/check-self.sh --base "$BEFORE"
+          fi
 
       - name: Check example shells and offline Rust example
         run: nix flake check -L
