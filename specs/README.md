@@ -24,7 +24,7 @@ Area-level `requireSpec` is enforced for the five core code areas; `core-scope` 
 
 ## specs/domains
 
-- [CLI API v3](domains/cli-api-v3.md)
+- [CLI API](domains/cli-api.md)
 - [Document graph and safe writes](domains/doc-graph-and-writes.md)
 - [Static TypeScript DSL contracts](domains/dsl-contracts.md)
 - [Portable plugins and ecosystem](domains/plugins-and-ecosystem.md)

@@ -77,7 +77,7 @@ The specification engine's contracts cover
 [validation and barriers](../specs/domains/spec-engine/validation-and-barriers.md).
 [Document graph and safe writes](../specs/domains/doc-graph-and-writes.md)
 defines the document contract. The
-[CLI API v3 contract](../specs/domains/cli-api-v3.md) covers their shared
+[CLI API contract](../specs/domains/cli-api.md) covers their shared
 command and wire surface.
 
 ## Nix-first packaging & delivery

@@ -30,7 +30,7 @@ export default defineSpecConfig({
         "tests/fixtures/contract-freeze-v3/**",
         "tests/capture-contract-freeze-v3.ts",
       ],
-      specs: ["specs/domains/cli-api-v3.md"],
+      specs: ["specs/domains/cli-api.md"],
       requireSpec: true,
     },
     workspace: {

@@ -28,7 +28,7 @@ their intent and adoption rather than duplicating their rules.
 - **Minimal dependencies:** a static DSL and a pure evaluator let external
   readers share the live CLI's model without duplicating validators.
 - **Versioned API:** consumers discover capabilities through version JSON
-  and use the stable [API contract](../../specs/domains/cli-api-v3.md).
+  and use the stable [API contract](../../specs/domains/cli-api.md).
 
 ## Repository layout
 
@@ -159,7 +159,7 @@ See [core and lifecycle](../../specs/domains/spec-engine/core-and-lifecycle.md)
 for the bundle contract,
 [validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md)
 for the live reader invariants, the [parser isolation decision](../../specs/decisions/adr-tgtp0w-docgraph-spec-parser-isolation.md)
-for the document/spec boundary, and [CLI API v3](../../specs/domains/cli-api-v3.md)
+for the document/spec boundary, and [CLI API](../../specs/domains/cli-api.md)
 for the wire contract. Discover current commands and flags with
 `vasco spec --help` or `vasco schema spec --format=human`.
 

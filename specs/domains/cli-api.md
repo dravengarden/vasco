@@ -1,4 +1,4 @@
-# CLI API v3
+# CLI API
 
 ### req-0gagxy: Version and capability discovery
 

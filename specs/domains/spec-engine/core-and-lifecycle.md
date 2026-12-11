@@ -1,7 +1,7 @@
 # Specification engine: core and lifecycle
 
 Metadata follows the separate [DSL contracts](../dsl-contracts.md); CLI result
-shapes follow [API v3](../cli-api-v3.md). See
+shapes follow [CLI API](../cli-api.md). See
 [validation and barriers](validation-and-barriers.md) for live checks and
 evidence policy.
 
