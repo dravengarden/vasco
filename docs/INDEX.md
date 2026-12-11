@@ -7,7 +7,7 @@ description: Documentation index for the Vasco product repository.
 
 ## Scope
 
-Product documentation for **Vasco** — AI-first SDD & anti-rot governance for repos & monorepos —
+Product documentation for **Vasco** — AI-first SDD & continuous governance for repos & monorepos —
 multi-language, multi-vendor AI (Codex, Claude, etc.), proven in practice on 10M+ LOC.
 
 Vasco brings spec-driven development and continuous governance to single

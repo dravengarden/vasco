@@ -1,7 +1,7 @@
 <div align="center">
   <img src="site/assets/vasco-logo.png" alt="Vasco logo" width="104" height="104" />
   <h1>Vasco</h1>
-  <p><strong>AI-first SDD &amp; anti-rot governance for repos &amp; monorepos — multi-language, multi-vendor AI (Codex, Claude, etc.), proven in practice on 10M+ LOC.</strong></p>
+  <p><strong>AI-first SDD &amp; continuous governance for repos &amp; monorepos — multi-language, multi-vendor AI (Codex, Claude, etc.), proven in practice on 10M+ LOC.</strong></p>
   <p>
     Keep specifications, implementation, and verification in sync with continuous governance that works across single repositories, monorepos, and multi-repo workspaces.
   </p>
@@ -14,7 +14,7 @@
     <a href="SECURITY.md">Security</a>
   </p>
   <p>
-    <code>AI-first SDD</code> · <code>Anti-rot governance</code> · <code>Multi-language</code> · <code>Multi-vendor AI</code> · <code>10M+ LOC</code> · <code>Apache-2.0</code>
+    <code>AI-first SDD</code> · <code>Continuous governance</code> · <code>Multi-language</code> · <code>Multi-vendor AI</code> · <code>10M+ LOC</code> · <code>Apache-2.0</code>
   </p>
 </div>
 
