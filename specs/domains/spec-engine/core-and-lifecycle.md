@@ -96,9 +96,15 @@ Decode strict UTF-8 and hash canonical data with SHA-256.
   canonical JSON (ordered id, kind, areas, targets, refs; sorted arrays, absent refs treated as empty),
   NUL and normalized Markdown. Return `sha256:<64 lowercase hex>`.
   Exclude non-governance metadata such as title, created and receipt fields.
+- **Persisted grammar:** archived change packages are verified with the current engine, so
+  Markdown parsing, requirement hashes, change digests and the `vasco-spec-v1` domain
+  separator stay byte-stable. `tests/fixtures/spec-grammar/` records them with a complete
+  integrity inventory and is never recaptured to hide drift.
 
 - Verified-by: `test:tests/spec-core.test.ts::matches an independent SHA-256 vector and normalizes only allowed whitespace`
 - Verified-by: `test:tests/spec-core.test.ts::all governance fields affect approval; non-governance receipt fields do not`
+- Verified-by: `test:tests/spec-grammar.test.ts::persisted grammar fixture integrity: exact bytes and complete file inventory without Git`
+- Verified-by: `test:tests/spec-grammar.test.ts::persisted Markdown parsing and canonical hashes match the recorded grammar`
 
 ### req-5ez9g5: Explicit approval and derived state
 

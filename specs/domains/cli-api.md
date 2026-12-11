@@ -29,8 +29,9 @@ and named flags for secondary scope. In particular, worktree creation has
 one name positional and a project flag, not two positional identifiers.
 The standard flag parser supports separated and equals values, boolean
 negation and explicit boolean values, and repeatable declared list flags;
-unknown flags produce repair diagnostics. Preserve declared defaults and
-the documented exceptions to ordinary parsing.
+unknown flags produce repair diagnostics. Preserve declared defaults. Every
+leaf uses the standard parser except the hook command, which reads its
+runtime envelope and keeps its own argument handling.
 
 - **Spec lookup scope:** declare `--workspace <dir>` only on `spec status`,
   `spec check`, `spec close` and unified `check`. Accept separated and equals
@@ -66,23 +67,23 @@ when meaningful.
 - Verified-by: `test:tests/cli-registry.test.ts::human root, command, and subcommand schemas describe their metadata`
 - Verified-by: `test:tests/cli-registry.test.ts::unknown targets exit 2 with registry-based UNKNOWN_COMMAND diagnostics and suggestions`
 
-### req-j8r6bx: Preserve compatibility dispatch semantics
+### req-j8r6bx: Dispatch semantics
 
 Extract global root flags before command parsing; the last occurrence wins.
-Preserve root help and version aliases, including their existing handling of trailing arguments.
+Support the root help and version aliases. Every command answers `--help`
+with its registry-derived help; no leaf ignores `--help` or trailing
+arguments.
 
-- Keep frozen legacy help/parser policies explicit in the registry (including ignored trailing arguments
-  for project sync-index and the hook command's distinct help precedence and argument errors).
 - **Read-only doc root:** for `doc find`, `doc show`, `doc outline` and `doc refs`, resolve `--root`
   (or cwd) to the owning Git root when present; otherwise use the selected directory itself.
   Interpret relative targets and report file paths relative to that root.
-- **Compatibility:** both modes use the same filters, symbol resolution, exact Markdown slices,
+- **Consistency:** both modes use the same filters, symbol resolution, exact Markdown slices,
   line spans, human/JSON output shapes and exit meanings (0 success, 1 missing/conflict/operational
-  failure, 2 invalid invocation). Keep the four existing leaves and API version 3.
+  failure, 2 invalid invocation). Keep the four existing leaves.
 - **Scope:** no new top-level command, workspace registration or write path. Do not broaden root
   requirements for spec lifecycle, check, fix, doc new/mv or other commands.
 
-- Verified-by: `test:tests/cli-registry.test.ts::legacy help, root extraction and parser precedence remain explicit`
+- Verified-by: `test:tests/cli-registry.test.ts::every leaf answers help and rejects trailing arguments through the registry`
 - Verified-by: `test:tests/doc-cli.test.ts::Git-less find composes filters and ranks symbols identically from cwd and --root`
 - Verified-by: `test:tests/doc-cli.test.ts::Git-less show, outline and refs preserve exact Markdown, normative spans and structural edges`
 - Verified-by: `test:tests/doc-cli.test.ts::Git-less exploration preserves missing, ambiguous and invalid invocation exits`
@@ -93,7 +94,8 @@ Preserve root help and version aliases, including their existing handling of tra
 ### req-v25mk3: Exit and diagnostic contracts
 
 Use the API's exit meanings: 0 success, 1 validation or operational failure, 2 invalid invocation.
-Retain command-specific error/format behavior captured in the v3 fixtures, including legacy exceptions.
+An enumerated flag such as `--format` accepts only its declared choices; any other value,
+including an empty one, is a usage error (exit 2) that lists the choices.
 
 - Usage diagnostics identify the argument or flag problem and offer a registry-based correction
   where possible; supported structured operation diagnostics remain machine-readable.
@@ -115,6 +117,7 @@ Retain command-specific error/format behavior captured in the v3 fixtures, inclu
 - Verified-by: `test:tests/cli-registry.test.ts::schema usage errors preserve CLI parsing conventions`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
 - Verified-by: `check:verify`
+- Verified-by: `test:tests/cli-registry.test.ts::format flags accept only declared choices and reject empty values`
 - Verified-by: `test:tests/unified-check.test.ts::strict warning allowances retain findings, preserve errors and never block advisories`
 - Verified-by: `test:tests/unified-check.test.ts::warning allowances reject empty, comma-separated, wildcard and malformed codes with usage errors`
 - Verified-by: `check:test`
@@ -170,34 +173,4 @@ mutation (such as spec check with anchor repair) advertise that capability
 even when the default path is read-only.
 
 - Verified-by: `test:tests/cli-registry.test.ts::complete ordered command tree with explicit mutation and confirmation metadata`
-- Verified-by: `check:verify`
-
-### req-f98n72: Preserve the frozen v3 contract
-
-Keep the `tests/fixtures/contract-freeze-v3/` fixtures
-byte-exact, with complete integrity inventory. Maintain captured invocation
-results (exit code, stdout and stderr), externally consumed JSON field names
-and shapes, and normative parser/digest/anchor semantics. Permit only the
-explicitly declared additive expectations covered by the compatibility tests;
-do not recapture fixtures to hide drift.
-
-- For the workspace lookup and open-ref flags, permit exact additive help/usage
-  and diagnostic flag-list changes only on their registered commands (including
-  parent spec help and the close arity repair usage). Extend the expected-side
-  compatibility matcher for these literal additions; never relax comparison
-  of actual output or alter fixture bytes.
-- Frozen status/check rows contain no qualified refs; retain their exact JSON,
-  including strict-check failure findings. Preserve all frozen close success
-  keys, wire consumer results and legacy pure bundle inputs. Test new qualified
-  ref projections and close failures separately.
-- For strict-specs, spec check allow-warning and check-anchors --all, permit only exact
-  registry-derived additions to help/usage, argument/flag metadata and diagnostic flag lists
-  (including parent help and usage repair). Update expected-side matching only;
-  preserve positional anchor results and existing invocations, except the declared new mode.
-- Audit may append only the optional area inventory fields defined by req-7j2132;
-  omit absent information. If a frozen audit case has findings, match only its exact new
-  expected fields. Existing configs without docRules retain their exact shape and behavior;
-  only the specified empty-placeholder whitespace findings may disappear.
-
-- Verified-by: `test:tests/contract-freeze-integrity.test.ts::API v3 fixture integrity: exact bytes and complete file inventory without Git`
 - Verified-by: `check:verify`
