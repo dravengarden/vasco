@@ -6,13 +6,14 @@ Vasco still carries compatibility layers from earlier product generations:
 
 - `src/legacy/toml.ts` and the `legacy-toml` dual-format workspace parser;
 - `lattice` and `lasso` executable aliases, configuration file names, DSL
-  mirror paths, guard markers and `LEGACY_*` environment fallbacks
-  (`src/core/root.ts`, `src/core/projects.ts`, `src/core/guard.ts`);
+  mirror paths, guard markers and `LEGACY_*` root environment fallbacks
+  (`src/core/root.ts`, `src/core/projects.ts`, `src/core/guard.ts`,
+  `src/core/worktree.ts`);
 - the byte-exact `tests/fixtures/contract-freeze-v3/` fixtures and the frozen
   parser quirks required by `req-f98n72` and `req-j8r6bx`;
-- the numeric `api_version` and `-v1` capability suffixes (`dsl-v1`,
-  `spec-v1`, `cli-schema-v1`, `doc-graph-v1`, `doc-index-v1`,
-  `check-fix-v1`, `examples-v1`, `vasco-doc-mv-v1`).
+- the numeric `api_version` and `-v1` suffixes on advertised capabilities
+  (`dsl-v1`, `spec-v1`, `cli-schema-v1`, `doc-graph-v1`, `doc-index-v1`,
+  `check-fix-v1`, `examples-v1`).
 
 Vasco has no external user base that needs parallel protocol generations.
 Every layer above slows changes, enlarges the CLI and test surface, and adds
@@ -20,7 +21,7 @@ agent context that describes behavior nobody should use. The owner decided
 that Vasco has no `v1`/`v2` product lines and maintains no compatibility.
 
 This change is independent of the improvement-ratchet work in `chg-yzyq8b`
-and can land first.
+and lands first.
 
 ## Options & Trade-offs
 
@@ -37,45 +38,78 @@ and can land first.
 
 1. Vasco accepts exactly one current form of each CLI surface, JSON output,
    DSL manifest, configuration file name, environment variable and hook
-   marker. It does not read or emit an alternative historical form.
+   marker. It does not read, parse or emit an alternative historical form.
 2. Capability discovery reports unversioned feature names. Consumers detect
    features by name and pin Vasco by revision; there is no numeric API
    generation to negotiate.
 3. A breaking cleanup lands in one Vasco commit together with its updated
-   tests, Living Specs, conventions, skills and examples. Vasco does not keep
-   a shim, alias or deprecation path for it.
-4. Unsupported historical inputs fail with a diagnostic that names the
-   current form (for example the current configuration file name), not with
-   silent fallback.
-5. Existing schema `version` literals in DSL manifests may remain only as a
-   single accepted value that identifies the file format; no second value is
-   ever accepted alongside it.
+   tests, Living Specs, packaging checks, conventions, skills and examples.
+   Vasco does not keep a shim, alias or deprecation path for it.
+4. **Fail closed on retired selectors.** Removing a fallback must never
+   silently retarget a command. Before ordinary discovery, Vasco detects
+   retired root environment variables and retired workspace or project
+   marker files and fails with a diagnostic that names the current form. This
+   is rejection-only detection: Vasco never reads their contents. The rule
+   applies to workspace root resolution, worktree and session roots, implicit
+   spec-reference discovery and plugin guard hooks.
+5. **Persisted grammar is not a capability generation.** The existing
+   single accepted DSL `version: 1` literal, digest domain separators (such
+   as `vasco-doc-mv-v1`) and approval digest inputs stay byte-stable, because
+   archived change packages are verified with the current engine. Only
+   advertised discovery feature names lose their suffixes. Archive
+   verification keeps its own tests, independent of the frozen CLI fixtures.
 
 ## Migration / Compatibility
 
-Implement the removal through child changes, each one closing the affected
-requirements in the same commit:
+### Child changes (in order)
 
-1. **Workspace and guards (`workspace`):** remove `src/legacy/toml.ts`,
-   `legacy-toml` detection, `lattice`/`lasso` file names, `LEGACY_*`
-   environment fallbacks and legacy guard markers. Hooks installed with a
-   legacy marker are treated as foreign hooks; the release note tells
-   operators to rerun `vasco setup` in affected repositories.
-2. **CLI contract (`cli`):** remove `tests/fixtures/contract-freeze-v3/` and
-   its capture script, replace `req-f98n72` with ordinary tests of current
-   behavior, drop the frozen-quirk clauses of `req-j8r6bx`, and rename the
-   `cli-api-v3` Living Spec and area paths to an unversioned name.
-3. **Capability discovery (`cli`, `dsl`, `doc-graph`):** drop `api_version`
-   and the `-v1` suffixes from `vasco version --format=json` and other JSON
-   envelopes.
+Each child is an independently scoped change on `main`; each removes its
+surface atomically with the requirements and tests that depended on it, and
+verifies both the wrapped and the standalone package build.
 
-Downstream consumers known to read the removed fields (a Controller
-projection that checks `api_version` and `spec-v1`, and workspace wrapper
-scripts) update in the same pin advance that adopts the new Vasco revision.
-They are not changed by this repository.
+1. **Retire the frozen CLI contract (`cli`, `spec-engine`):** remove
+   `tests/fixtures/contract-freeze-v3/` and its capture script, replace
+   `req-f98n72` with ordinary tests of current behavior, drop the frozen-quirk
+   clauses of `req-j8r6bx`, keep archive verification tests, and rename the
+   `cli-api-v3` Living Spec and area paths to an unversioned name. Nothing
+   else may break captured behavior before this child lands.
+2. **Remove historical workspace forms (`workspace`, `core-scope`,
+   `plugins`):** remove `src/legacy/toml.ts`, `legacy-toml` detection,
+   `lattice`/`lasso` names and executables, `LEGACY_*` fallbacks and legacy
+   guard markers; add the fail-closed detection of invariant 4; update the
+   Nix install checks, CI and plugin guard hooks in the same commit.
+3. **Unversioned capability discovery (`cli`, `dsl`, `doc-graph`):** drop
+   `api_version` and the advertised `-v1` suffixes from
+   `vasco version --format=json` and other JSON envelopes, preserving the
+   persisted grammar of invariant 5.
 
-Close this change after the child changes land, binding the verification
-anchors below to the tests that prove the legacy inputs are rejected.
+### Installed guard hooks
+
+Once legacy markers are gone, a hook installed with one is treated as a
+foreign hook and preserved, and setup reports partial installation as success,
+so the old hook would keep running. Before any consumer advances its pin past
+child 2, it runs one guard installation with its current Vasco pin in every
+workspace and project common Git directory, which upgrades recognized older
+managed hooks to the current marker. Child 2's release note states this
+preflight, and its tests prove that current guards install cleanly and that
+genuinely foreign hooks remain untouched.
+
+### Downstream consumers
+
+Matrix reads Vasco discovery output in two independent places: workspace
+discovery and the Controller's spec-review evaluator, whose decoder requires
+`api_version`. Workspace wrapper scripts also read it. The pin advance that
+adopts child 3 updates both Matrix consumers, their normative contracts, and
+an end-to-end test that inspects a change package and computes its approval
+digest. This repository does not change those consumers.
+
+### Delivery sequencing
+
+This umbrella stays on its own branch while the children land on `main`,
+because each child shares areas with it and `OVERLAPPING_CHANGES` fails the
+strict product gate. After the last child, rebase the umbrella onto `main`,
+bind the real verification anchors, obtain fresh approval of the resulting
+digest, commit that checkpoint and close.
 
 ## Delta
 
@@ -85,12 +119,15 @@ Vasco maintains one current contract across its CLI, JSON outputs, static
 DSL, configuration files, environment variables, hook markers and plugin
 surface. It does not keep parallel protocol generations, legacy configuration
 formats, historical product aliases or frozen legacy behavior. Capability
-discovery uses unversioned feature names. Breaking cleanups land directly with
-their tests and documentation; downstream consumers adopt them when they
-advance their Vasco pin. Unsupported historical inputs fail with a diagnostic
-that names the current form.
+discovery uses unversioned feature names; persisted grammar literals and
+digest domains stay byte-stable so archived changes remain verifiable.
+Retired selectors such as historical root environment variables and marker
+files are detected without being read and fail with a diagnostic that names
+the current form, so no command is silently retargeted. Breaking cleanups
+land directly with their tests, packaging checks and documentation;
+downstream consumers adopt them when they advance their Vasco pin.
 
-- Verified-by: `manual:bind to the legacy-input rejection and capability discovery tests added by the retirement child changes before close`
+- Verified-by: `manual:bind to the retired-selector rejection, capability discovery and archive verification tests added by the child changes before close`
 
 ## Verification
 
