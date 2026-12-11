@@ -134,13 +134,6 @@ export async function runDoc({ root, command, parsed }: CommandInvocation): Prom
     );
   if (!acceptsPositionals(command, positionals))
     return invalid("Incorrect number of positional arguments.");
-  for (const flag of command.flags)
-    if (
-      flag.choices !== undefined &&
-      strings[flag.name] !== undefined &&
-      !flag.choices.includes(strings[flag.name] ?? "")
-    )
-      return invalid(`Expected --${flag.name}=${flag.choices.join("|")}.`);
 
   const output = <T extends object>(result: T, human: (value: T) => void): number => {
     if (json) printJson(result);

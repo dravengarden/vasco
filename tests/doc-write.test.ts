@@ -12,7 +12,7 @@ import {
 } from "../src/spec/digest.ts";
 import { renderSpecChange } from "../src/spec/lifecycle.ts";
 import { parseSpecMarkdown } from "../src/spec/markdown.ts";
-import { record, withSandbox, type Sandbox } from "./contract-freeze-support.ts";
+import { record, withSandbox, type Sandbox } from "./cli-sandbox.ts";
 
 const CONFIG = "specs/vasco-spec.ts";
 const LIVING = "specs/domains/behavior.md";

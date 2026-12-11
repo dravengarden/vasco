@@ -1,4 +1,4 @@
-// Process boundary shared by the capture tool and the regression tests.
+// Process boundary shared by the fixture capture tool and CLI regression tests.
 // All Git operations and CLI mutations are confined to disposable directories.
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -7,7 +7,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 export const sourceRoot = fileURLToPath(new URL("../", import.meta.url)).replace(/\/$/, "");
-export const fixtureRoot = join(sourceRoot, "tests/fixtures/contract-freeze-v3");
+export const fixtureRoot = join(sourceRoot, "tests/fixtures");
 
 export type Files = Readonly<Record<string, string>>;
 
@@ -49,7 +49,7 @@ export interface CliContract {
   readonly stderr: string;
 }
 
-export interface FrozenScenario extends Scenario {
+export interface RecordedScenario extends Scenario {
   readonly steps: readonly (CliStep & { readonly expected: CliContract })[];
 }
 

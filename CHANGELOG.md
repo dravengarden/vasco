@@ -7,6 +7,17 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
 
 - Renamed Lattice to Vasco, retaining Lattice and Lasso compatibility for CLI aliases, manifests, DSL imports, environment variables and managed Git guards.
 
+### Changed
+- Every command now answers `--help` and rejects unexpected positional
+  arguments; `project sync-index` no longer ignores trailing arguments.
+- `--format` accepts only its declared choices (`table|json`); `yaml` and empty
+  values are usage errors (exit 2, `INVALID_FLAG_VALUE`). The schema no longer
+  reports a per-command `help` field.
+
+### Removed
+- The frozen API v3 CLI fixtures and capture tooling. Markdown parsing and
+  digest stability remain guarded by `tests/fixtures/spec-grammar/`.
+
 ### Added
 - Five CI-verified example repository layouts and self-contained engineering
   conventions, discoverable via `vasco version --format=json` in source and

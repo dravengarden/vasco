@@ -25,6 +25,10 @@
                 "doctor",
                 "worktree-print-path",
                 "spec-v1",
+                "cli-schema-v1",
+                "doc-graph-v1",
+                "doc-index-v1",
+                "check-fix-v1",
                 "examples-v1"
               ],
               "paths": {

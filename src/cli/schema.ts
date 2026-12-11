@@ -60,7 +60,6 @@ function renderHuman(schema: CliSchema | CommandSchema): string {
     schema.summary,
     `Usage: ${schema.usage}`,
     `mutates: ${schema.mutates}; confirmation: ${schema.confirmation}`,
-    ...(schema.help === "ignored" ? ["Legacy --help is ignored by this command."] : []),
     ...(schema.notes === undefined ? [] : [schema.notes]),
     "",
     "Arguments:",
@@ -93,25 +92,8 @@ export function runSchema(
   apiVersion: number,
   features: readonly string[],
 ): number {
+  // The registry already rejected undeclared --format values.
   const format = parsed.strings.format;
-  const choices = command.flags.find((flag) => flag.name === "format")?.choices ?? [];
-  if (!choices.some((choice) => choice === format)) {
-    printDiagnostics(
-      [
-        createDiagnostic({
-          code: "INVALID_FORMAT",
-          file: "<argv>",
-          field: "--format",
-          message: "Invalid output format for `vasco schema`.",
-          got: format ?? "",
-          expected: choices.join(" | "),
-          fix: "Run `vasco schema --help`.",
-        }),
-      ],
-      "table",
-    );
-    return 2;
-  }
   if (!acceptsPositionals(command, parsed.positionals)) {
     printDiagnostics(
       [

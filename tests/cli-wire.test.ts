@@ -1,14 +1,13 @@
 // An external JSON consumer: no imports of production response types,
 // in-process indexers, evaluators or diagnostic renderers.
 import { describe, expect, test } from "bun:test";
-import { frozenCliExpected } from "./contract-freeze-match.ts";
 import {
   cliContract,
   readFixture,
   record,
   withSandbox,
-  type FrozenScenario,
-} from "./contract-freeze-support.ts";
+  type RecordedScenario,
+} from "./cli-sandbox.ts";
 
 type ObjectValue = Record<string, unknown>;
 const CHANGE_ID = /^chg-[0-9a-hjkmnp-tv-z]{6}$/;
@@ -280,18 +279,14 @@ function bundleWire(value: unknown, populated: boolean): { codes: string[]; fixe
   return { codes: diagnostics(response.diagnostics), fixes: fixes.length };
 }
 
-describe("API v3 external JSON consumer fidelity", () => {
-  for (const scenario of readFixture<readonly FrozenScenario[]>("wire.json")) {
+describe("external JSON consumer fidelity", () => {
+  for (const scenario of readFixture<readonly RecordedScenario[]>("cli-wire.json")) {
     test(scenario.name, () => {
       withSandbox(scenario, (sandbox) => {
         for (const step of scenario.steps) {
           const raw = sandbox.invoke(step);
-          // The wire comparison is against the captured base, not today's
-          // internal model. Only version-wire shares Wave 1a's additive feature.
-          // Check even nonzero exits before decoding fields.
-          expect(cliContract(raw, step, sandbox)).toEqual(
-            scenario.name === "version-wire" ? frozenCliExpected(step) : step.expected,
-          );
+          // Check the recorded response, even for nonzero exits, before decoding fields.
+          expect(cliContract(raw, step, sandbox)).toEqual(step.expected);
           expect(raw.stderr).toBe("");
           const value: unknown = JSON.parse(raw.stdout);
           switch (scenario.name) {

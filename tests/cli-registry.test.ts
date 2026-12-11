@@ -16,7 +16,7 @@ import {
   type CommandSpec,
   type Confirmation,
 } from "../src/cli/registry.ts";
-import { record, withSandbox, type Invocation } from "./contract-freeze-support.ts";
+import { record, withSandbox, type Invocation } from "./cli-sandbox.ts";
 
 // Independent inventory of API v3 paths, mutation gates, positional shapes,
 // and flag order. A registry omission must not pass merely because discovery
@@ -250,10 +250,7 @@ describe("typed CLI registry", () => {
         }
       }
       const unknown = resolveInvocation([...path.split(" "), "--unregistered-flag"], "test");
-      if (spec.parser === "ignored") {
-        // sync-index historically ignores all trailing argv.
-        expect(unknown.kind).toBe("command");
-      } else if (spec.parser === "hook") {
+      if (spec.parser === "hook") {
         expect(unknown).toEqual({
           kind: "error",
           text: 'error: unknown flag "--unregistered-flag"\n',
@@ -278,6 +275,44 @@ describe("typed CLI registry", () => {
         "prune-ignored-path"
       ],
     ).toEqual(["a,b", "c"]);
+  });
+
+  test("every leaf answers help and rejects trailing arguments through the registry", () => {
+    for (const { path, parent, spec } of leaves) {
+      const argv = path.split(" ");
+      expect(resolveInvocation([...argv, "--help"], "test")).toEqual({
+        kind: "help",
+        text: renderCommandHelp(spec, parent),
+      });
+      if (spec.parser === "hook" || spec.args.length > 0) continue;
+      const extra = resolveInvocation([...argv, "extra"], "test");
+      if (extra.kind !== "diagnostics") throw new Error("Trailing argument accepted by " + path);
+      expect(extra.diagnostics.map((diagnostic) => diagnostic.code)).toEqual([
+        "UNEXPECTED_ARGUMENT",
+      ]);
+      expect(extra.diagnostics[0]?.got).toBe("extra");
+    }
+    const sync = resolveInvocation(["project", "sync-index", "--unknown"], "test");
+    if (sync.kind !== "diagnostics") throw new Error("sync-index accepted an unknown flag.");
+    expect(sync.diagnostics[0]?.code).toBe("UNKNOWN_FLAG");
+  });
+
+  test("format flags accept only declared choices and reject empty values", () => {
+    const formatted = leaves.filter(({ spec }) =>
+      spec.flags.some((flag) => flag.name === "format" && flag.choices !== undefined),
+    );
+    expect(formatted.length).toBeGreaterThan(0);
+    for (const { path, spec } of formatted) {
+      const choices = spec.flags.find((flag) => flag.name === "format")?.choices ?? [];
+      expect(choices).not.toContain("yaml");
+      expect(choices).not.toContain("");
+      for (const value of ["yaml", ""]) {
+        const result = resolveInvocation([...path.split(" "), "--format=" + value], "test");
+        if (result.kind !== "diagnostics") throw new Error(`--format=${value} accepted by ${path}`);
+        expect(result.diagnostics[0]?.code).toBe("INVALID_FLAG_VALUE");
+        expect(result.diagnostics[0]?.expected).toBe(choices.join(" | "));
+      }
+    }
   });
 
   test("warning allowances and strict-specs are registered in dispatch, help, and schema", () => {
@@ -325,7 +360,7 @@ describe("typed CLI registry", () => {
     });
   });
 
-  test("legacy help, root extraction and parser precedence remain explicit", () => {
+  test("root extraction, help and parser precedence use the registry", () => {
     const explicit = resolveInvocation(
       ["--root", "first", "spec", "--root=second", "index", "--json"],
       "test",
@@ -347,12 +382,6 @@ describe("typed CLI registry", () => {
       text: 'error: unknown flag "--policy"\n',
     });
     expect(resolveInvocation(["hook", "pre-tool-use", "--"], "test").kind).toBe("error");
-    expect(
-      resolveLeaf("project sync-index", "--help", "--unknown", "extra").parsed.positionals,
-    ).toEqual([]);
-    for (const { path, spec } of leaves.filter((entry) => entry.spec.help === "ignored")) {
-      expect(resolveLeaf(path, "--help").parsed.helpRequested).toBe(spec.parser !== "ignored");
-    }
     // Root and subcommand suggestions use the same registry candidates.
     const flag = resolveInvocation(["worktree", "create", "--print-pat"], "test");
     if (flag.kind !== "diagnostics") throw new Error("Expected flag suggestion.");
@@ -377,7 +406,6 @@ describe("typed CLI registry", () => {
       for (const command of COMMANDS)
         expect(root.stdout).toContain(command.name.padEnd(14) + command.summary);
       for (const { path, parent, spec } of entries) {
-        if (spec.help === "ignored") continue; // Frozen cases cover actual ignored-help operations.
         const raw = sandbox.invoke({ argv: [...path.split(" "), "--help"] });
         expect(raw.code).toBe(0);
         expect(raw.stderr).toBe("");
@@ -458,7 +486,6 @@ describe("vasco schema CLI", () => {
     ]);
     expect(create.flags.find((flag) => flag.name === "project")?.required).toBe(true);
     expect(create.flags.find((flag) => flag.name === "format")?.default).toBe("table");
-    expect(create.help).toBe("ignored");
     const gc = target("worktree", "gc");
     expect(gc.mutates).toBe(true);
     expect(gc.confirmation).toBe("dry_run");
@@ -466,7 +493,6 @@ describe("vasco schema CLI", () => {
     expect(gc.flags.find((flag) => flag.name === "prune-ignored-path")?.type).toBe("string-list");
     const delta = target("spec", "delta-init");
     expect(delta.args[1]?.variadic).toBe(true);
-    expect(delta.help).toBe("supported");
     const approve = target("spec", "approve");
     expect(approve.flags.find((flag) => flag.name === "digest")?.required).toBe(true);
     expect(approve.usage).toContain("--digest=<sha256:...>");
@@ -501,7 +527,7 @@ describe("vasco schema CLI", () => {
         "--project  registered project owning the worktree (required) (string; required)",
       );
       expect(create).toContain('default: "table"');
-      expect(create).toContain("Legacy --help is ignored");
+      expect(create).not.toContain("--help is ignored");
       expect(human("spec", "delta-init")).toContain("Requirement ID (required; repeatable)");
       expect(human("schema")).toContain('default: "json"');
       expect(human("worktree", "create")).toBe(create);
@@ -557,8 +583,8 @@ describe("vasco schema CLI", () => {
   test("schema usage errors preserve CLI parsing conventions", () => {
     withSandbox({ setup: "empty" }, (sandbox) => {
       for (const [argv, code] of [
-        [["schema", "--format=xml"], "INVALID_FORMAT"],
-        [["schema", "--format="], "INVALID_FORMAT"],
+        [["schema", "--format=xml"], "INVALID_FLAG_VALUE"],
+        [["schema", "--format="], "INVALID_FLAG_VALUE"],
         [["schema", "spec", "index", "extra"], "INVALID_POSITIONAL_ARGS"],
         [["schema", "--format"], "MISSING_FLAG_VALUE"],
         [["schema", "--formt=json"], "UNKNOWN_FLAG"],

@@ -20,7 +20,7 @@ import {
 import { renderSpecChange } from "../src/spec/lifecycle.ts";
 import { parseSpecMarkdown } from "../src/spec/markdown.ts";
 import { parseSpecConfig } from "../src/spec/pure.ts";
-import { withSandbox, type Files, type Sandbox } from "./contract-freeze-support.ts";
+import { withSandbox, type Files, type Sandbox } from "./cli-sandbox.ts";
 
 const OLD = "docs/guides/old.md";
 const NEW = "docs/tutorials/deep/new.md";

@@ -5,7 +5,7 @@ import type { UnifiedCheckResult } from "../src/cli/check.ts";
 import { renderProjectIndexTs } from "../src/core/projects.ts";
 import type { Diagnostic } from "../src/dsl/diagnostics.ts";
 import type { CheckSpecResult } from "../src/spec/check.ts";
-import { sourceRoot, withSandbox, type Sandbox } from "./contract-freeze-support.ts";
+import { sourceRoot, withSandbox, type Sandbox } from "./cli-sandbox.ts";
 
 const INDEX = "docs/INDEX.md";
 const LIVING = "specs/domains/behavior.md";

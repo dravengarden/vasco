@@ -30,13 +30,7 @@ import {
   TEST_PATH,
   WORKING_CONFIG,
 } from "./doc-fixture.ts";
-import {
-  record,
-  sourceRoot,
-  withSandbox,
-  type Invocation,
-  type Sandbox,
-} from "./contract-freeze-support.ts";
+import { record, sourceRoot, withSandbox, type Invocation, type Sandbox } from "./cli-sandbox.ts";
 
 function invoke(sandbox: Sandbox, ...argv: string[]): Invocation {
   return sandbox.invoke({ argv: ["--root", "$ROOT", "doc", ...argv] });

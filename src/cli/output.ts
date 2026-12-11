@@ -1,15 +1,14 @@
-// Unified CLI output helpers (clean table, canonical JSON, minimal YAML, and
+// Unified CLI output helpers (clean table, canonical JSON, and
 // stderr-only status lines so stdout remains strictly machine-parseable).
 
 import process from "node:process";
 import { formatDiagnosticsJson, formatDiagnosticsText, type Diagnostic } from "../dsl/index.ts";
 
-export type OutputFormat = "table" | "json" | "yaml";
+export type OutputFormat = "table" | "json";
 
+/** The registry already rejected undeclared --format values. */
 export function parseOutputFormat(raw: string | undefined): OutputFormat {
-  if (raw === undefined || raw === "" || raw === "table") return "table";
-  if (raw === "json" || raw === "yaml") return raw;
-  throw new Error(`unsupported --format ${JSON.stringify(raw)} (expected table, json, or yaml)`);
+  return raw === "json" ? "json" : "table";
 }
 
 export function printJson(value: object | readonly object[]): void {

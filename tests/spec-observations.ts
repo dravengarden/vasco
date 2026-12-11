@@ -11,7 +11,7 @@ import {
 import { parseSpecMarkdown, scanMarkdown } from "../src/spec/markdown.ts";
 import type { Anchor } from "../src/spec/model.ts";
 import { parseChangeSpec } from "../src/spec/pure.ts";
-import type { Files } from "./contract-freeze-support.ts";
+import type { Files } from "./cli-sandbox.ts";
 
 export interface MarkdownCase {
   readonly name: string;
@@ -34,7 +34,7 @@ export interface AnchorCase {
   readonly anchors: readonly Anchor[];
 }
 
-export type Frozen<T> = T & { readonly expected: unknown };
+export type Recorded<T> = T & { readonly expected: unknown };
 
 function json(value: unknown): unknown {
   // Freeze the serializable representation, including omission of undefined.

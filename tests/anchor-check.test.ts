@@ -5,7 +5,7 @@ import type { UnifiedCheckResult } from "../src/cli/check.ts";
 import { anchorFileHint, isAnchorSource, validateAnchors } from "../src/spec/anchors.ts";
 import type { CheckAnchorsResult, CheckSpecResult } from "../src/spec/check.ts";
 import type { Anchor } from "../src/spec/model.ts";
-import { withSandbox, type Sandbox } from "./contract-freeze-support.ts";
+import { withSandbox, type Sandbox } from "./cli-sandbox.ts";
 
 const PYTHON = "tests/test_behavior.py";
 const SWIFT = "Tests/BehaviorTests.swift";

@@ -1,6 +1,5 @@
-// Authoritative API v3 command metadata. Order is significant: it also drives
+// Authoritative command metadata. Order is significant: it also drives
 // help, parser diagnostics, command suggestions, and the machine-readable schema.
-// Keep legacy parsing/help modes here rather than adding a second command list.
 
 import { createDiagnostic, didYouMean, type Diagnostic } from "../dsl/index.ts";
 import { isHelpFlag, HELP_FLAG, parseFlags, type FlagSpec, type ParsedArgs } from "./parser.ts";
@@ -10,7 +9,7 @@ export interface ArgumentSpec {
   readonly description: string;
   readonly required: boolean;
   readonly variadic?: boolean;
-  /** Override the displayed positional syntax for legacy help. */
+  /** Override the displayed positional syntax in help. */
   readonly usage?: string;
 }
 
@@ -18,7 +17,7 @@ export interface CommandFlagSpec extends FlagSpec {
   readonly required?: boolean;
   /** Advertised values for an enumerated string flag. */
   readonly choices?: readonly string[];
-  /** Complete usage token, including brackets; empty hides it in legacy usage only. */
+  /** Complete usage token, including brackets; empty hides it from usage. */
   readonly usage?: string;
   readonly aliases?: readonly string[];
 }
@@ -27,7 +26,7 @@ export type Confirmation = "none" | "dry_run" | "yes_required";
 
 export const EXIT_CODES = {
   0: "Success",
-  1: "Operation or validation failure (including refused confirmation and legacy format errors)",
+  1: "Operation or validation failure (including refused confirmation)",
   2: "Invalid CLI invocation",
 } as const;
 
@@ -42,10 +41,10 @@ export interface CommandSpec {
   readonly flags: readonly CommandFlagSpec[];
   readonly exitCodes: typeof EXIT_CODES;
   readonly subcommands?: readonly CommandSpec[];
-  /** Preserve API v3 help, including leaves that historically ignore --help. */
-  readonly help: "usage" | "flags" | "subcommands" | "spec" | "hook" | "ignored";
-  /** Two historical exceptions to ordinary parseFlags handling. */
-  readonly parser?: "ignored" | "hook";
+  /** Help rendering style; every command answers --help. */
+  readonly help: "usage" | "flags" | "subcommands" | "spec" | "hook";
+  /** The hook command reads a runtime envelope and keeps its own argv grammar. */
+  readonly parser?: "hook";
   readonly notes?: string;
 }
 
@@ -65,13 +64,12 @@ const VERSION_ALIAS = {
 
 export const GLOBAL_FLAGS: readonly CommandFlagSpec[] = [ROOT_FLAG, HELP_FLAG, VERSION_ALIAS];
 
-// Legacy --format accepts yaml (rendered as text/table) and an empty value.
 const tableFormat = {
   name: "format",
   type: "string",
   default: "table",
   description: "table|json",
-  choices: ["table", "json", "yaml", ""],
+  choices: ["table", "json"],
   usage: "[--format=table|json]",
 } as const satisfies CommandFlagSpec;
 const onlyFlag = {
@@ -176,7 +174,7 @@ export const COMMANDS = [
     mutates: false,
     confirmation: "none",
     args: [],
-    flags: [{ ...tableFormat, description: "table|json|yaml" }],
+    flags: [tableFormat],
     exitCodes: EXIT_CODES,
     help: "usage",
   },
@@ -286,7 +284,7 @@ export const COMMANDS = [
         args: [],
         flags: [tableFormat],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
       },
       {
         name: "path",
@@ -296,7 +294,7 @@ export const COMMANDS = [
         args: [{ name: "name", required: true, description: "Registered project name" }],
         flags: [],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
       },
       {
         name: "add",
@@ -311,7 +309,7 @@ export const COMMANDS = [
           { name: "default-branch", type: "string", description: "default branch override" },
         ],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
         notes: "External projects require --repo-url; only kind=subdir selects a subdirectory.",
       },
       {
@@ -349,7 +347,7 @@ export const COMMANDS = [
           tableFormat,
         ],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
         notes:
           "Pass exactly one of --project or --all-projects. For read-only inspection, use --check --no-fetch.",
       },
@@ -361,7 +359,7 @@ export const COMMANDS = [
         args: [],
         flags: [projectNameFlag, { ...confirmRemoval, description: "confirm permanent removal" }],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
       },
       {
         name: "sync-index",
@@ -371,10 +369,7 @@ export const COMMANDS = [
         args: [],
         flags: [],
         exitCodes: EXIT_CODES,
-        help: "ignored",
-        parser: "ignored",
-        notes:
-          "For API v3 compatibility, trailing arguments and flags (including --help) are ignored.",
+        help: "usage",
       },
     ],
   },
@@ -426,7 +421,7 @@ export const COMMANDS = [
           tableFormat,
         ],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
       },
       {
         name: "list",
@@ -439,7 +434,7 @@ export const COMMANDS = [
           { name: "project", type: "string", description: "filter by registered project" },
         ],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
       },
       {
         name: "remove",
@@ -469,7 +464,7 @@ export const COMMANDS = [
           confirmRemoval,
         ],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
       },
       {
         name: "gc",
@@ -516,7 +511,7 @@ export const COMMANDS = [
           tableFormat,
         ],
         exitCodes: EXIT_CODES,
-        help: "ignored",
+        help: "usage",
       },
     ],
   },
@@ -1298,6 +1293,51 @@ function checkHookArgv(command: CommandSpec, argv: readonly string[]): UsageErro
   }
 }
 
+// Registry-level checks shared by every leaf: enumerated flag values, and
+// positionals on leaves that declare none. Leaves with declared arguments keep
+// their targeted arity guidance in the handler.
+function invalidInvocation(
+  command: CommandSpec,
+  route: string,
+  parsed: ParsedArgs,
+): UsageError | undefined {
+  const label = `vasco ${route}`;
+  for (const flag of command.flags) {
+    const value = parsed.strings[flag.name];
+    if (flag.choices === undefined || value === undefined || flag.choices.includes(value)) continue;
+    return {
+      kind: "diagnostics",
+      diagnostics: [
+        createDiagnostic({
+          code: "INVALID_FLAG_VALUE",
+          file: "<argv>",
+          field: `--${flag.name}`,
+          message: `Invalid value for \`--${flag.name}\` on \`${label}\`.`,
+          got: value,
+          expected: flag.choices.join(" | "),
+          fix: `Pass \`--${flag.name}=${flag.choices[0] ?? ""}\` or another listed value.`,
+        }),
+      ],
+    };
+  }
+  if (command.parser !== "hook" && command.args.length === 0 && parsed.positionals.length > 0)
+    return {
+      kind: "diagnostics",
+      diagnostics: [
+        createDiagnostic({
+          code: "UNEXPECTED_ARGUMENT",
+          file: "<argv>",
+          field: "positionals[0]",
+          message: `\`${label}\` takes no positional arguments.`,
+          got: parsed.positionals.join(" "),
+          expected: commandUsage(command, route.includes(" ") ? route.split(" ")[0] : undefined),
+          fix: `Run \`${label} --help\`.`,
+        }),
+      ],
+    };
+  return undefined;
+}
+
 /** Resolve a CLI path, apply the declared parser and help policy, then dispatch only a known leaf. */
 export function resolveInvocation(argv: readonly string[], version: string): CliInvocation {
   const { root, rest } = extractGlobalRoot(argv);
@@ -1328,14 +1368,12 @@ export function resolveInvocation(argv: readonly string[], version: string): Cli
     const error = checkHookArgv(command, tail);
     if (error) return error;
   }
-  const result = parseFlags(
-    command.parser === "ignored" ? [] : tail,
-    command.flags,
-    `vasco ${route}`,
-  );
+  const result = parseFlags(tail, command.flags, `vasco ${route}`);
   if (!result.ok) return { kind: "diagnostics", diagnostics: result.diagnostics };
-  if (result.parsed.helpRequested && command.help !== "ignored")
+  if (result.parsed.helpRequested)
     return { kind: "help", text: renderCommandHelp(command, parent) };
+  const invalid = invalidInvocation(command, route, result.parsed);
+  if (invalid) return invalid;
   return { kind: "command", root, route, command, parsed: result.parsed };
 }
 
@@ -1348,7 +1386,6 @@ export interface CommandSchema {
   readonly flags: readonly CommandFlagSpec[];
   readonly exitCodes: typeof EXIT_CODES;
   readonly usage: string;
-  readonly help: "supported" | "ignored";
   readonly notes?: string;
   readonly subcommands?: readonly CommandSchema[];
 }
@@ -1371,7 +1408,6 @@ export function describeCommand(command: CommandSpec, parent?: string): CommandS
     flags: command.flags,
     exitCodes: command.exitCodes,
     usage: commandUsage(command, parent),
-    help: command.help === "ignored" ? "ignored" : "supported",
     ...(command.notes === undefined ? {} : { notes: command.notes }),
     ...(command.subcommands === undefined
       ? {}
