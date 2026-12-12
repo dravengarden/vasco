@@ -51,6 +51,7 @@ const testFixtures = new Map([
     [/^  "(?:COLUMBUS|LATTICE|LASSO)_ROOT",$/gm, /"Private alias: CR-7\\n"/g],
   ],
   ["tests/spec-cli.test.ts", [legacyAliasFixture]],
+  ["tests/workspace-and-cli.test.ts", [legacyRootEnvironment]],
   ["tests/spec-core.test.ts", [legacyAliasFixture]],
   [
     "tests/unified-check.test.ts",
@@ -70,8 +71,8 @@ function issue(file, message) {
 }
 
 function checkHygiene(file, source) {
-  // Preserve the workspace CLI's supported legacy root environment fallbacks.
-  // Never allow them in packaged guidance.
+  // The workspace CLI names the retired root variables it rejects, and its
+  // tests exercise them. Never allow them in packaged guidance.
   const path = relative(root, file);
   if (path === "src/core/root.ts" || path === "src/core/worktree.ts") {
     source = source.replace(legacyRootEnvironment, "");

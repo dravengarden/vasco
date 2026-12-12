@@ -20,7 +20,7 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
 - Historical workspace forms: the flat TOML workspace (`lasso.toml`,
   `project-defs/registry.toml`, `project.toml`) and the `legacy-toml` feature;
   `lattice.config.ts`, `lasso.config.ts` and the `lattice-dsl`/`lasso-dsl`
-  import paths; the `LATTICE_*`, `LASSO_*` and `COLUMBUS_*` root, worktree-root
+  import paths; the `LATTICE_*`, `LASSO_*` and host-prefixed root, worktree-root
   and session-root fallbacks; the `lattice` and `lasso` executables and
   `packages.lattice`/`packages.lasso`; the `lattice`/`lasso` managed guard
   markers. The registry lock is now `.vasco.lock`. `doctor` no longer reports
@@ -40,9 +40,9 @@ change:
    afterwards `vasco guard status` reports no outdated or foreign managed
    hooks. Hooks still carrying a `lattice`/`lasso` marker become custom hooks
    that later releases preserve but never upgrade.
-2. Set the `VASCO_*` counterpart wherever a retired variable is set (for
-   example `VASCO_ROOT` next to `COLUMBUS_ROOT`). Retired `LATTICE_*` and
-   `LASSO_*` variables can then be removed.
+2. Set the `VASCO_*` counterpart wherever a retired variable is set, including
+   host-prefixed root variables that the host keeps for its own consumers.
+   Retired `LATTICE_*` and `LASSO_*` variables can then be removed.
 
 ### Added
 - Five CI-verified example repository layouts and self-contained engineering

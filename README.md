@@ -217,7 +217,7 @@ Vasco installs only the `vasco` executable and reads only `vasco.config.ts`,
 TypeScript project manifests under `project-defs/`, the `vasco-dsl` helper
 import paths and the `VASCO_ROOT`, `VASCO_WORKTREE_ROOT` and
 `VASCO_SESSION_WORKTREE_ROOT` variables. Retired Lattice/Lasso config files,
-TOML manifests, and `LATTICE_*`, `LASSO_*` or `COLUMBUS_*` root variables fail
+TOML manifests, and retired `LATTICE_*`, `LASSO_*` or host-prefixed root variables fail
 closed with `RETIRED_SELECTOR` instead of being read; a retired variable is
 ignored when its `VASCO_*` counterpart is set. Optional agent hooks use the
 public Vasco configuration and environment.
