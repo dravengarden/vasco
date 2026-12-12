@@ -142,7 +142,11 @@ export async function buildClosePreview(plan: PreparedClose): Promise<ClosePrevi
   if (before.diagnostics.length)
     throw new Error(before.diagnostics.map((d) => `${d.file}: ${d.message}`).join("\n"));
   const removed = [...loaded.headTree.keys()].filter((path) => path.startsWith(change.dir + "/"));
-  const changes = new Map<string, string | undefined>(edits.map((edit) => [edit.path, edit.after]));
+  // The map guard can validate an already-current index. Like applyTextEdits,
+  // keep it in the snapshot checks but omit it from the patch.
+  const changes = new Map<string, string | undefined>();
+  for (const { path, before: original, after } of edits)
+    if (original !== after) changes.set(path, after);
   for (const path of removed) changes.set(path, undefined);
   const files: Patch[] = [];
   const docs = { ...before.files };

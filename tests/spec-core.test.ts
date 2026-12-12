@@ -2552,6 +2552,11 @@ test("close preview matches apply placement and patch on identical input", async
   await withRepo(async (root) => {
     seed(root);
     write(root, RELATED_TARGET, "# Other\n");
+    write(
+      root,
+      SPEC_MAP,
+      `# Map\n\n${AUTO_INDEX_START}\n\n## specs/domains\n\n- [Behavior](domains/behavior.md)\n- [Other](domains/related.md)\n\n${AUTO_INDEX_END}\n`,
+    );
     const draft = await newSpec(root, "multiple", {
       kind: "feature",
       targets: [TARGET, RELATED_TARGET],
@@ -2567,10 +2572,8 @@ test("close preview matches apply placement and patch on identical input", async
     const preview = await previewClose(root, id);
     expect(preview.mappings[0]?.destination.path).toBe(RELATED_TARGET);
     expect(preview.mappings[0]?.integrated).toBe(true);
-    expect(preview.files.some((f) => f.path === RELATED_TARGET)).toBe(false);
-    expect((await closeSpec(root, id, { apply: true })).appliedPaths.includes(RELATED_TARGET)).toBe(
-      false,
-    );
+    expect(preview.files.filter((f) => f.action === "modify")).toEqual([]);
+    expect((await closeSpec(root, id, { apply: true })).appliedPaths).toEqual([]);
   });
 });
 
