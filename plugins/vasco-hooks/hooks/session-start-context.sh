@@ -85,6 +85,27 @@ if [[ $nixos_hint == true ]]; then
     printf -- '- NixOS transaction: commit in an isolated task worktree, then use the host-owned build/activate contract; publication is not an activation prerequisite\n'
 fi
 
+# Print the first retired workspace marker in $1 (existence only, never read).
+retired_marker() {
+    local dir=$1 file project_dir
+    for file in lattice.config.ts lasso.config.ts lasso.toml project-defs/registry.toml; do
+        if [[ -e $dir/$file || -L $dir/$file ]]; then
+            printf '%s\n' "$file"
+            return 0
+        fi
+    done
+    for project_dir in "$dir"/project-defs/*/; do
+        [[ -d $project_dir ]] || continue
+        project_dir=${project_dir%/}
+        [[ ${project_dir##*/} == .* ]] && continue
+        if [[ -e $project_dir/project.toml || -L $project_dir/project.toml ]]; then
+            printf 'project-defs/%s/project.toml\n' "${project_dir##*/}"
+            return 0
+        fi
+    done
+    return 1
+}
+
 resolve_workspace_root() {
     # Explicit config wins over ambient VASCO_ROOT so the host can pin the
     # stable checkout without env leakage.
@@ -99,10 +120,10 @@ resolve_workspace_root() {
         printf '%s\n' "$VASCO_ROOT"
         return
     fi
-    # Walk up from the current repo for a Vasco workspace root (TS or legacy TOML).
+    # Walk up from the current repo; stop at the first current or retired marker.
     dir=$repo
     while [[ -n $dir && $dir != / ]]; do
-        if [[ -f $dir/vasco.config.ts || -f $dir/lattice.config.ts || -f $dir/lasso.config.ts || -f $dir/project-defs/index.ts || -f $dir/project-defs/registry.toml ]]; then
+        if [[ -f $dir/vasco.config.ts || -f $dir/project-defs/index.ts ]] || retired_marker "$dir" >/dev/null; then
             printf '%s\n' "$dir"
             return
         fi
@@ -110,8 +131,14 @@ resolve_workspace_root() {
     done
 }
 
+workspace_root=$(resolve_workspace_root || true)
+if [[ -n ${workspace_root:-} ]] && retired=$(retired_marker "$workspace_root"); then
+    printf -- '- RETIRED WORKSPACE: %s uses retired %s (RETIRED_SELECTOR); Vasco no longer reads it. Migrate to the current vasco.config.ts form.\n' \
+        "$workspace_root" "$retired"
+    workspace_root=
+fi
+
 if [[ $worktree_kind == primary ]]; then
-    workspace_root=$(resolve_workspace_root || true)
     protected=false
     if [[ -n ${workspace_root:-} ]]; then
         if [[ $repo == "$workspace_root" ]]; then
@@ -119,7 +146,7 @@ if [[ $worktree_kind == primary ]]; then
         elif [[ $repo == "$workspace_root"/projects/* ]]; then
             relative=${repo#"$workspace_root"/projects/}
             project=${relative%%/*}
-            { [[ -f $workspace_root/project-defs/$project/project.ts || -f $workspace_root/project-defs/$project/project.toml ]]; } && protected=true
+            [[ -f $workspace_root/project-defs/$project/project.ts ]] && protected=true
         fi
     fi
     if [[ $protected == true ]]; then

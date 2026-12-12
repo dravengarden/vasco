@@ -24,16 +24,22 @@ import {
   resolve,
   sep,
 } from "node:path";
-import process from "node:process";
 import { decodeStrictUtf8, gitOut, gitRefExists, runGit, streamGitNulRecords } from "./git.ts";
+import { envValue, rejectRetiredEnv } from "./root.ts";
 
 export const WORKTREE_ROOT_ENV = "VASCO_WORKTREE_ROOT";
-export const LEGACY_LATTICE_WORKTREE_ROOT_ENV = "LATTICE_WORKTREE_ROOT";
-export const LEGACY_LASSO_WORKTREE_ROOT_ENV = "LASSO_WORKTREE_ROOT";
-export const LEGACY_WORKTREE_ROOT_ENV = "COLUMBUS_WORKTREE_ROOT";
 export const SESSION_ROOT_ENV = "VASCO_SESSION_WORKTREE_ROOT";
-export const LEGACY_LATTICE_SESSION_ROOT_ENV = "LATTICE_SESSION_WORKTREE_ROOT";
-export const LEGACY_LASSO_SESSION_ROOT_ENV = "LASSO_SESSION_WORKTREE_ROOT";
+/** Retired worktree-root variables; each maps to {@link WORKTREE_ROOT_ENV}. */
+export const RETIRED_WORKTREE_ROOT_ENVS = [
+  "LATTICE_WORKTREE_ROOT",
+  "LASSO_WORKTREE_ROOT",
+  "COLUMBUS_WORKTREE_ROOT",
+] as const;
+/** Retired session-root variables; each maps to {@link SESSION_ROOT_ENV}. */
+export const RETIRED_SESSION_ROOT_ENVS = [
+  "LATTICE_SESSION_WORKTREE_ROOT",
+  "LASSO_SESSION_WORKTREE_ROOT",
+] as const;
 
 const DEFAULT_ROOT_NAME = "worktrees";
 const NAME_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
@@ -153,16 +159,14 @@ export function parseDurationMs(raw: string): number {
   return total;
 }
 
-/** Resolve canonical task worktree root (`VASCO_WORKTREE_ROOT` -> `LASSO_WORKTREE_ROOT` -> `COLUMBUS_WORKTREE_ROOT` -> `$HOME/worktrees`). */
+/**
+ * Resolve the canonical task worktree root (`VASCO_WORKTREE_ROOT`, else
+ * `$HOME/worktrees`). A retired variable fails closed when the current one is unset.
+ */
 export function resolveWorktreeRoot(): string {
-  const envVasco = process.env[WORKTREE_ROOT_ENV]?.trim();
-  if (envVasco !== undefined && envVasco.length > 0) return resolve(envVasco);
-  const envLattice = process.env[LEGACY_LATTICE_WORKTREE_ROOT_ENV]?.trim();
-  if (envLattice) return resolve(envLattice);
-  const envLasso = process.env[LEGACY_LASSO_WORKTREE_ROOT_ENV]?.trim();
-  if (envLasso !== undefined && envLasso.length > 0) return resolve(envLasso);
-  const envColumbus = process.env[LEGACY_WORKTREE_ROOT_ENV]?.trim();
-  if (envColumbus !== undefined && envColumbus.length > 0) return resolve(envColumbus);
+  rejectRetiredEnv(WORKTREE_ROOT_ENV, RETIRED_WORKTREE_ROOT_ENVS);
+  const envVasco = envValue(WORKTREE_ROOT_ENV);
+  if (envVasco !== undefined) return resolve(envVasco);
   return resolve(homedir(), DEFAULT_ROOT_NAME);
 }
 
@@ -176,13 +180,13 @@ function allTaskRoots(primaryRoot: string): readonly string[] {
   return roots;
 }
 
-/** Resolve session worktree roots from `VASCO_SESSION_WORKTREE_ROOT` (with legacy fallbacks). */
+/**
+ * Resolve session worktree roots from `VASCO_SESSION_WORKTREE_ROOT`. A retired
+ * variable fails closed when the current one is unset.
+ */
 export function resolveSessionRoots(): readonly string[] {
-  const raw =
-    process.env[SESSION_ROOT_ENV]?.trim() ||
-    process.env[LEGACY_LATTICE_SESSION_ROOT_ENV]?.trim() ||
-    process.env[LEGACY_LASSO_SESSION_ROOT_ENV]?.trim() ||
-    "";
+  rejectRetiredEnv(SESSION_ROOT_ENV, RETIRED_SESSION_ROOT_ENVS);
+  const raw = envValue(SESSION_ROOT_ENV) ?? "";
   if (raw.length === 0) return [];
   const out: string[] = [];
   for (const part of raw.split(delimiter)) {

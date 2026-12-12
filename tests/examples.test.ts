@@ -457,8 +457,7 @@ test("API v3 discovers source examples independently of cwd and rejects the reti
     expect(version.features).toContain("spec-v1");
     expect(version.features).toContain("doc-graph-v1");
     expect(version.features).toContain("examples-v1");
-    expect(version.features).toContain("legacy-toml");
-    expect(version.features).not.toContain("legacy-toml-yaml");
+    expect(version.features).not.toContain("legacy-toml");
     expect(version.paths).toEqual({ examples, conventions: join(kit, "conventions") });
     expect(statSync(version.paths!.examples).isDirectory()).toBe(true);
     expect(statSync(version.paths!.conventions).isDirectory()).toBe(true);

@@ -7,11 +7,9 @@
 import { existsSync, lstatSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { emitArtifacts, isProjectName, type Diagnostic, type Project } from "../dsl/index.ts";
-import { renderLegacyProjectToml } from "../legacy/toml.ts";
 import { gitCurrentBranch, gitOut, gitRefExists, runGit, streamGitNulRecords } from "./git.ts";
 import { installGuards } from "./guard.ts";
 import {
-  LEGACY_PROJECT_FILE,
   loadWorkspace,
   PROJECT_DEFS_DIR,
   PROJECTS_DIR,
@@ -29,18 +27,6 @@ export function resolveProjectContractsModule(root: string): string {
   }
   if (existsSync(join(root, "vasco-dsl", "contracts.ts"))) {
     return "../../vasco-dsl/contracts.ts";
-  }
-  if (existsSync(join(root, "schema", "lattice-dsl", "contracts.ts"))) {
-    return "../../schema/lattice-dsl/contracts.ts";
-  }
-  if (existsSync(join(root, "lattice-dsl", "contracts.ts"))) {
-    return "../../lattice-dsl/contracts.ts";
-  }
-  if (existsSync(join(root, "schema", "lasso-dsl", "contracts.ts"))) {
-    return "../../schema/lasso-dsl/contracts.ts";
-  }
-  if (existsSync(join(root, "lasso-dsl", "contracts.ts"))) {
-    return "../../lasso-dsl/contracts.ts";
   }
   return "../../vasco-dsl/contracts.ts";
 }
@@ -102,7 +88,6 @@ export function renderProjectIndexTs(projects: Readonly<Record<string, Project>>
  * Pure read-only drift check for `project-defs/index.ts` (never writes disk).
  */
 export function checkProjectIndexParity(loaded: LoadedWorkspace): readonly Diagnostic[] {
-  if (loaded.format !== "ts") return [];
   const expected = renderProjectIndexTs(loaded.projects);
   const res = emitArtifacts({
     root: loaded.root,
@@ -124,9 +109,6 @@ export async function syncProjectIndex(root: string): Promise<{
     const loaded = loadWorkspace(root);
     if (loaded.diagnostics.length > 0) {
       return { written: [], unchanged: [], diagnostics: loaded.diagnostics };
-    }
-    if (loaded.format !== "ts") {
-      return { written: [], unchanged: [], diagnostics: [] };
     }
     const expected = renderProjectIndexTs(loaded.projects);
     const res = emitArtifacts({
@@ -240,8 +222,7 @@ export async function addProject(
     }
 
     const dir = join(loaded.root, PROJECT_DEFS_DIR, spec.name);
-    const filename = loaded.format === "ts" ? TS_PROJECT_FILE : LEGACY_PROJECT_FILE;
-    const fullPath = join(dir, filename);
+    const fullPath = join(dir, TS_PROJECT_FILE);
     if (existsSync(fullPath)) {
       throw new Error(`project ${JSON.stringify(spec.name)} already exists`);
     }
@@ -253,50 +234,33 @@ export async function addProject(
 
     mkdirSync(dir, { recursive: true, mode: 0o755 });
     try {
-      if (loaded.format === "ts") {
-        const mod = resolveProjectContractsModule(loaded.root);
-        writeFileSync(fullPath, renderProjectTs(project, mod), { encoding: "utf8", mode: 0o644 });
-        const updatedProjects: Record<string, Project> = {
-          ...loaded.projects,
-          [spec.name]: project,
-        };
-        const emitRes = emitArtifacts({
-          root: loaded.root,
-          allowlist: [`${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`],
-          artifacts: [
-            {
-              path: `${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`,
-              content: renderProjectIndexTs(updatedProjects),
-            },
-          ],
-          check: false,
-          repairCommand: "vasco project sync-index",
-        });
-        if (!emitRes.ok) {
-          throw new Error(
-            emitRes.diagnostics[0]?.message ?? "failed to update project-defs/index.ts",
-          );
-        }
-        return {
-          defPath: `${PROJECT_DEFS_DIR}/${spec.name}/${TS_PROJECT_FILE}`,
-          indexUpdated: emitRes.written.length > 0,
-        };
-      } else {
-        writeFileSync(
-          fullPath,
-          renderLegacyProjectToml({
-            kind,
-            ...(project.kind === "external"
-              ? { repo: project.repo, defaultBranch: project.defaultBranch }
-              : {}),
-          }),
-          { encoding: "utf8", mode: 0o644 },
+      const mod = resolveProjectContractsModule(loaded.root);
+      writeFileSync(fullPath, renderProjectTs(project, mod), { encoding: "utf8", mode: 0o644 });
+      const updatedProjects: Record<string, Project> = {
+        ...loaded.projects,
+        [spec.name]: project,
+      };
+      const emitRes = emitArtifacts({
+        root: loaded.root,
+        allowlist: [`${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`],
+        artifacts: [
+          {
+            path: `${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`,
+            content: renderProjectIndexTs(updatedProjects),
+          },
+        ],
+        check: false,
+        repairCommand: "vasco project sync-index",
+      });
+      if (!emitRes.ok) {
+        throw new Error(
+          emitRes.diagnostics[0]?.message ?? "failed to update project-defs/index.ts",
         );
-        return {
-          defPath: `${PROJECT_DEFS_DIR}/${spec.name}/${LEGACY_PROJECT_FILE}`,
-          indexUpdated: false,
-        };
       }
+      return {
+        defPath: `${PROJECT_DEFS_DIR}/${spec.name}/${TS_PROJECT_FILE}`,
+        indexUpdated: emitRes.written.length > 0,
+      };
     } catch (err) {
       rmSync(dir, { recursive: true, force: true });
       throw err;
@@ -324,31 +288,28 @@ export async function removeProject(
     }
 
     rmSync(defDir, { recursive: true, force: false });
-    let indexUpdated = false;
-    if (loaded.format === "ts") {
-      const remaining: Record<string, Project> = {};
-      for (const [k, v] of Object.entries(loaded.projects)) {
-        if (k !== name) remaining[k] = v;
-      }
-      const emitRes = emitArtifacts({
-        root: loaded.root,
-        allowlist: [`${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`],
-        artifacts: [
-          {
-            path: `${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`,
-            content: renderProjectIndexTs(remaining),
-          },
-        ],
-        check: false,
-        repairCommand: "vasco project sync-index",
-      });
-      if (!emitRes.ok) {
-        throw new Error(
-          emitRes.diagnostics[0]?.message ?? "failed to regenerate project-defs/index.ts",
-        );
-      }
-      indexUpdated = emitRes.written.length > 0;
+    const remaining: Record<string, Project> = {};
+    for (const [k, v] of Object.entries(loaded.projects)) {
+      if (k !== name) remaining[k] = v;
     }
+    const emitRes = emitArtifacts({
+      root: loaded.root,
+      allowlist: [`${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`],
+      artifacts: [
+        {
+          path: `${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`,
+          content: renderProjectIndexTs(remaining),
+        },
+      ],
+      check: false,
+      repairCommand: "vasco project sync-index",
+    });
+    if (!emitRes.ok) {
+      throw new Error(
+        emitRes.diagnostics[0]?.message ?? "failed to regenerate project-defs/index.ts",
+      );
+    }
+    const indexUpdated = emitRes.written.length > 0;
 
     return { indexUpdated };
   });

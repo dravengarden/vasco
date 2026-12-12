@@ -5,7 +5,7 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
 
 ## [Unreleased]
 
-- Renamed Lattice to Vasco, retaining Lattice and Lasso compatibility for CLI aliases, manifests, DSL imports, environment variables and managed Git guards.
+- Renamed Lattice to Vasco. The interim Lattice and Lasso compatibility forms are removed (see Removed).
 
 ### Changed
 - Every command now answers `--help` and rejects unexpected positional
@@ -17,6 +17,32 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
 ### Removed
 - The frozen API v3 CLI fixtures and capture tooling. Markdown parsing and
   digest stability remain guarded by `tests/fixtures/spec-grammar/`.
+- Historical workspace forms: the flat TOML workspace (`lasso.toml`,
+  `project-defs/registry.toml`, `project.toml`) and the `legacy-toml` feature;
+  `lattice.config.ts`, `lasso.config.ts` and the `lattice-dsl`/`lasso-dsl`
+  import paths; the `LATTICE_*`, `LASSO_*` and `COLUMBUS_*` root, worktree-root
+  and session-root fallbacks; the `lattice` and `lasso` executables and
+  `packages.lattice`/`packages.lasso`; the `lattice`/`lasso` managed guard
+  markers. The registry lock is now `.vasco.lock`. `doctor` no longer reports
+  `workspace_format` or retired variables, and `validate --format=json` no
+  longer reports `format`.
+- Retired selectors fail closed with `RETIRED_SELECTOR` (exit 1) and are never
+  read: a retired marker file in the selected or discovered root (upward
+  discovery stops at it), or a retired variable whose `VASCO_*` counterpart is
+  unset. A retired variable is ignored when its counterpart is set. Agent hooks
+  deny mutations and SessionStart reports the retired workspace.
+
+**Consumer preflight**, in this order, before advancing a Vasco pin past this
+change:
+
+1. With the current pin, run `vasco guard install` in every workspace and
+   project. It upgrades recognized older managed hooks to the current marker;
+   afterwards `vasco guard status` reports no outdated or foreign managed
+   hooks. Hooks still carrying a `lattice`/`lasso` marker become custom hooks
+   that later releases preserve but never upgrade.
+2. Set the `VASCO_*` counterpart wherever a retired variable is set (for
+   example `VASCO_ROOT` next to `COLUMBUS_ROOT`). Retired `LATTICE_*` and
+   `LASSO_*` variables can then be removed.
 
 ### Added
 - Five CI-verified example repository layouts and self-contained engineering

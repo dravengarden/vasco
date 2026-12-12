@@ -9,7 +9,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
+import process from "node:process";
 import { runGit } from "../src/core/git.ts";
 import { inspectGuards, installGuards, removeGuards } from "../src/core/guard.ts";
 import {
@@ -101,13 +102,61 @@ export type ProjectId = keyof typeof PROJECTS;
   );
 }
 
-function scaffoldLegacyWorkspace(root: string): void {
-  mkdirSync(join(root, "project-defs"), { recursive: true });
-  writeFileSync(join(root, "lasso.toml"), `name = "legacyws"\nruntimes = ["codex"]\n`, "utf8");
-  writeFileSync(join(root, "project-defs", "registry.toml"), `version = 1\n`, "utf8");
+const RETIRED_ENV_KEYS = [
+  "VASCO_ROOT",
+  "VASCO_WORKTREE_ROOT",
+  "VASCO_SESSION_WORKTREE_ROOT",
+  "LATTICE_ROOT",
+  "LASSO_ROOT",
+  "COLUMBUS_ROOT",
+  "LATTICE_WORKTREE_ROOT",
+  "LASSO_WORKTREE_ROOT",
+  "COLUMBUS_WORKTREE_ROOT",
+  "LATTICE_SESSION_WORKTREE_ROOT",
+  "LASSO_SESSION_WORKTREE_ROOT",
+] as const;
+
+/** Run the source CLI in `cwd` with only the given workspace selector variables. */
+function spawnCli(
+  cwd: string,
+  args: readonly string[],
+  selectors: Readonly<Record<string, string>> = {},
+): { readonly code: number; readonly stdout: string; readonly stderr: string } {
+  const env: Record<string, string | undefined> = { ...process.env, BUN_OPTIONS: undefined };
+  for (const key of RETIRED_ENV_KEYS) delete env[key];
+  const result = Bun.spawnSync(["bun", resolve("src/main.ts"), ...args], {
+    cwd,
+    env: { ...env, ...selectors },
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return {
+    code: result.exitCode,
+    stdout: result.stdout.toString(),
+    stderr: result.stderr.toString(),
+  };
 }
 
-describe("Dual-format workspaces (TS + legacy TOML) and mixed-format guard", () => {
+interface RetiredDiagnostic {
+  readonly code: string;
+  readonly got?: string;
+  readonly expected?: string;
+}
+
+function retiredDiagnostic(stdout: string): RetiredDiagnostic {
+  const parsed = JSON.parse(stdout) as RetiredDiagnostic[];
+  expect(parsed.length).toBe(1);
+  const [first] = parsed;
+  if (first === undefined) throw new Error("missing diagnostic");
+  return first;
+}
+
+function summary(d: RetiredDiagnostic): readonly (string | undefined)[] {
+  return [d.code, d.got, d.expected];
+}
+
+describe("TypeScript workspace registry and retired selectors", () => {
   test("add/rm/sync-index in TS workspace, concurrent adds, and read-only drift check", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-ts-ws-"));
     try {
@@ -128,10 +177,10 @@ describe("Dual-format workspaces (TS + legacy TOML) and mixed-format guard", () 
       ]);
 
       const loaded = loadWorkspace(tmp);
-      expect(loaded.format).toBe("ts");
       expect(loaded.diagnostics).toEqual([]);
       expect(loaded.projectNames).toEqual(["alpha", "beta"]);
       expect(checkProjectIndexParity(loaded)).toEqual([]);
+      expect(existsSync(join(tmp, ".vasco.lock"))).toBe(false);
 
       // Tampering index.ts fails read-only drift check without mutating disk
       writeFileSync(join(tmp, "project-defs", "index.ts"), "// stale\n", "utf8");
@@ -151,79 +200,161 @@ describe("Dual-format workspaces (TS + legacy TOML) and mixed-format guard", () 
       expect(loadWorkspace(tmp).projectNames).toEqual(["beta"]);
       expect(checkProjectIndexParity(loadWorkspace(tmp))).toEqual([]);
       expect(readFileSync(join(tmp, "projects/alpha/README.md"), "utf8")).toBe("keep checkout\n");
+
+      // The registry lock is .vasco.lock; a held one blocks the next writer.
+      writeFileSync(
+        join(tmp, ".vasco.lock"),
+        JSON.stringify({ pid: process.pid, created: "held" }) + "\n",
+      );
+      await expect(syncProjectIndex(tmp)).rejects.toThrow(".vasco.lock");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
   });
 
-  test("rejects mixed TS + legacy TOML workspace fail-closed", () => {
-    const tmp = mkdtempSync(join(tmpdir(), "vasco-mixed-"));
+  test("rejects retired helper import paths", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-retired-dsl-"));
     try {
       scaffoldTsWorkspace(tmp);
-      writeFileSync(join(tmp, "lasso.toml"), `name = "oops"\n`, "utf8");
-      const loaded = loadWorkspace(tmp);
-      expect(loaded.diagnostics.some((d) => d.code === "MIXED_WORKSPACE_FORMAT")).toBe(true);
-    } finally {
-      rmSync(tmp, { recursive: true, force: true });
-    }
-  });
-
-  for (const legacy of ["lattice", "lasso"]) {
-    test(`accepts legacy ${legacy}.config.ts + schema/${legacy}-dsl/ and rejects duplicate root configs`, () => {
-      const tmp = mkdtempSync(join(tmpdir(), "vasco-compat-"));
-      try {
-        mkdirSync(join(tmp, "schema", `${legacy}-dsl`), { recursive: true });
-        mkdirSync(join(tmp, "project-defs"), { recursive: true });
-        writeFileSync(join(tmp, "schema", `${legacy}-dsl`, "contracts.ts"), "export {};\n", "utf8");
-        writeFileSync(
-          join(tmp, `${legacy}.config.ts`),
-          `import { defineWorkspace } from "./schema/${legacy}-dsl/contracts.ts";
-export default defineWorkspace({ version: 1, name: "legacyts", runtimes: ["codex"] });
-`,
-          "utf8",
-        );
-        const loaded = loadWorkspace(tmp);
-        expect(loaded.format).toBe("ts");
-        expect(loaded.diagnostics).toEqual([]);
-        expect(loaded.workspace.name).toBe("legacyts");
-
-        // Adding vasco.config.ts alongside lasso.config.ts fails closed with DUPLICATE_WORKSPACE_CONFIG
+      for (const legacy of ["lattice", "lasso"]) {
         writeFileSync(
           join(tmp, "vasco.config.ts"),
           `import { defineWorkspace } from "./schema/${legacy}-dsl/contracts.ts";
-export default defineWorkspace({ version: 1, name: "legacyts", runtimes: ["codex"] });
+export default defineWorkspace({ version: 1, name: "retired", runtimes: ["codex"] });
 `,
           "utf8",
         );
-        const dup = loadWorkspace(tmp);
-        expect(dup.diagnostics.some((d) => d.code === "DUPLICATE_WORKSPACE_CONFIG")).toBe(true);
+        expect(loadWorkspace(tmp).diagnostics.length).toBeGreaterThan(0);
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("retired marker files fail closed without being read and stop the upward search", () => {
+    const retired = [
+      ["lattice.config.ts", "vasco.config.ts"],
+      ["lasso.config.ts", "vasco.config.ts"],
+      ["lasso.toml", "vasco.config.ts"],
+      ["project-defs/registry.toml", "project-defs/index.ts"],
+      ["project-defs/old/project.toml", "project-defs/old/project.ts"],
+    ] as const;
+    for (const [file, current] of retired) {
+      const tmp = mkdtempSync(join(tmpdir(), "vasco-retired-marker-"));
+      try {
+        // An outer current workspace must never be reached past a retired one.
+        scaffoldTsWorkspace(tmp);
+        const inner = join(tmp, "inner");
+        const nested = join(inner, "deep", "dir");
+        mkdirSync(nested, { recursive: true });
+        mkdirSync(join(inner, file, ".."), { recursive: true });
+        // Unreadable content proves detection checks existence only.
+        writeFileSync(join(inner, file), "not = [valid\n", { mode: 0o000 });
+
+        const fromCwd = spawnCli(nested, ["validate", "--format=json"]);
+        expect(fromCwd.code).toBe(1);
+        expect(summary(retiredDiagnostic(fromCwd.stdout))).toEqual([
+          "RETIRED_SELECTOR",
+          file,
+          current,
+        ]);
+
+        const explicit = spawnCli(tmp, ["--root", inner, "doctor", "--format=json"]);
+        expect(explicit.code).toBe(1);
+        expect(retiredDiagnostic(explicit.stdout).code).toBe("RETIRED_SELECTOR");
+
+        const viaEnv = spawnCli(tmp, ["project", "list"], { VASCO_ROOT: inner });
+        expect(viaEnv.code).toBe(1);
+        expect(viaEnv.stderr).toContain("RETIRED_SELECTOR");
+        expect(viaEnv.stderr).toContain(file);
+
+        // A retired marker next to the current form still fails closed.
+        scaffoldTsWorkspace(inner);
+        const mixed = spawnCli(inner, ["validate", "--format=json"]);
+        expect(mixed.code).toBe(1);
+        expect(retiredDiagnostic(mixed.stdout).got).toBe(file);
       } finally {
         rmSync(tmp, { recursive: true, force: true });
       }
-    });
-  }
+    }
+  });
 
-  test("supports legacy TOML project registration and removal", async () => {
-    const tmp = mkdtempSync(join(tmpdir(), "vasco-legacy-"));
+  test("retired root environment variables fail only when the current form is unset", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-retired-root-env-"));
     try {
-      scaffoldLegacyWorkspace(tmp);
-      await addProject(tmp, {
-        name: "gamma",
-        kind: "external",
-        repo: "git@github.com:example/gamma.git",
-        defaultBranch: "main",
-      });
-      const loaded = loadWorkspace(tmp);
-      expect(loaded.format).toBe("legacy");
-      expect(loaded.projectNames).toEqual(["gamma"]);
-      expect(loaded.diagnostics).toEqual([]);
-      expect(loaded.projects.gamma).toEqual({
-        kind: "external",
-        repo: "git@github.com:example/gamma.git",
-        defaultBranch: "main",
-      });
-      expect(await removeProject(tmp, "gamma")).toEqual({ indexUpdated: false });
-      expect(loadWorkspace(tmp).projectNames).toEqual([]);
+      scaffoldTsWorkspace(tmp);
+      const elsewhere = join(tmp, "elsewhere");
+      mkdirSync(elsewhere);
+      for (const name of ["LATTICE_ROOT", "LASSO_ROOT", "COLUMBUS_ROOT"]) {
+        const failed = spawnCli(elsewhere, ["validate", "--format=json"], { [name]: tmp });
+        expect(failed.code).toBe(1);
+        expect(summary(retiredDiagnostic(failed.stdout))).toEqual([
+          "RETIRED_SELECTOR",
+          name,
+          "VASCO_ROOT",
+        ]);
+        // The current form wins and the retired variable is ignored.
+        expect(
+          spawnCli(elsewhere, ["validate"], { [name]: "/nonexistent", VASCO_ROOT: tmp }).code,
+        ).toBe(0);
+        expect(
+          spawnCli(elsewhere, ["--root", tmp, "validate"], { [name]: "/nonexistent" }).code,
+        ).toBe(0);
+        // Blank retired variables count as unset.
+        expect(spawnCli(tmp, ["validate"], { [name]: "  " }).code).toBe(0);
+      }
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("retired worktree and session root variables fail only when the current form is unset", () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-retired-wt-env-"));
+    try {
+      scaffoldTsWorkspace(tmp);
+      const cases = [
+        ["LATTICE_WORKTREE_ROOT", "VASCO_WORKTREE_ROOT"],
+        ["LASSO_WORKTREE_ROOT", "VASCO_WORKTREE_ROOT"],
+        ["COLUMBUS_WORKTREE_ROOT", "VASCO_WORKTREE_ROOT"],
+        ["LATTICE_SESSION_WORKTREE_ROOT", "VASCO_SESSION_WORKTREE_ROOT"],
+        ["LASSO_SESSION_WORKTREE_ROOT", "VASCO_SESSION_WORKTREE_ROOT"],
+      ] as const;
+      for (const [retired, current] of cases) {
+        const failed = spawnCli(tmp, ["doctor", "--format=json"], { [retired]: join(tmp, "old") });
+        expect(failed.code).toBe(1);
+        expect(summary(retiredDiagnostic(failed.stdout))).toEqual([
+          "RETIRED_SELECTOR",
+          retired,
+          current,
+        ]);
+        const listed = spawnCli(tmp, ["worktree", "list", "--format=json"], {
+          [retired]: join(tmp, "old"),
+        });
+        expect(listed.code).toBe(1);
+        expect(retiredDiagnostic(listed.stdout).code).toBe("RETIRED_SELECTOR");
+
+        const ok = spawnCli(tmp, ["doctor", "--format=json"], {
+          [retired]: join(tmp, "old"),
+          [current]: join(tmp, "new"),
+        });
+        expect(ok.code).toBe(0);
+        const report = JSON.parse(ok.stdout) as {
+          env: Record<string, string>;
+          worktree_root: string;
+          session_roots: string[];
+        };
+        expect(Object.keys(report.env).toSorted()).toEqual([
+          "VASCO_ROOT",
+          "VASCO_SESSION_WORKTREE_ROOT",
+          "VASCO_WORKTREE_ROOT",
+        ]);
+        expect("workspace_format" in report).toBe(false);
+        if (current === "VASCO_WORKTREE_ROOT") {
+          expect(report.worktree_root).toBe(join(tmp, "new"));
+        } else {
+          expect(report.session_roots).toEqual([join(tmp, "new")]);
+        }
+      }
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
@@ -233,7 +364,7 @@ export default defineWorkspace({ version: 1, name: "legacyts", runtimes: ["codex
     const tmp = mkdtempSync(join(tmpdir(), "vasco-linked-"));
     try {
       const ws = await initOriginAndClone(tmp, "ws");
-      scaffoldLegacyWorkspace(ws.clone);
+      scaffoldTsWorkspace(ws.clone);
       await addProject(ws.clone, {
         name: "ext",
         kind: "external",
@@ -242,7 +373,7 @@ export default defineWorkspace({ version: 1, name: "legacyts", runtimes: ["codex
       });
       mkdirSync(join(ws.clone, "projects"), { recursive: true });
       await initOriginAndClone(join(ws.clone, "projects"), "ext");
-      await git(ws.clone, ["add", "lasso.toml", "project-defs"]);
+      await git(ws.clone, ["add", "vasco.config.ts", "schema", "project-defs"]);
       await git(ws.clone, ["commit", "-m", "register ext"]);
 
       const linked = join(tmp, "ws-linked");
@@ -321,15 +452,30 @@ describe("Git guards (real Git under minimal PATH)", () => {
       expect(rmRes.hooks["pre-commit"]).toBe("skipped-custom");
       expect(existsSync(foreignHook)).toBe(true);
 
+      // An older hook carrying the current marker is upgraded in place.
+      writeFileSync(foreignHook, "#!/bin/sh\n# vasco-managed-git-guard v0\nexit 0\n", {
+        mode: 0o755,
+      });
+      expect((await inspectGuards(clone, "main")).hooks["pre-commit"]).toBe("outdated");
+      expect((await installGuards(clone, "main")).state).toBe("installed");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("hooks with retired managed markers are preserved as custom hooks", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-guard-retired-"));
+    try {
+      const { clone } = await initOriginAndClone(tmp, "repo");
+      const hook = join(clone, ".git", "hooks", "pre-commit");
       for (const legacy of ["lattice", "lasso"]) {
-        writeFileSync(foreignHook, `#!/bin/sh\n# ${legacy}-managed-git-guard v1\nexit 0\n`, {
-          mode: 0o755,
-        });
-        const legacyInspect = await inspectGuards(clone, "main");
-        expect(legacyInspect.hooks["pre-commit"]).toBe("outdated");
-        const upgraded = await installGuards(clone, "main");
-        expect(upgraded.state).toBe("installed");
-        expect(readFileSync(foreignHook, "utf8")).toContain("# vasco-managed-git-guard");
+        const content = `#!/bin/sh\n# ${legacy}-managed-git-guard v1\nexit 0\n`;
+        writeFileSync(hook, content, { mode: 0o755 });
+        expect((await inspectGuards(clone, "main")).hooks["pre-commit"]).not.toBe("outdated");
+        const installed = await installGuards(clone, "main");
+        expect(installed.hooks["pre-commit"]).toBe("skipped-custom");
+        expect((await removeGuards(clone)).hooks["pre-commit"]).toBe("skipped-custom");
+        expect(readFileSync(hook, "utf8")).toBe(content);
       }
     } finally {
       rmSync(tmp, { recursive: true, force: true });
@@ -342,7 +488,7 @@ describe("Safe project update (--no-fetch & --no-overwrite-ignore)", () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-update-"));
     try {
       const wsRoot = join(tmp, "ws");
-      scaffoldLegacyWorkspace(wsRoot);
+      scaffoldTsWorkspace(wsRoot);
       const { bare, clone } = await initOriginAndClone(tmp, "upstream");
       mkdirSync(join(wsRoot, "projects"), { recursive: true });
       const stable = join(wsRoot, "projects", "demo");

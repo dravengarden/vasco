@@ -111,6 +111,56 @@ describe("Vasco PreToolUse TypeScript hooks", () => {
     }
   });
 
+  test("denies mutations when workspace discovery stops at a retired marker", () => {
+    const root = mkdtempSync(join(tmpdir(), "vasco-hook-retired-"));
+    const inner = join(root, "inner");
+    const nested = join(inner, "deep");
+    const env = process.env as Record<string, string | undefined>;
+    const previousConfig = env["VASCO_CONFIG"];
+    const previousRoot = env["VASCO_ROOT"];
+    const previousCwd = process.cwd();
+    try {
+      mkdirSync(nested, { recursive: true });
+      // The outer current workspace must not be reached past the retired one.
+      writeFileSync(join(root, "vasco.config.ts"), "// workspace marker\n");
+      writeFileSync(join(inner, "lasso.toml"), "unreadable\n", { mode: 0o000 });
+      env["VASCO_CONFIG"] = join(root, "missing-config.json");
+      delete env["VASCO_ROOT"];
+      process.chdir(nested);
+      const denied = evaluatePreToolUsePayload({
+        cwd: nested,
+        tool_name: "Write",
+        tool_input: { file_path: join(nested, "file.txt") },
+      });
+      expect(denied ?? "").toContain("RETIRED_SELECTOR");
+      expect(denied ?? "").toContain("lasso.toml");
+      expect(
+        evaluatePreToolUsePayload({
+          cwd: nested,
+          tool_name: "Bash",
+          tool_input: { command: "git status" },
+        }),
+      ).toBe(null);
+
+      expect(Bun.spawnSync(["git", "init", inner]).exitCode).toBe(0);
+      const started = Bun.spawnSync(
+        ["bash", join(previousCwd, "plugins/vasco-hooks/hooks/session-start-context.sh")],
+        { cwd: nested, env: { ...process.env } },
+      );
+      expect(started.exitCode).toBe(0);
+      expect(started.stdout.toString()).toContain("RETIRED WORKSPACE");
+      expect(started.stdout.toString()).toContain("lasso.toml");
+      expect(started.stdout.toString()).not.toContain("MUTATION FENCE");
+    } finally {
+      process.chdir(previousCwd);
+      if (previousConfig === undefined) delete env["VASCO_CONFIG"];
+      else env["VASCO_CONFIG"] = previousConfig;
+      if (previousRoot === undefined) delete env["VASCO_ROOT"];
+      else env["VASCO_ROOT"] = previousRoot;
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("does not treat / as a stable checkout when no workspace root or config exists", () => {
     const env = process.env as Record<string, string | undefined>;
     const prevVasco = env["VASCO_CONFIG"];

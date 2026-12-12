@@ -51,7 +51,7 @@ export interface CommandSpec {
 const ROOT_FLAG = {
   name: "root",
   type: "string",
-  description: "Workspace root (overrides VASCO_ROOT, legacy fallbacks, and cwd discovery)",
+  description: "Workspace root (overrides VASCO_ROOT and cwd discovery)",
   usage: "--root <dir>",
 } as const satisfies CommandFlagSpec;
 

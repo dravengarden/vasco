@@ -82,8 +82,6 @@
               run "$out/share/vasco/vasco.js" "\$@"
             WRAPPER
             chmod 0755 "$out/bin/vasco"
-            ln -sfn vasco "$out/bin/lattice"
-            ln -sfn vasco "$out/bin/lasso"
             runHook postInstall
           '';
 
@@ -98,8 +96,10 @@
               .paths.examples == ($share + "/examples") and
               .paths.conventions == ($share + "/conventions")
             ' >/dev/null
-            "$out/bin/lattice" version --format=json | grep -F '"api_version": 3' >/dev/null
-            "$out/bin/lasso" version --format=json | grep -F '"api_version": 3' >/dev/null
+            if [ "$(ls "$out/bin")" != vasco ]; then
+              echo "ERROR: package must install only the vasco executable" >&2
+              exit 1
+            fi
             if "$out/bin/vasco" work-item; then
               echo "ERROR: removed command unexpectedly succeeded" >&2
               exit 1
@@ -157,8 +157,6 @@
             mkdir -p "$out/bin"
             cp ./vasco-standalone "$out/bin/vasco"
             chmod 0755 "$out/bin/vasco"
-            ln -sfn vasco "$out/bin/lattice"
-            ln -sfn vasco "$out/bin/lasso"
             runHook postInstall
           '';
 
@@ -168,6 +166,10 @@
             ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/lib64/ld-linux-x86-64.so.2' >/dev/null
             if ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/nix/store/' >/dev/null; then
               echo "ERROR: standalone ELF references /nix/store interpreter" >&2
+              exit 1
+            fi
+            if [ "$(ls "$out/bin")" != vasco ]; then
+              echo "ERROR: package must install only the vasco executable" >&2
               exit 1
             fi
             runHook postInstallCheck
@@ -185,8 +187,6 @@
       {
         packages.default = vascoWrapped;
         packages.vasco = vascoWrapped;
-        packages.lattice = vascoWrapped;
-        packages.lasso = vascoWrapped;
         packages.standalone = vascoStandalone;
         packages.bun = bun;
 
@@ -238,8 +238,6 @@
           shellHook = ''
             export PATH="$PWD/scripts:$PWD/bin:$PATH"
             export VASCO_KIT_ROOT="$PWD"
-            export LATTICE_KIT_ROOT="$PWD"
-            export LASSO_KIT_ROOT="$PWD"
             echo "vasco dev shell — bun $(bun --version) · tsgo $(tsgo --version | head -n1)" >&2
           '';
         };

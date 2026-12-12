@@ -46,24 +46,17 @@ import {
   updateOneProject,
 } from "./core/projects.ts";
 import {
-  LEGACY_LATTICE_ROOT_ENV,
-  LEGACY_LASSO_ROOT_ENV,
-  LEGACY_ROOT_ENV,
   loadWorkspace,
   PROJECTS_DIR,
   resolveWorkspaceDefaultBranch,
   resolveWorkspaceMainRoot,
   resolveWorkspaceName,
+  RetiredSelectorError,
   ROOT_ENV,
   type LoadedWorkspace,
 } from "./core/root.ts";
 import {
   createWorktree,
-  LEGACY_LATTICE_SESSION_ROOT_ENV,
-  LEGACY_LASSO_SESSION_ROOT_ENV,
-  LEGACY_LATTICE_WORKTREE_ROOT_ENV,
-  LEGACY_LASSO_WORKTREE_ROOT_ENV,
-  LEGACY_WORKTREE_ROOT_ENV,
   listWorktrees,
   parseDurationMs,
   planGC,
@@ -87,7 +80,6 @@ const API_VERSION = 3;
 const FEATURES = [
   "bun-ts",
   "ts-contracts",
-  "legacy-toml",
   "dsl-v1",
   "validate",
   "doctor",
@@ -266,23 +258,14 @@ async function handleDoctor({ root: explicitRoot, parsed }: CommandInvocation): 
     workspace_root: loaded.root,
     workspace_root_source: loaded.rootSource,
     workspace_main_root: mainRoot,
-    workspace_format: loaded.format,
     workspace_name: loaded.workspace.name,
     registered_projects: loaded.projectNames.length,
     worktree_root: resolveWorktreeRoot(),
     session_roots: [...resolveSessionRoots()],
     env: {
       [ROOT_ENV]: process.env[ROOT_ENV] ?? "",
-      [LEGACY_LATTICE_ROOT_ENV]: process.env[LEGACY_LATTICE_ROOT_ENV] ?? "",
-      [LEGACY_LASSO_ROOT_ENV]: process.env[LEGACY_LASSO_ROOT_ENV] ?? "",
-      [LEGACY_ROOT_ENV]: process.env[LEGACY_ROOT_ENV] ?? "",
       [WORKTREE_ROOT_ENV]: process.env[WORKTREE_ROOT_ENV] ?? "",
-      [LEGACY_LATTICE_WORKTREE_ROOT_ENV]: process.env[LEGACY_LATTICE_WORKTREE_ROOT_ENV] ?? "",
-      [LEGACY_LASSO_WORKTREE_ROOT_ENV]: process.env[LEGACY_LASSO_WORKTREE_ROOT_ENV] ?? "",
-      [LEGACY_WORKTREE_ROOT_ENV]: process.env[LEGACY_WORKTREE_ROOT_ENV] ?? "",
       [SESSION_ROOT_ENV]: process.env[SESSION_ROOT_ENV] ?? "",
-      [LEGACY_LATTICE_SESSION_ROOT_ENV]: process.env[LEGACY_LATTICE_SESSION_ROOT_ENV] ?? "",
-      [LEGACY_LASSO_SESSION_ROOT_ENV]: process.env[LEGACY_LASSO_SESSION_ROOT_ENV] ?? "",
     },
     capabilities: {
       inert_validate: true,
@@ -302,7 +285,6 @@ async function handleDoctor({ root: explicitRoot, parsed }: CommandInvocation): 
         ["runtime", report.runtime],
         ["workspace_root", `${report.workspace_root} (via ${report.workspace_root_source})`],
         ["workspace_main_root", report.workspace_main_root],
-        ["format", report.workspace_format],
         ["projects", String(report.registered_projects)],
         ["worktree_root", report.worktree_root],
         ["session_roots", report.session_roots.join(", ") || "(none)"],
@@ -331,14 +313,11 @@ async function handleValidate({ root: explicitRoot, parsed }: CommandInvocation)
   if (format === "json") {
     printJson({
       ok: true,
-      format: loaded.format,
       projects: loaded.projectNames.length,
       diagnostics: [],
     });
   } else {
-    process.stdout.write(
-      `ok (${loaded.format} workspace, ${loaded.projectNames.length} projects)\n`,
-    );
+    process.stdout.write(`ok (${loaded.projectNames.length} projects)\n`);
   }
   return 0;
 }
@@ -1157,14 +1136,16 @@ async function handleSpec({
     printDiagnostics(
       error instanceof spec.SpecOperationError
         ? error.diagnostics
-        : [
-            createDiagnostic({
-              code: "SPEC_ERROR",
-              file: "<spec>",
-              message: String(error),
-              fix: "Check the input and repository state.",
-            }),
-          ],
+        : error instanceof RetiredSelectorError
+          ? [error.diagnostic]
+          : [
+              createDiagnostic({
+                code: "SPEC_ERROR",
+                file: "<spec>",
+                message: String(error),
+                fix: "Check the input and repository state.",
+              }),
+            ],
       format,
     );
     return 1;
@@ -1246,7 +1227,17 @@ export async function runCli(argv: readonly string[]): Promise<number> {
       process.stderr.write(invocation.text);
       return 2;
     case "command":
-      return COMMAND_HANDLERS[invocation.route](invocation);
+      try {
+        return await COMMAND_HANDLERS[invocation.route](invocation);
+      } catch (error) {
+        if (!(error instanceof RetiredSelectorError)) throw error;
+        const { strings, booleans } = invocation.parsed;
+        printDiagnostics(
+          [error.diagnostic],
+          strings.format === "json" || booleans.json === true ? "json" : "table",
+        );
+        return 1;
+      }
   }
 }
 

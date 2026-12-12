@@ -10,7 +10,12 @@ import {
   type Advisory,
   type Diagnostic,
 } from "../dsl/diagnostics.ts";
-import { detectWorkspaceFormat, loadWorkspace, type LoadedWorkspace } from "../core/root.ts";
+import {
+  findRetiredMarker,
+  loadWorkspace,
+  rejectRetiredMarkers,
+  type LoadedWorkspace,
+} from "../core/root.ts";
 import { hasDiagnosticErrors } from "../dsl/diagnostics.ts";
 import { verifyClosedArchive } from "./write-barrier.ts";
 import { isSpecRepoPath } from "../dsl/spec-contracts.ts";
@@ -161,30 +166,21 @@ export async function loadAnchorSources(
 
 /** Explicit reference context never uses ambient workspace discovery. */
 export async function loadReferenceWorkspace(path: string): Promise<LoadedWorkspace> {
-  return readReferenceWorkspace(path, true);
+  return readReferenceWorkspace(path);
 }
 
-async function readReferenceWorkspace(path: string, explicit: boolean): Promise<LoadedWorkspace> {
+async function readReferenceWorkspace(path: string): Promise<LoadedWorkspace> {
   const root = realpathSync(path);
   if ((await resolveSpecRepoRoot(root)) !== root)
     throw new Error("Workspace must be a Git worktree root.");
   await headCommit(root);
-  const format = detectWorkspaceFormat(root);
-  if (!format.ok) throw new Error(format.diagnostics.map((d) => d.message).join("; "));
-  const config = explicit
-    ? "vasco.config.ts"
-    : ["vasco.config.ts", "lattice.config.ts", "lasso.config.ts", "lasso.toml"].find(
-        (candidate) => repoEntry(root, candidate) !== undefined,
-      );
+  rejectRetiredMarkers(root);
   if (
-    !config ||
-    readRepoText(root, config) === undefined ||
+    readRepoText(root, "vasco.config.ts") === undefined ||
     !repoEntry(root, "project-defs")?.isDirectory()
   )
     throw new Error("Workspace requires a valid config and a readable project-defs registry.");
-  if (format.format === "legacy" && readRepoText(root, "project-defs/registry.toml") === undefined)
-    throw new Error("Missing legacy project registry.");
-  const manifest = format.format === "ts" ? "project.ts" : "project.toml";
+  const manifest = "project.ts";
   // Reject unreadable or nonregular registry entries instead of silently
   // interpreting them as unregistered projects.
   for (const entry of readdirSync(join(root, "project-defs"), { withFileTypes: true })) {
@@ -204,14 +200,13 @@ async function readReferenceWorkspace(path: string, explicit: boolean): Promise<
   return workspace;
 }
 
+/** A current or retired root marker; retired ones fail when the workspace is read. */
 function workspaceMarker(root: string): boolean {
-  return ["vasco.config.ts", "lattice.config.ts", "lasso.config.ts", "lasso.toml"].some(
-    (candidate) => repoEntry(root, candidate) !== undefined,
-  );
+  return repoEntry(root, "vasco.config.ts") !== undefined || findRetiredMarker(root) !== undefined;
 }
 
 async function referenceWorkspace(root: string): Promise<LoadedWorkspace | undefined> {
-  if (workspaceMarker(root)) return readReferenceWorkspace(root, false);
+  if (workspaceMarker(root)) return readReferenceWorkspace(root);
   const projects = dirname(root);
   if (basename(projects) !== "projects") return undefined;
   const workspace = dirname(projects);
@@ -222,7 +217,7 @@ async function referenceWorkspace(root: string): Promise<LoadedWorkspace | undef
     )
   )
     return undefined;
-  const loaded = await readReferenceWorkspace(workspace, false);
+  const loaded = await readReferenceWorkspace(workspace);
   return Object.hasOwn(loaded.projects, basename(root)) ? loaded : undefined;
 }
 

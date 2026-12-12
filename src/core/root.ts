@@ -1,6 +1,6 @@
-// Canonical workspace root discovery, dual-format (TS + legacy TOML)
-// loader with strict mixed-format rejection, linked-worktree main-root lookup,
-// and single workspace-owned lock serialization.
+// Canonical workspace root discovery, retired-selector rejection, the
+// TypeScript workspace loader, linked-worktree main-root lookup, and single
+// workspace-owned lock serialization.
 
 import {
   closeSync,
@@ -31,32 +31,73 @@ import {
   type WorkspaceConfig,
   type WorkspaceRuntime,
 } from "../dsl/index.ts";
-import { parseLegacyToml } from "../legacy/toml.ts";
 import { gitOut } from "./git.ts";
 
 export const PROJECT_DEFS_DIR = "project-defs";
 export const PROJECTS_DIR = "projects";
 export const ROOT_ENV = "VASCO_ROOT";
-export const LEGACY_LATTICE_ROOT_ENV = "LATTICE_ROOT";
-export const LEGACY_LASSO_ROOT_ENV = "LASSO_ROOT";
-export const LEGACY_ROOT_ENV = "COLUMBUS_ROOT";
-
-export const LEGACY_WORKSPACE_FILE = "lasso.toml";
-export const LEGACY_REGISTRY_FILE = "registry.toml";
-export const LEGACY_PROJECT_FILE = "project.toml";
 
 export const TS_WORKSPACE_FILE = "vasco.config.ts";
-export const LATTICE_TS_WORKSPACE_FILE = "lattice.config.ts";
-export const LEGACY_TS_WORKSPACE_FILE = "lasso.config.ts";
 export const TS_INDEX_FILE = "index.ts";
 export const TS_PROJECT_FILE = "project.ts";
+export const WORKSPACE_LOCK_FILE = ".vasco.lock";
 
-export type WorkspaceFormat = "ts" | "legacy";
+/** Retired workspace-root variables; each maps to {@link ROOT_ENV}. */
+export const RETIRED_ROOT_ENVS = ["LATTICE_ROOT", "LASSO_ROOT", "COLUMBUS_ROOT"] as const;
+
+/** Retired root-level marker files and the current form that replaces each. */
+const RETIRED_ROOT_FILES: readonly (readonly [string, string])[] = [
+  ["lattice.config.ts", TS_WORKSPACE_FILE],
+  ["lasso.config.ts", TS_WORKSPACE_FILE],
+  ["lasso.toml", TS_WORKSPACE_FILE],
+  [`${PROJECT_DEFS_DIR}/registry.toml`, `${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`],
+];
+const RETIRED_PROJECT_FILE = "project.toml";
+
+/**
+ * A retired selector (environment variable or workspace marker file) was
+ * found where Vasco would otherwise have used it. It is never read.
+ */
+export class RetiredSelectorError extends Error {
+  readonly diagnostic: Diagnostic;
+
+  constructor(retired: string, current: string, kind: "variable" | "file") {
+    const subject = kind === "variable" ? `environment variable ${retired}` : `file ${retired}`;
+    super(`retired ${subject} is no longer supported; use ${current}`);
+    this.diagnostic = createDiagnostic({
+      code: "RETIRED_SELECTOR",
+      file: kind === "variable" ? "<env>" : retired,
+      ...(kind === "variable" ? { field: retired } : {}),
+      message: `Retired ${subject} is no longer supported.`,
+      got: retired,
+      expected: current,
+      fix:
+        kind === "variable"
+          ? `Set ${current} instead (it takes precedence and the retired variable is then ignored), or unset ${retired}.`
+          : `Migrate to ${current} and remove ${retired}.`,
+    });
+  }
+}
+
+/**
+ * Fail closed when a retired variable is set while its current counterpart is
+ * not. A set current variable always wins, so the retired one is ignored then.
+ */
+export function rejectRetiredEnv(current: string, retired: readonly string[]): void {
+  if (envValue(current) !== undefined) return;
+  for (const name of retired) {
+    if (envValue(name) !== undefined) throw new RetiredSelectorError(name, current, "variable");
+  }
+}
+
+export function envValue(name: string): string | undefined {
+  const value = process.env[name]?.trim();
+  return value !== undefined && value.length > 0 ? value : undefined;
+}
 
 export interface LoadedWorkspace {
   readonly root: string;
   readonly rootSource: string;
-  readonly format: WorkspaceFormat;
   readonly workspace: WorkspaceConfig;
   readonly projects: Readonly<Record<string, Project>>;
   readonly projectNames: readonly string[];
@@ -65,32 +106,16 @@ export interface LoadedWorkspace {
 
 export const WORKSPACE_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
   { modulePath: "./schema/vasco-dsl/contracts.ts", helperName: "defineWorkspace" },
-  { modulePath: "./schema/lattice-dsl/contracts.ts", helperName: "defineWorkspace" },
   { modulePath: "./schema/vasco-dsl/index.ts", helperName: "defineWorkspace" },
-  { modulePath: "./schema/lattice-dsl/index.ts", helperName: "defineWorkspace" },
   { modulePath: "./vasco-dsl/contracts.ts", helperName: "defineWorkspace" },
-  { modulePath: "./lattice-dsl/contracts.ts", helperName: "defineWorkspace" },
   { modulePath: "./vasco-dsl/index.ts", helperName: "defineWorkspace" },
-  { modulePath: "./lattice-dsl/index.ts", helperName: "defineWorkspace" },
-  { modulePath: "./schema/lasso-dsl/contracts.ts", helperName: "defineWorkspace" },
-  { modulePath: "./schema/lasso-dsl/index.ts", helperName: "defineWorkspace" },
-  { modulePath: "./lasso-dsl/contracts.ts", helperName: "defineWorkspace" },
-  { modulePath: "./lasso-dsl/index.ts", helperName: "defineWorkspace" },
 ];
 
 export const PROJECT_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
   { modulePath: "../../schema/vasco-dsl/contracts.ts", helperName: "defineProject" },
-  { modulePath: "../../schema/lattice-dsl/contracts.ts", helperName: "defineProject" },
   { modulePath: "../../schema/vasco-dsl/index.ts", helperName: "defineProject" },
-  { modulePath: "../../schema/lattice-dsl/index.ts", helperName: "defineProject" },
   { modulePath: "../../vasco-dsl/contracts.ts", helperName: "defineProject" },
-  { modulePath: "../../lattice-dsl/contracts.ts", helperName: "defineProject" },
   { modulePath: "../../vasco-dsl/index.ts", helperName: "defineProject" },
-  { modulePath: "../../lattice-dsl/index.ts", helperName: "defineProject" },
-  { modulePath: "../../schema/lasso-dsl/contracts.ts", helperName: "defineProject" },
-  { modulePath: "../../schema/lasso-dsl/index.ts", helperName: "defineProject" },
-  { modulePath: "../../lasso-dsl/contracts.ts", helperName: "defineProject" },
-  { modulePath: "../../lasso-dsl/index.ts", helperName: "defineProject" },
 ];
 
 function toProject(raw: JsonValue): Project {
@@ -132,64 +157,96 @@ function isFile(p: string): boolean {
   }
 }
 
+function entryExists(p: string): boolean {
+  try {
+    lstatSync(p);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function hasWorkspaceMarkers(dir: string): boolean {
-  return (
-    isFile(join(dir, PROJECT_DEFS_DIR, LEGACY_REGISTRY_FILE)) ||
-    isFile(join(dir, TS_WORKSPACE_FILE)) ||
-    isFile(join(dir, LATTICE_TS_WORKSPACE_FILE)) ||
-    isFile(join(dir, LEGACY_TS_WORKSPACE_FILE)) ||
-    isFile(join(dir, PROJECT_DEFS_DIR, TS_INDEX_FILE))
-  );
+  return isFile(join(dir, TS_WORKSPACE_FILE)) || isFile(join(dir, PROJECT_DEFS_DIR, TS_INDEX_FILE));
 }
 
 /**
- * Resolve workspace root from explicit `--root`, `VASCO_ROOT`, `LASSO_ROOT`,
- * `COLUMBUS_ROOT`, or upward walk from `cwd`.
+ * Return the first retired workspace marker in `dir` with its current form.
+ * Detection checks existence only and never reads the file.
+ */
+export function findRetiredMarker(
+  dir: string,
+): { readonly file: string; readonly current: string } | undefined {
+  for (const [file, current] of RETIRED_ROOT_FILES) {
+    if (entryExists(join(dir, file))) return { file, current };
+  }
+  let entries: readonly import("node:fs").Dirent[];
+  try {
+    entries = readdirSync(join(dir, PROJECT_DEFS_DIR), { withFileTypes: true });
+  } catch {
+    return undefined;
+  }
+  for (const entry of entries.toSorted((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  )) {
+    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    const file = `${PROJECT_DEFS_DIR}/${entry.name}/${RETIRED_PROJECT_FILE}`;
+    if (entryExists(join(dir, file))) {
+      return { file, current: `${PROJECT_DEFS_DIR}/${entry.name}/${TS_PROJECT_FILE}` };
+    }
+  }
+  return undefined;
+}
+
+/** Throw {@link RetiredSelectorError} when `dir` holds a retired marker. */
+export function rejectRetiredMarkers(dir: string): void {
+  const retired = findRetiredMarker(dir);
+  if (retired !== undefined) {
+    throw new RetiredSelectorError(retired.file, retired.current, "file");
+  }
+}
+
+/**
+ * Resolve the workspace root from explicit `--root`, `VASCO_ROOT`, or an upward
+ * walk from `cwd` that stops at the first current or retired workspace marker.
  */
 export function resolveWorkspaceRoot(explicitRoot?: string): {
   readonly root: string;
   readonly source: string;
 } {
-  const checkExplicit = (
+  const checkSelected = (
     raw: string,
     source: string,
   ): { readonly root: string; readonly source: string } => {
     const abs = resolve(raw.trim());
+    rejectRetiredMarkers(abs);
     if (!hasWorkspaceMarkers(abs)) {
       throw new Error(
-        `project registry not found at ${abs} from ${source} (expected ${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE})`,
+        `project registry not found at ${abs} from ${source} (expected ${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${TS_INDEX_FILE})`,
       );
     }
     return { root: abs, source };
   };
 
   if (explicitRoot !== undefined && explicitRoot.trim().length > 0) {
-    return checkExplicit(explicitRoot, "--root");
+    return checkSelected(explicitRoot, "--root");
   }
-  const envVasco = process.env[ROOT_ENV]?.trim();
-  if (envVasco !== undefined && envVasco.length > 0) {
-    return checkExplicit(envVasco, ROOT_ENV);
-  }
-  const envLattice = process.env[LEGACY_LATTICE_ROOT_ENV]?.trim();
-  if (envLattice) return checkExplicit(envLattice, LEGACY_LATTICE_ROOT_ENV);
-  const envLasso = process.env[LEGACY_LASSO_ROOT_ENV]?.trim();
-  if (envLasso !== undefined && envLasso.length > 0) {
-    return checkExplicit(envLasso, LEGACY_LASSO_ROOT_ENV);
-  }
-  const envColumbus = process.env[LEGACY_ROOT_ENV]?.trim();
-  if (envColumbus !== undefined && envColumbus.length > 0) {
-    return checkExplicit(envColumbus, LEGACY_ROOT_ENV);
+  rejectRetiredEnv(ROOT_ENV, RETIRED_ROOT_ENVS);
+  const envVasco = envValue(ROOT_ENV);
+  if (envVasco !== undefined) {
+    return checkSelected(envVasco, ROOT_ENV);
   }
 
   let dir = resolve(process.cwd());
   while (true) {
+    rejectRetiredMarkers(dir);
     if (hasWorkspaceMarkers(dir)) {
       return { root: dir, source: "cwd" };
     }
     const parent = dirname(dir);
     if (parent === dir) {
       throw new Error(
-        `project registry not found above ${process.cwd()} (expected ${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE})`,
+        `project registry not found above ${process.cwd()} (expected ${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${TS_INDEX_FILE})`,
       );
     }
     dir = parent;
@@ -197,334 +254,115 @@ export function resolveWorkspaceRoot(explicitRoot?: string): {
 }
 
 /**
- * Detect workspace format (`"ts"` or `"legacy"`), explicitly rejecting any
- * mixed-format workspace with clear diagnostics naming all conflicting files.
- */
-export function detectWorkspaceFormat(
-  root: string,
-):
-  | { readonly ok: true; readonly format: WorkspaceFormat }
-  | { readonly ok: false; readonly diagnostics: readonly Diagnostic[] } {
-  const tsMarkers: string[] = [];
-  const legacyMarkers: string[] = [];
-
-  const hasPrimaryTs = existsSync(join(root, TS_WORKSPACE_FILE));
-  const hasLatticeTs = existsSync(join(root, LATTICE_TS_WORKSPACE_FILE));
-  if (hasLatticeTs) tsMarkers.push(LATTICE_TS_WORKSPACE_FILE);
-  const hasLegacyTs = existsSync(join(root, LEGACY_TS_WORKSPACE_FILE));
-  if (hasPrimaryTs) tsMarkers.push(TS_WORKSPACE_FILE);
-  if (hasLegacyTs) tsMarkers.push(LEGACY_TS_WORKSPACE_FILE);
-  if (existsSync(join(root, PROJECT_DEFS_DIR, TS_INDEX_FILE))) {
-    tsMarkers.push(`${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`);
-  }
-  if (existsSync(join(root, LEGACY_WORKSPACE_FILE))) legacyMarkers.push(LEGACY_WORKSPACE_FILE);
-  if (existsSync(join(root, PROJECT_DEFS_DIR, LEGACY_REGISTRY_FILE))) {
-    legacyMarkers.push(`${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE}`);
-  }
-
-  const defsDir = join(root, PROJECT_DEFS_DIR);
-  if (existsSync(defsDir)) {
-    for (const entry of readdirSync(defsDir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      if (existsSync(join(defsDir, entry.name, TS_PROJECT_FILE))) {
-        tsMarkers.push(`${PROJECT_DEFS_DIR}/${entry.name}/${TS_PROJECT_FILE}`);
-      }
-      if (existsSync(join(defsDir, entry.name, LEGACY_PROJECT_FILE))) {
-        legacyMarkers.push(`${PROJECT_DEFS_DIR}/${entry.name}/${LEGACY_PROJECT_FILE}`);
-      }
-    }
-  }
-
-  if (tsMarkers.length > 0 && legacyMarkers.length > 0) {
-    return {
-      ok: false,
-      diagnostics: [
-        createDiagnostic({
-          code: "MIXED_WORKSPACE_FORMAT",
-          file: ".",
-          message: `Workspace mixes TypeScript contracts (${tsMarkers.slice(0, 4).join(", ")}) and legacy TOML (${legacyMarkers.slice(0, 4).join(", ")}).`,
-          expected: "either pure TypeScript contracts OR pure legacy TOML",
-          fix: "Complete migration to TypeScript contracts or remove partial TS files to stay on legacy TOML.",
-        }),
-      ],
-    };
-  }
-
-  if ([hasPrimaryTs, hasLatticeTs, hasLegacyTs].filter(Boolean).length > 1) {
-    return {
-      ok: false,
-      diagnostics: [
-        createDiagnostic({
-          code: "DUPLICATE_WORKSPACE_CONFIG",
-          file: TS_WORKSPACE_FILE,
-          message: `Workspace contains multiple root configs: ${[TS_WORKSPACE_FILE, LATTICE_TS_WORKSPACE_FILE, LEGACY_TS_WORKSPACE_FILE].filter((file) => existsSync(join(root, file))).join(", ")}.`,
-          expected: "exactly one of vasco.config.ts, lattice.config.ts, lasso.config.ts",
-          fix: "Keep exactly one root configuration; migrate to vasco.config.ts.",
-        }),
-      ],
-    };
-  }
-
-  if (tsMarkers.length > 0) {
-    return { ok: true, format: "ts" };
-  }
-  if (legacyMarkers.length > 0) {
-    return { ok: true, format: "legacy" };
-  }
-
-  return {
-    ok: false,
-    diagnostics: [
-      createDiagnostic({
-        code: "WORKSPACE_NOT_FOUND",
-        file: ".",
-        message: "No Vasco workspace markers found.",
-        expected: `${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE}`,
-        fix: `Create ${TS_WORKSPACE_FILE} (TS workspace) or ${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE} (legacy workspace).`,
-      }),
-    ],
-  };
-}
-
-/**
- * Load a workspace (both TS and legacy TOML formats), parsing every
- * project manifest independently for collect-all diagnostics.
+ * Load a TypeScript workspace, parsing every project manifest independently
+ * for collect-all diagnostics.
  */
 export function loadWorkspace(
   explicitRoot?: string,
   options?: { readonly allowLocalRepoPaths?: boolean },
 ): LoadedWorkspace {
   const { root, source: rootSource } = resolveWorkspaceRoot(explicitRoot);
-  const fmt = detectWorkspaceFormat(root);
-  if (!fmt.ok) {
-    return {
-      root,
-      rootSource,
-      format: "ts",
-      workspace: deepFreeze({ version: 1, name: "", runtimes: [] }),
-      projects: deepFreeze({}),
-      projectNames: [],
-      diagnostics: fmt.diagnostics,
-    };
-  }
-
   const diagnostics: Diagnostic[] = [];
   const projects: Record<string, Project> = Object.create(null) as Record<string, Project>;
   const defsDir = join(root, PROJECT_DEFS_DIR);
 
-  if (fmt.format === "ts") {
-    // Parse project-defs/<name>/project.ts independently
-    if (existsSync(defsDir)) {
-      const entries = readdirSync(defsDir, { withFileTypes: true }).toSorted((a, b) =>
-        a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-      );
-      for (const entry of entries) {
-        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-        const relFile = `${PROJECT_DEFS_DIR}/${entry.name}/${TS_PROJECT_FILE}`;
-        if (!isProjectName(entry.name)) {
-          diagnostics.push(
-            createDiagnostic({
-              code: "INVALID_PROJECT_NAME",
-              file: relFile,
-              message: "Project directory name is not a valid lowercase kebab-case identifier.",
-              got: entry.name,
-              expected: "/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/",
-              fix: "Rename the directory under `project-defs/` to lowercase kebab-case.",
-            }),
-          );
-          continue;
-        }
-        const fullFile = join(defsDir, entry.name, TS_PROJECT_FILE);
-        if (!existsSync(fullFile)) {
-          diagnostics.push(
-            createDiagnostic({
-              code: "MISSING_PROJECT_MANIFEST",
-              file: relFile,
-              message: `Project directory \`${PROJECT_DEFS_DIR}/${entry.name}/\` is missing \`${TS_PROJECT_FILE}\`.`,
-              fix: `Create ${relFile} using \`defineProject(...)\` or remove the empty directory.`,
-            }),
-          );
-          continue;
-        }
-        if (lstatSync(fullFile).isSymbolicLink()) {
-          diagnostics.push(
-            createDiagnostic({
-              code: "SYMLINK_FORBIDDEN",
-              file: relFile,
-              message: "Project manifest must be a regular file, not a symlink.",
-              fix: `Replace the symlink at ${relFile} with a regular file.`,
-            }),
-          );
-          continue;
-        }
-        const raw = readFileSync(fullFile, "utf8");
-        const parsed = parseInertTsContract(raw, {
-          file: relFile,
-          allowedHelpers: PROJECT_ALLOWED_HELPERS,
-          expectedExportName: "project",
-        });
-        if (!parsed.ok) {
-          diagnostics.push(...parsed.diagnostics);
-          continue;
-        }
-        const valErrs = validateProject(parsed.value, relFile, options);
-        if (valErrs.length > 0) {
-          diagnostics.push(...valErrs);
-          continue;
-        }
-        projects[entry.name] = toProject(parsed.value);
-      }
-    }
-
-    const projectNames = Object.keys(projects).toSorted();
-    const wsFile = existsSync(join(root, TS_WORKSPACE_FILE))
-      ? TS_WORKSPACE_FILE
-      : existsSync(join(root, LATTICE_TS_WORKSPACE_FILE))
-        ? LATTICE_TS_WORKSPACE_FILE
-        : existsSync(join(root, LEGACY_TS_WORKSPACE_FILE))
-          ? LEGACY_TS_WORKSPACE_FILE
-          : TS_WORKSPACE_FILE;
-    const wsFull = join(root, wsFile);
-    let workspace: WorkspaceConfig = { version: 1, name: "", runtimes: [] };
-    if (!existsSync(wsFull)) {
-      diagnostics.push(
-        createDiagnostic({
-          code: "MISSING_WORKSPACE_CONFIG",
-          file: TS_WORKSPACE_FILE,
-          message: `Missing required \`${TS_WORKSPACE_FILE}\` at workspace root.`,
-          fix: `Create ${TS_WORKSPACE_FILE} exporting \`defineWorkspace({ version: 1, name: "...", runtimes: [...] })\`.`,
-        }),
-      );
-    } else if (lstatSync(wsFull).isSymbolicLink()) {
-      diagnostics.push(
-        createDiagnostic({
-          code: "SYMLINK_FORBIDDEN",
-          file: wsFile,
-          message: `${wsFile} must be a regular file, not a symlink.`,
-          fix: `Replace the symlink at ${wsFile} with a regular file.`,
-        }),
-      );
-    } else {
-      const parsed = parseInertTsContract(readFileSync(wsFull, "utf8"), {
-        file: wsFile,
-        allowedHelpers: WORKSPACE_ALLOWED_HELPERS,
-      });
-      if (!parsed.ok) {
-        diagnostics.push(...parsed.diagnostics);
-      } else {
-        const wsErrs = validateWorkspaceConfig(parsed.value, wsFile, projectNames);
-        diagnostics.push(...wsErrs);
-        if (wsErrs.length === 0) {
-          workspace = toWorkspaceConfig(parsed.value);
-        }
-      }
-    }
-
-    return {
-      root,
-      rootSource,
-      format: "ts",
-      workspace: deepFreeze(workspace),
-      projects: deepFreeze(projects),
-      projectNames,
-      diagnostics,
-    };
-  }
-
-  // Legacy TOML workspace (`lasso.toml` + `project-defs/registry.toml` + `project.toml`)
-  const regFile = join(defsDir, LEGACY_REGISTRY_FILE);
-  if (!existsSync(regFile)) {
-    diagnostics.push(
-      createDiagnostic({
-        code: "MISSING_REGISTRY",
-        file: `${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE}`,
-        message: "Missing legacy `project-defs/registry.toml`.",
-        fix: "Create `project-defs/registry.toml` with `version = 1`.",
-      }),
-    );
-  } else {
-    const regParsed = parseLegacyToml(
-      readFileSync(regFile, "utf8"),
-      `${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE}`,
-    );
-    if (!regParsed.ok) {
-      diagnostics.push(...regParsed.diagnostics);
-    } else if (regParsed.data.version !== 1) {
-      diagnostics.push(
-        createDiagnostic({
-          code: "INVALID_VERSION",
-          file: `${PROJECT_DEFS_DIR}/${LEGACY_REGISTRY_FILE}`,
-          field: "version",
-          message: "Legacy registry version must be 1.",
-          got: String(regParsed.data.version),
-          expected: "1",
-          fix: "Set `version = 1` in `project-defs/registry.toml`.",
-        }),
-      );
-    }
-  }
-
+  // Parse project-defs/<name>/project.ts independently
   if (existsSync(defsDir)) {
     const entries = readdirSync(defsDir, { withFileTypes: true }).toSorted((a, b) =>
       a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
     );
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      const relFile = `${PROJECT_DEFS_DIR}/${entry.name}/${LEGACY_PROJECT_FILE}`;
+      const relFile = `${PROJECT_DEFS_DIR}/${entry.name}/${TS_PROJECT_FILE}`;
       if (!isProjectName(entry.name)) {
         diagnostics.push(
           createDiagnostic({
             code: "INVALID_PROJECT_NAME",
             file: relFile,
-            message: "Project directory name is not valid.",
+            message: "Project directory name is not a valid lowercase kebab-case identifier.",
             got: entry.name,
-            fix: "Use lowercase kebab-case under `project-defs/`.",
+            expected: "/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/",
+            fix: "Rename the directory under `project-defs/` to lowercase kebab-case.",
           }),
         );
         continue;
       }
-      const fullFile = join(defsDir, entry.name, LEGACY_PROJECT_FILE);
-      if (!existsSync(fullFile)) continue;
-      const parsed = parseLegacyToml(readFileSync(fullFile, "utf8"), relFile);
+      const fullFile = join(defsDir, entry.name, TS_PROJECT_FILE);
+      if (!existsSync(fullFile)) {
+        diagnostics.push(
+          createDiagnostic({
+            code: "MISSING_PROJECT_MANIFEST",
+            file: relFile,
+            message: `Project directory \`${PROJECT_DEFS_DIR}/${entry.name}/\` is missing \`${TS_PROJECT_FILE}\`.`,
+            fix: `Create ${relFile} using \`defineProject(...)\` or remove the empty directory.`,
+          }),
+        );
+        continue;
+      }
+      if (lstatSync(fullFile).isSymbolicLink()) {
+        diagnostics.push(
+          createDiagnostic({
+            code: "SYMLINK_FORBIDDEN",
+            file: relFile,
+            message: "Project manifest must be a regular file, not a symlink.",
+            fix: `Replace the symlink at ${relFile} with a regular file.`,
+          }),
+        );
+        continue;
+      }
+      const raw = readFileSync(fullFile, "utf8");
+      const parsed = parseInertTsContract(raw, {
+        file: relFile,
+        allowedHelpers: PROJECT_ALLOWED_HELPERS,
+        expectedExportName: "project",
+      });
       if (!parsed.ok) {
         diagnostics.push(...parsed.diagnostics);
         continue;
       }
-      // Map legacy snake_case `default_branch` -> canonical `defaultBranch`
-      const mapped: Record<string, JsonValue> = Object.create(null) as Record<string, JsonValue>;
-      for (const [k, v] of Object.entries(parsed.data)) {
-        if (k === "default_branch") {
-          mapped.defaultBranch = v;
-        } else {
-          mapped[k] = v;
-        }
-      }
-      const valErrs = validateProject(mapped, relFile, { allowLocalRepoPaths: true });
+      const valErrs = validateProject(parsed.value, relFile, options);
       if (valErrs.length > 0) {
         diagnostics.push(...valErrs);
         continue;
       }
-      projects[entry.name] = toProject(mapped);
+      projects[entry.name] = toProject(parsed.value);
     }
   }
 
   const projectNames = Object.keys(projects).toSorted();
-  const wsToml = join(root, LEGACY_WORKSPACE_FILE);
-  let wsName = "";
-  let wsRuntimes: readonly WorkspaceRuntime[] = [];
-  if (existsSync(wsToml)) {
-    const parsed = parseLegacyToml(readFileSync(wsToml, "utf8"), LEGACY_WORKSPACE_FILE);
+  const wsFile = TS_WORKSPACE_FILE;
+  const wsFull = join(root, wsFile);
+  let workspace: WorkspaceConfig = { version: 1, name: "", runtimes: [] };
+  if (!existsSync(wsFull)) {
+    diagnostics.push(
+      createDiagnostic({
+        code: "MISSING_WORKSPACE_CONFIG",
+        file: TS_WORKSPACE_FILE,
+        message: `Missing required \`${TS_WORKSPACE_FILE}\` at workspace root.`,
+        fix: `Create ${TS_WORKSPACE_FILE} exporting \`defineWorkspace({ version: 1, name: "...", runtimes: [...] })\`.`,
+      }),
+    );
+  } else if (lstatSync(wsFull).isSymbolicLink()) {
+    diagnostics.push(
+      createDiagnostic({
+        code: "SYMLINK_FORBIDDEN",
+        file: wsFile,
+        message: `${wsFile} must be a regular file, not a symlink.`,
+        fix: `Replace the symlink at ${wsFile} with a regular file.`,
+      }),
+    );
+  } else {
+    const parsed = parseInertTsContract(readFileSync(wsFull, "utf8"), {
+      file: wsFile,
+      allowedHelpers: WORKSPACE_ALLOWED_HELPERS,
+    });
     if (!parsed.ok) {
       diagnostics.push(...parsed.diagnostics);
-    } else if (isPlainObject(parsed.data)) {
-      if (typeof parsed.data.name === "string") {
-        wsName = parsed.data.name.trim();
-      }
-      if (Array.isArray(parsed.data.runtimes)) {
-        wsRuntimes = parsed.data.runtimes.filter(
-          (r): r is WorkspaceRuntime =>
-            r === "antigravity" || r === "claude" || r === "codex" || r === "grok",
-        );
+    } else {
+      const wsErrs = validateWorkspaceConfig(parsed.value, wsFile, projectNames);
+      diagnostics.push(...wsErrs);
+      if (wsErrs.length === 0) {
+        workspace = toWorkspaceConfig(parsed.value);
       }
     }
   }
@@ -532,8 +370,7 @@ export function loadWorkspace(
   return {
     root,
     rootSource,
-    format: "legacy",
-    workspace: deepFreeze({ version: 1, name: wsName, runtimes: wsRuntimes }),
+    workspace: deepFreeze(workspace),
     projects: deepFreeze(projects),
     projectNames,
     diagnostics,
@@ -597,13 +434,12 @@ export async function resolveWorkspaceDefaultBranch(repo: string): Promise<strin
 
 /**
  * Serialize workspace registry mutations (`project add`/`rm`/`sync-index`) using
- * one canonical lock path (`<canonicalRoot>/.lattice.lock`) that works identically
+ * one canonical lock path (`<canonicalRoot>/.vasco.lock`) that works identically
  * across interactive shells, timers, and gitless roots.
  */
 export async function withWorkspaceLock<T>(root: string, fn: () => Promise<T> | T): Promise<T> {
   const canonicalRoot = existsSync(root) ? realpathSync(root) : resolve(root);
-  // Share the lock with the previous Lattice executable during the host transition.
-  const lockPath = join(canonicalRoot, ".lattice.lock");
+  const lockPath = join(canonicalRoot, WORKSPACE_LOCK_FILE);
   const maxAttempts = 50;
   const payload = JSON.stringify({ pid: process.pid, created: new Date().toISOString() }) + "\n";
 

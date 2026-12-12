@@ -138,15 +138,74 @@ function readHostConfig(): JsonMap | null {
   }
 }
 
+/** Retired workspace marker files and the current form that replaces each. */
+const RETIRED_ROOT_FILES: readonly (readonly [string, string])[] = [
+  ["lattice.config.ts", "vasco.config.ts"],
+  ["lasso.config.ts", "vasco.config.ts"],
+  ["lasso.toml", "vasco.config.ts"],
+  ["project-defs/registry.toml", "project-defs/index.ts"],
+];
+
+function entryExistsSafe(path: string): boolean {
+  try {
+    lstatSync(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** First retired marker in `dir` (existence only; the file is never read). */
+function findRetiredMarker(
+  dir: string,
+): { readonly file: string; readonly current: string } | undefined {
+  for (const [file, current] of RETIRED_ROOT_FILES) {
+    if (entryExistsSafe(join(dir, file))) return { file, current };
+  }
+  let entries;
+  try {
+    entries = readdirSync(join(dir, "project-defs"), { withFileTypes: true });
+  } catch {
+    return undefined;
+  }
+  for (const entry of entries.toSorted((a, b) =>
+    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
+  )) {
+    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+    const file = `project-defs/${entry.name}/project.toml`;
+    if (entryExistsSafe(join(dir, file))) {
+      return { file, current: `project-defs/${entry.name}/project.ts` };
+    }
+  }
+  return undefined;
+}
+
 class WorktreeGuardContext {
   private cachedRoot: string | null | undefined;
+  private retired: { readonly file: string; readonly current: string } | undefined;
   private cachedDiscovery:
     | { readonly primaries: ReadonlySet<string>; readonly error: string | null }
     | undefined;
   private readonly linkedCache = new Map<string, ReadonlySet<string>>();
 
+  /** The retired marker that stopped workspace discovery, if any. */
+  retiredMarker(): {
+    readonly root: string;
+    readonly file: string;
+    readonly current: string;
+  } | null {
+    const root = this.vascoRoot();
+    return root !== null && this.retired !== undefined ? { root, ...this.retired } : null;
+  }
+
   vascoRoot(): string | null {
     if (this.cachedRoot !== undefined) return this.cachedRoot;
+    this.cachedRoot = this.discoverRoot();
+    if (this.cachedRoot !== null) this.retired = findRetiredMarker(this.cachedRoot);
+    return this.cachedRoot;
+  }
+
+  private discoverRoot(): string | null {
     const cfg = readHostConfig();
     if (cfg !== null) {
       const pathsObj = cfg["paths"];
@@ -155,32 +214,28 @@ class WorktreeGuardContext {
         typeof pathsObj["root"] === "string" &&
         pathsObj["root"].length > 0
       ) {
-        this.cachedRoot = resolveLenient(pathsObj["root"]);
-        return this.cachedRoot;
+        return resolveLenient(pathsObj["root"]);
       }
     }
     const root = (process.env["VASCO_ROOT"] ?? "").trim();
     if (root.length > 0) {
-      this.cachedRoot = resolveLenient(root);
-      return this.cachedRoot;
+      return resolveLenient(root);
     }
+    // Stop at the first current or retired marker; never skip a retired
+    // workspace to reach an outer one.
     let dir = resolveLenient(process.cwd());
     while (true) {
       if (
-        isFileSafe(join(dir, "project-defs", "registry.toml")) ||
         isFileSafe(join(dir, "vasco.config.ts")) ||
-        isFileSafe(join(dir, "lattice.config.ts")) ||
-        isFileSafe(join(dir, "lasso.config.ts")) ||
-        isFileSafe(join(dir, "project-defs", "index.ts"))
+        isFileSafe(join(dir, "project-defs", "index.ts")) ||
+        findRetiredMarker(dir) !== undefined
       ) {
-        this.cachedRoot = dir;
         return dir;
       }
       const parent = dirname(dir);
       if (parent === dir) break;
       dir = parent;
     }
-    this.cachedRoot = null;
     return null;
   }
 
@@ -234,22 +289,10 @@ class WorktreeGuardContext {
       return this.cachedDiscovery;
     }
 
-    let sawToml =
-      isFileSafe(join(defsDir, "registry.toml")) || isFileSafe(join(central, "lasso.toml"));
-    let sawTs =
-      isFileSafe(join(defsDir, "index.ts")) ||
-      isFileSafe(join(central, "vasco.config.ts")) ||
-      isFileSafe(join(central, "lattice.config.ts")) ||
-      isFileSafe(join(central, "lasso.config.ts"));
-
     for (const entry of entries) {
       if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
       const entryDir = join(defsDir, entry.name);
-      const hasToml = isFileSafe(join(entryDir, "project.toml"));
-      const hasTs = isFileSafe(join(entryDir, "project.ts"));
-      if (hasToml) sawToml = true;
-      if (hasTs) sawTs = true;
-      if (!hasToml && !hasTs) continue;
+      if (!isFileSafe(join(entryDir, "project.ts"))) continue;
       const checkout = join(projectsDir, entry.name);
       try {
         if (existsSync(checkout)) {
@@ -258,14 +301,6 @@ class WorktreeGuardContext {
       } catch {
         // ignore unresolvable checkout
       }
-    }
-
-    if (sawToml && sawTs) {
-      this.cachedDiscovery = {
-        primaries,
-        error: `mixed legacy TOML and TypeScript project definitions under ${defsDir}`,
-      };
-      return this.cachedDiscovery;
     }
 
     this.cachedDiscovery = { primaries, error: null };
@@ -516,6 +551,10 @@ export function inspectWorktreePayload(
   }
 
   const ctx = new WorktreeGuardContext();
+  const retired = ctx.retiredMarker();
+  if (retired !== null) {
+    return `RETIRED_SELECTOR: Vasco workspace ${retired.root} uses retired ${retired.file}. Migrate to ${retired.current} before editing.`;
+  }
   const { error: discoveryError } = ctx.registryDiscovery();
   if (discoveryError !== null) {
     return `Refusing mutation while Vasco registry discovery is incomplete (${discoveryError}). Repair the workspace registry before editing.`;

@@ -23,7 +23,7 @@ export async function validateWorkspace(
     );
   }
 
-  if (typecheck && loaded.format === "ts") {
+  if (typecheck) {
     const tsgo = Bun.spawn(["tsgo", "--noEmit"], {
       cwd: loaded.root,
       stdin: "ignore",

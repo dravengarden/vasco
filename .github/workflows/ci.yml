@@ -63,5 +63,4 @@ jobs:
             .api_version == 3 and
             (.features | index("spec-v1") != null and index("examples-v1") == null) and
             (has("paths") | not)'
-          ./result/bin/lattice version --format=json
-          ./result/bin/lasso version --format=json
+          test "$(ls ./result/bin)" = vasco

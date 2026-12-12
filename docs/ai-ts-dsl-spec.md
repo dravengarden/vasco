@@ -5,7 +5,7 @@ description: Static TypeScript DSL guide, parsing model, and normative contract 
 # TypeScript DSL Guide & Specification (`vasco/dsl`)
 
 Vasco uses a **statically parsed TypeScript DSL** for workspace and repository
-contracts, with legacy TOML compatibility for older workspaces. This document explains *why* Vasco uses
+contracts; retired TOML workspaces are rejected rather than read. This document explains *why* Vasco uses
 TypeScript for configuration, *how* static parsing works without executing user
 code, and where to find the contract rules for `src/dsl/`.
 

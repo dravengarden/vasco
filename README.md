@@ -211,10 +211,13 @@ nix build .#standalone          # standalone x86_64-linux binary
 
 [Apache License 2.0](LICENSE)
 
-### Transition compatibility
+### Retired workspace forms
 
-Vasco ships the legacy `lattice` and `lasso` executable aliases. Existing
-workspaces may use exactly one of `vasco.config.ts`, `lattice.config.ts`, or
-`lasso.config.ts` and their corresponding DSL import paths. Prefer `VASCO_*`
-environment variables; legacy root fallbacks remain in the workspace CLI.
-Optional agent hooks use the public Vasco configuration and environment.
+Vasco installs only the `vasco` executable and reads only `vasco.config.ts`,
+TypeScript project manifests under `project-defs/`, the `vasco-dsl` helper
+import paths and the `VASCO_ROOT`, `VASCO_WORKTREE_ROOT` and
+`VASCO_SESSION_WORKTREE_ROOT` variables. Retired Lattice/Lasso config files,
+TOML manifests, and `LATTICE_*`, `LASSO_*` or `COLUMBUS_*` root variables fail
+closed with `RETIRED_SELECTOR` instead of being read; a retired variable is
+ignored when its `VASCO_*` counterpart is set. Optional agent hooks use the
+public Vasco configuration and environment.

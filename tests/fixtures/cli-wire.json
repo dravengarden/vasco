@@ -19,7 +19,6 @@
               "features": [
                 "bun-ts",
                 "ts-contracts",
-                "legacy-toml",
                 "dsl-v1",
                 "validate",
                 "doctor",

@@ -24,17 +24,12 @@ export default defineSpecConfig({
       requireSpec: true,
     },
     cli: {
-      paths: [
-        "src/main.ts",
-        "src/cli/**",
-        "tests/fixtures/contract-freeze-v3/**",
-        "tests/capture-contract-freeze-v3.ts",
-      ],
+      paths: ["src/main.ts", "src/cli/**"],
       specs: ["specs/domains/cli-api.md"],
       requireSpec: true,
     },
     workspace: {
-      paths: ["src/core/**", "src/legacy/**", "plugins/vasco-hooks/hooks/**"],
+      paths: ["src/core/**", "plugins/vasco-hooks/hooks/**"],
       specs: ["specs/domains/workspace-and-guards.md"],
       requireSpec: true,
     },

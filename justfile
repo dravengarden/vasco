@@ -4,7 +4,7 @@ set shell := ["bash", "-euo", "pipefail", "-c"]
 default:
     @just --list
 
-# Bundle local ./bin/vasco wrapper for development (with ./bin/lasso alias)
+# Bundle local ./bin/vasco wrapper for development
 build:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -24,8 +24,7 @@ build:
     exec env -u BUN_OPTIONS "${bun_bin}" --config="$PWD/bunfig.toml" --no-env-file run "$PWD/dist/vasco.js" "\$@"
     WRAPPER
     chmod 0755 bin/vasco
-    ln -sfn vasco bin/lattice
-    ln -sfn vasco bin/lasso
+    rm -f bin/lattice bin/lasso
 
 alias install := build
 

@@ -10,7 +10,5 @@ __pycache__/
 *.py[cod]
 .venv/
 /result*
-.lasso.lock
 .vasco.lock
-.lattice.lock
 /dist/

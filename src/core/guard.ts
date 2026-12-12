@@ -21,14 +21,10 @@ import { join } from "node:path";
 import { gitOut } from "./git.ts";
 
 export const GUARD_MARKER = "# vasco-managed-git-guard";
-export const LEGACY_GUARD_MARKER = "# lasso-managed-git-guard";
 
+/** Only the current marker is managed; any other hook is custom and preserved. */
 function isManagedGuard(content: string): boolean {
-  return (
-    content.includes(GUARD_MARKER) ||
-    content.includes("# lattice-managed-git-guard") ||
-    content.includes(LEGACY_GUARD_MARKER)
-  );
+  return content.includes(GUARD_MARKER);
 }
 
 const MANAGED_HOOKS = ["pre-commit", "reference-transaction", "pre-push"] as const;
