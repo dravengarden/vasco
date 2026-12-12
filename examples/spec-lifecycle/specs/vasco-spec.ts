@@ -6,7 +6,7 @@ export default defineSpecConfig({
   areas: {
     transport: {
       paths: ["src/**", "tests/**"],
-      specs: ["specs/architecture/transport.md"],
+      specs: ["specs/architecture/transport.md", "specs/domains/retries.md"],
       requireSpec: true,
     },
   },

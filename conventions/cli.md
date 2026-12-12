@@ -94,3 +94,16 @@ normative parser as `vasco spec`, not the doc heading outline. Document
 search is not spec validation: broken ordinary doc links, frontmatter,
 or auto-index markers do not affect `spec index`, `spec eval-bundle`,
 or the spec lifecycle.
+
+## Inventory documents with jq
+
+`--scope` selects a logical set. `specs` covers the Spec Set, including
+configured transitional paths. `docs` covers other Markdown, including
+root guides and specs/README.md. Use `all` and filter `.file` for a literal
+directory prefix. JSON is an object with a `.matches` array of locations.
+
+```sh
+vasco doc find --scope=docs --format=json | jq -r '.matches[] | [.file, .title, .status] | @tsv'
+vasco doc find --scope=all --format=json | jq -r '.matches[].file | select(startswith("docs/"))' | sort -u
+vasco doc find --scope=specs --in=requirements --format=json | jq -r '.matches[] | [.id, .file, .startLine, .anchorCount] | @tsv'
+```

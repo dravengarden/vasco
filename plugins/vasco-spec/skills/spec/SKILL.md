@@ -32,6 +32,59 @@ No blocking edit hooks: triage is a workflow decision, not an edit lock.
 Use living specs for durable requirements and change packages only for
 in-flight changes.
 
+## Choose the workflow
+
+| Work | Action and commit evidence |
+|---|---|
+| Existing-contract fix | Tier 1. Add a regression test. When syncing wording, commit the changed Living Spec with `Vasco-Sync: req-ab12cd` using the actual ID. |
+| Anchor-only edit | Verify the test and use `Vasco-Editorial: refresh anchors`. |
+| Migration of existing behavior | Follow spec-migrate. For reviewed, unchanged meaning use `Vasco-Editorial: Initial Living Spec adoption`. Separate any behavior change. |
+| New behavior | Tier 2. Draft, obtain digest approval, commit the checkpoint, verify, close and commit the emitted trailer. |
+| Architecture change | Tier 3. Review the design and migration in an architecture package before approval and implementation. |
+
+Put all trailers together in the final paragraph after a blank line.
+`vasco spec check` inspects the working tree. Two touched source paths or a
+registered contract edit in a required area can warn without a matching
+active package. `vasco spec check-diff origin/main..HEAD` checks committed
+trailers and archives. `vasco spec check --base=origin/main` also considers
+area coverage from verified closures or a Sync ID in a surviving area spec
+changed in that same commit. Editorial satisfies the write barrier only.
+A source-only Sync cannot cover an area. Review each warning before enabling
+`--strict` and use the actual branch base.
+
+## Place deltas before close
+
+Use `--target=specs/domains/transport.md` for a Living Spec path and
+`--ref=adr-a1b2c3` for an ADR (or a change ID such as `repo:chg-k9m2p4`).
+Cite requirement IDs and link background documents in spec.md.
+
+- Declare every target before approval. Create each missing Living Spec by
+  hand before close. Update the owning area's `specs` in `specs/vasco-spec.ts`
+  if its existing prefixes do not cover the file. An active target can
+  justify early registration. Close creates neither files nor registrations.
+- `vasco spec close chg-k9m2p4 --apply` appends an outstanding ADDED block
+  only with exactly one declared target. Order gives no priority. With zero
+  or multiple targets, unresolved placement fails with
+  `AMBIGUOUS_DELTA_TARGET`. For multiple targets put the block in exactly
+  one, remove `ADDED ` from the heading and preserve ID, alias, title, body
+  and anchors. The new ID must be absent from HEAD. See the packaged
+  `spec-lifecycle` example.
+- For MODIFIED/REMOVED, run `vasco spec delta-init chg-k9m2p4 req-a1b2c3`
+  on a fresh draft. It adds the unique HEAD requirement's path and stamps
+  the baseline. Edit the generated MODIFIED block, or change the operation
+  to REMOVED and drop its body. Apply replaces or removes the matching
+  block by ID in that file. Duplicate IDs, stale hashes and conflicting
+  local edits require reconciliation.
+- Keep integrated blocks uncommitted until close. Exact integrations are
+  skipped. Without `--apply`, integrate every delta manually. A successful
+  close stages package deletion. Stage the Living Specs too and commit
+  with the emitted trailer.
+
+For language-specific test declarations, parameterized tests and recipe
+anchors see `authoring-for-agents.md` in `paths.conventions`. Run
+`vasco spec check-anchors --all` and the tests themselves. A resolving
+anchor proves only that Vasco found its target.
+
 ## Choose a kind
 
 - `feature`: new capabilities or changed behavior; living spec delta.

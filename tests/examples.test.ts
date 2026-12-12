@@ -409,8 +409,7 @@ test("spec-lifecycle: current draft, legacy alias and inline delta verification"
     expect(result.index.changes.length).toBe(1);
     const change = result.index.changes[0];
     expect(change?.state).toBe("Draft");
-    expect(change?.deltas.length).toBe(1);
-    expect(change?.deltas[0]?.operation).toBe("ADDED");
+    expect(change?.deltas.map((delta) => delta.operation)).toEqual(["ADDED", "MODIFIED"]);
     expect(change?.deltas[0]?.anchors.length).toBeGreaterThan(0);
     const query = cliJson<SpecQueryResult>(root, "spec", "query", "RFC-001");
     expect(query.matches.some((match) => match.legacyAlias === "RFC-001")).toBe(true);
@@ -424,6 +423,36 @@ test("spec-lifecycle: current draft, legacy alias and inline delta verification"
     expect(refs.markdownLinks.some((link) => link.file === "README.md")).toBe(true);
     expect(ok(root, "git", "status", "--porcelain")).toBe("");
     ok(root, "bun", "test", "tests");
+  });
+});
+
+test("spec-lifecycle closes a manual addition and an ID-based modification across two targets", () => {
+  withExample("spec-lifecycle", (root) => {
+    const id = "chg-k9m2p4";
+    refreshDraft(root, "specs/changes/chg-k9m2p4-add-retry-budget/spec.ts");
+    commit(root);
+    const draft = checkSpecs(root).index.changes[0]!;
+    cliJson(root, "spec", "approve", id, "--digest=" + draft.digest, "--by=Fixture Reviewer");
+    commit(root);
+    const close = ["spec", "close", id, "--apply"];
+    expect(invoke(root, ...close).err).toContain("MISSING_SPEC_TARGET");
+    const retry = join(root, "specs/domains/retries.md");
+    mkdirSync(dirname(retry), { recursive: true });
+    writeFileSync(retry, "# Retries\n");
+    expect(invoke(root, ...close).err).toContain("AMBIGUOUS_DELTA_TARGET");
+    const readme = readFileSync(join(root, "README.md"), "utf8");
+    const example = readme.split("```md\n")[1]!.split("```")[0]!;
+    writeFileSync(retry, example);
+    const closed = cliJson<{ trailer: string }>(root, ...close);
+    expect(readFileSync(retry, "utf8")).toBe(example);
+    const transport = readFileSync(join(root, "specs/architecture/transport.md"), "utf8");
+    expect(transport).toContain("must never be retried");
+    expect(transport).not.toContain("req-k9m2p4");
+    expect(closed.trailer).toBe("Vasco-Closed: " + id);
+    ok(root, "git", "add", ".");
+    ok(root, "git", "commit", "-m", "Close retry budget", "-m", closed.trailer);
+    expect(cliJson<{ ok: boolean }>(root, "spec", "check-diff", "HEAD^..HEAD").ok).toBe(true);
+    expect(checkSpecs(root).index.changes.length).toBe(0);
   });
 });
 

@@ -33,6 +33,105 @@ Follow `paths.conventions` / `exemplars.md`; if paths are absent, never scan arb
   active change packages without explicit user approval, and never invent
   `Verified-by:` anchors for untested requirements.
 
+## Choose the workflow
+
+| Work | Action and commit evidence |
+|---|---|
+| Existing-contract fix | Tier 1. Add a regression test. When syncing wording, commit the changed Living Spec with `Vasco-Sync: req-ab12cd` using the actual ID. |
+| Anchor-only edit | Verify the test and use `Vasco-Editorial: refresh anchors`. |
+| Migration of existing behavior | Follow spec-migrate. For reviewed, unchanged meaning use `Vasco-Editorial: Initial Living Spec adoption`. Separate any behavior change. |
+| New behavior | Tier 2. Draft, obtain digest approval, commit the checkpoint, verify, close and commit the emitted trailer. |
+| Architecture change | Tier 3. Review the design and migration in an architecture package before approval and implementation. |
+
+Put all trailers together in the final paragraph after a blank line.
+`vasco spec check` inspects the working tree. Two touched source paths or a
+registered contract edit in a required area can warn without a matching
+active package. `vasco spec check-diff origin/main..HEAD` checks committed
+trailers and archives. `vasco spec check --base=origin/main` also considers
+area coverage from verified closures or a Sync ID in a surviving area spec
+changed in that same commit. Editorial satisfies the write barrier only.
+A source-only Sync cannot cover an area. Review each warning before enabling
+`--strict` and use the actual branch base.
+
+## Run the adoption gates
+
+Run these blocks in order from the repository root, stopping for the
+approvals below. Use the repository gate alongside each check. Pin the
+Vasco input to a full Git revision and commit the lockfile after approval.
+Recheck feature names at that revision. The commands here assume jq and
+all three features. If a feature is missing, use the fallback below or
+arrange a compatible pin before its stage.
+
+### Audit
+
+```sh
+vasco version --format=json | jq -e '.features | contains(["spec","doc-graph","check-fix"])'
+vasco doc find --scope=docs --format=json | jq -r '.matches[] | [.file, .title] | @tsv'
+git status --short
+```
+
+Exit with a clean worktree, baseline results, approved inventory, area map
+and batch order. Save the pre-adoption commit for the final range check.
+
+### Scaffold
+
+```sh
+base=$(git rev-parse HEAD)
+vasco spec init
+vasco spec check
+```
+
+Add approved areas with `requireSpec: false` and `specs: []` until their
+contracts exist. Recheck before committing. Resolve `MISSING_AREA_SPEC`
+by correcting a path or deferring registration. A fresh scaffold alone
+should produce no whitespace advisory.
+
+### Migrate in batches
+
+After drafting and registering each batch, run the owning tests and then
+
+```sh
+vasco spec check-anchors --all
+vasco spec check
+vasco spec audit
+```
+
+Exit each reviewed batch with passing checks and a separate commit.
+Record genuine `AUDIT_UNVERIFIED_REQUIREMENT` gaps for follow-up.
+
+### Cut over
+
+After approval, update legacy pointers and indexes. Preview changes first.
+
+```sh
+vasco fix --dry-run
+vasco fix
+git diff
+vasco spec check
+```
+
+Default fix refreshes managed indexes and safe Markdown whitespace.
+It leaves change packages, spec.ts and verification anchors alone.
+Keep protected whitespace edits opt-in. Review skipped files and maintain
+handwritten links yourself. Commit when old links resolve and each contract
+has one canonical home.
+
+### Enforce selected areas
+
+Set `requireSpec: true` only on stable areas and commit the configuration.
+Review `SPEC_AREA_REQUIRES_CHANGE` per area before making warnings fatal.
+Check adoption trailers over the entire range. Start strict area enforcement
+from the committed rollout boundary for subsequent work, so historical
+editorial migration commits are not mistaken for area coverage.
+
+```sh
+vasco spec check --strict
+vasco spec check-diff "$base"..HEAD
+```
+
+Exit when both pass. In CI also run `vasco spec check --strict --base=origin/main`
+with the actual integration base for subsequent branches.
+
 ## Preflight (no repository edits)
 
 1. Verify `vasco version --format=json` lists `spec` in `features` (use
@@ -50,7 +149,8 @@ Inspect existing Markdown, source modules, and tests without editing them.
 With `doc-graph`, start with:
 
 - `vasco doc find --scope=docs --format=json` to inventory non-spec Markdown.
-  Use `--in=headings`, `--in=frontmatter`, and `--text=<term>` to narrow it.
+  Scope is logical. For directory filtering and more jq queries see
+  `cli.md` in `paths.conventions`. Use `--in=headings`, `--in=frontmatter`, and `--text=<term>` to narrow it.
 - `vasco doc outline <file>` and `vasco doc show <path#slug> --span-only`
   to locate sections before reading their exact source.
 - `vasco doc refs <path-or-symbol>` to identify incoming links, requirement
