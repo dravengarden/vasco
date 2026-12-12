@@ -4,9 +4,8 @@
 
 `vasco version --format=json` reports version, integer api_version (3),
 build_revision, runtime and ordered features without loading a workspace.
-Preserve existing features, including spec-v1 and legacy-toml, and advertise
-only supported capabilities. Optional examples-v1 and paths follow the
-[distribution discovery contract](../architecture/packaging-and-isolation.md).
+Advertise only supported capabilities. Optional examples-v1 and paths follow
+the [distribution discovery contract](../architecture/packaging-and-isolation.md).
 
 - Verified-by: `test:tests/examples.test.ts::API v3 discovers source examples independently of cwd and rejects the retired command`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`

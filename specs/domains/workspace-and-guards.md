@@ -1,30 +1,33 @@
 # Workspace, worktrees and guards
 
-### req-ytjcy4: Workspace discovery and format compatibility
+### req-ytjcy4: Workspace discovery and retired selectors
 
-Resolve the workspace from explicit --root, then VASCO_ROOT, supported
-legacy root overrides, or an upward search for workspace markers. Load
-TypeScript manifests statically and continue supporting the older
-lattice/lasso TS names and flat legacy TOML manifests. Reject mixed TS and
-TOML workspaces and duplicate root TS configs, rather than guessing the
-authoritative format. Legacy project default_branch maps to defaultBranch.
+Resolve the workspace from explicit --root, then VASCO_ROOT, then an upward
+search that stops at the first directory with a current or retired workspace
+marker. The only workspace form is a `vasco.config.ts` root config with
+TypeScript project manifests under project-defs/, loaded statically.
+Retired selectors fail closed with a diagnostic naming the current form and
+are never read: a retired root, worktree-root or session-root environment
+variable when its current counterpart is unset, and a retired root config or
+TOML manifest in the selected root. A retired variable is ignored when its
+current counterpart is set. Retired selectors never retarget a command.
 
-- Verified-by: `test:tests/workspace-and-cli.test.ts::rejects mixed TS + legacy TOML workspace fail-closed`
-- Verified-by: `test:tests/workspace-and-cli.test.ts::supports legacy TOML project registration and removal`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::retired root environment variables fail only when the current form is unset`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::retired marker files fail closed without being read and stop the upward search`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::retired worktree and session root variables fail only when the current form is unset`
 - Verified-by: `check:verify`
 
 ### req-mvpbjw: Serialized project registry and generated index
 
 The per-project files under project-defs/ are authoritative. Serialize
-add, rm and sync-index under the canonical workspace registry lock.
-For TS, generate the sorted literal PROJECTS map and ProjectId union
+add, rm and sync-index under the canonical workspace registry lock
+`.vasco.lock`. Generate the sorted literal PROJECTS map and ProjectId union
 in project-defs/index.ts; validate exact content parity without rewriting
 it. Validate the workspace and projects before dependent index checks;
 --typecheck is an optional TS compiler check. Unregistering a project
-does not delete its checkout. Legacy registration does not emit a TS index.
+does not delete its checkout.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::add/rm/sync-index in TS workspace, concurrent adds, and read-only drift check`
-- Verified-by: `test:tests/workspace-and-cli.test.ts::supports legacy TOML project registration and removal`
 
 ### req-rkb8fx: Stable checkouts and setup
 
@@ -60,10 +63,12 @@ non-fast-forward changes to the protected local or remote default branch.
 Linked worktree commits remain supported. Keep intentional maintenance
 overrides explicit, never implicit in the runtime adapter.
 Inspect guards without changing them; preserve custom hooks and custom
-hooksPath, upgrade recognized older managed hooks, and remove only managed
-ones. Git hook execution must not require Bun or Vasco.
+hooksPath, upgrade older hooks carrying the current managed marker, and
+remove only managed ones. A hook with any other marker is a custom hook.
+Git hook execution must not require Bun or Vasco.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::blocks primary commit, stash, and non-FF push while allowing linked worktree commits and preserving foreign hooks`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::hooks with retired managed markers are preserved as custom hooks`
 - Verified-by: `check:verify`
 
 ### req-vce79t: Git-owned worktree inventory and explicit lifecycle
