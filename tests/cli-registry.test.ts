@@ -18,7 +18,7 @@ import {
 } from "../src/cli/registry.ts";
 import { record, withSandbox, type Invocation } from "./cli-sandbox.ts";
 
-// Independent inventory of API v3 paths, mutation gates, positional shapes,
+// Independent inventory of CLI paths, mutation gates, positional shapes,
 // and flag order. A registry omission must not pass merely because discovery
 // and dispatch both consult the same incomplete list.
 const specOutput = "json format";
@@ -335,7 +335,7 @@ describe("typed CLI registry", () => {
 
     withSandbox({ setup: "empty" }, (sandbox) => {
       const schema = parseJson(sandbox.invoke({ argv: ["schema", "--format=json"] })) as CliSchema;
-      expect(schema.api_version).toBe(3);
+      expect(Object.hasOwn(schema, "api_version")).toBe(false);
       const command = schema.commands.find(({ name }) => name === "check");
       expect(command?.flags.find(({ name }) => name === "allow-warning")?.type).toBe("string-list");
       expect(command?.usage).toContain("[--allow-warning=<CODE>]...");
@@ -432,21 +432,15 @@ describe("vasco schema CLI", () => {
     withSandbox({ setup: "empty", files: { "vasco.config.ts": invalidWorkspace } }, (sandbox) => {
       const raw = sandbox.invoke({ argv: ["schema"] });
       const schema = parseJson(raw) as CliSchema;
-      expect(Object.keys(schema)).toEqual([
-        "api_version",
-        "features",
-        "global_flags",
-        "exit_codes",
-        "commands",
-      ]);
-      expect(schema.api_version).toBe(3);
-      expect(schema.features).toContain("cli-schema-v1");
+      expect(Object.keys(schema)).toEqual(["features", "global_flags", "exit_codes", "commands"]);
+      expect(Object.hasOwn(schema, "api_version")).toBe(false);
+      expect(schema.features).toContain("cli-schema");
       const version = record(parseJson(sandbox.invoke({ argv: ["version", "--format=json"] })));
       expect<unknown>(schema.features).toEqual(version.features);
       expect(schema.global_flags.map((flag) => flag.name)).toEqual(["root", "help", "version"]);
       expect(schema.global_flags.find((flag) => flag.name === "help")?.aliases).toEqual(["-h"]);
       expect(schema.global_flags.find((flag) => flag.name === "version")?.aliases).toEqual(["-v"]);
-      expect(schema).toEqual(describeCli(3, schema.features));
+      expect(schema).toEqual(describeCli(schema.features));
       expect(schema.exit_codes).toEqual(EXIT_CODES);
       expect(schema.commands.map((command) => command.name)).toEqual(
         EXPECTED.filter(([path]) => !path.includes(" ")).map(([path]) => path),
@@ -507,8 +501,9 @@ describe("vasco schema CLI", () => {
         return result.stdout;
       };
       const all = human();
-      expect(all).toContain("Vasco CLI schema (API 3)");
-      expect(all).toContain("cli-schema-v1");
+      expect(all).toContain("Vasco CLI schema");
+      expect(all).not.toContain("API ");
+      expect(all).toContain("cli-schema");
       expect(all).toContain("Global flags:");
       expect(all).toContain("Exit codes:");
       for (const { path, spec } of entries)

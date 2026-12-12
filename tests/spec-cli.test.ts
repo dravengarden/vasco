@@ -142,8 +142,8 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
   const root = mkdtempSync(join(tmpdir(), "vasco-spec-cli-"));
   try {
     const version = invoke(root, ["version", "--format=json"]);
-    expect(JSON.parse(version.out).api_version).toBe(3);
-    expect(JSON.parse(version.out).features).toContain("spec-v1");
+    expect(Object.hasOwn(JSON.parse(version.out), "api_version")).toBe(false);
+    expect(JSON.parse(version.out).features).toContain("spec");
     expect(invoke(root, ["--help"]).out).toContain("spec");
     for (const sub of [
       "init",

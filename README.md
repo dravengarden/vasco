@@ -176,9 +176,10 @@ outside a Vasco workspace. Living Specs describe current requirements;
 active change packages describe proposed deltas. The canonical workflow is
 `vasco spec` and the [SDD guide](docs/design/spec-driven-development.md).
 
-API v3 reports `"api_version": 3` and `"spec-v1"` in
-`vasco version --format=json`. The wrapped bundle and source checkout also
-report `"examples-v1"` and absolute `paths.examples` / `paths.conventions`
+Pin Vasco by revision. Check the `features` array in `vasco version --format=json`
+for the names you need, such as `spec` for specification workflows.
+The wrapped bundle and source checkout also
+report `"examples"` and absolute `paths.examples` / `paths.conventions`
 when both directories are present. Standalone distributions without them omit
 the feature and paths.
 

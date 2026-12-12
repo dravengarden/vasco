@@ -348,6 +348,7 @@ export default defineWorkspace({ version: 1, name: "retired", runtimes: ["codex"
           "VASCO_SESSION_WORKTREE_ROOT",
           "VASCO_WORKTREE_ROOT",
         ]);
+        expect(Object.hasOwn(report, "api_version")).toBe(false);
         expect("workspace_format" in report).toBe(false);
         if (current === "VASCO_WORKTREE_ROOT") {
           expect(report.worktree_root).toBe(join(tmp, "new"));
@@ -639,11 +640,17 @@ describe("Worktree GC safety invariants", () => {
 });
 
 describe("CLI ergonomics & AI self-repairing arg errors", () => {
-  test("runCli returns version API 3 and guides 2-positional worktree create mistakes", async () => {
+  test("runCli returns version discovery and guides 2-positional worktree create mistakes", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-cli-"));
     try {
       scaffoldTsWorkspace(tmp);
       expect(await runCli(["version", "--format=json"])).toBe(0);
+      for (const command of ["version", "doctor"]) {
+        const human = spawnCli(tmp, ["--root", tmp, command]);
+        expect(human.code).toBe(0);
+        expect(human.stdout).toContain("rev");
+        expect(human.stdout).not.toContain("API ");
+      }
       // Passing 2 positionals returns exit 2 without mutating anything
       const code = await runCli(["--root", tmp, "worktree", "create", "testws", "my-task"]);
       expect(code).toBe(2);

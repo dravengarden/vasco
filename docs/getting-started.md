@@ -148,8 +148,9 @@ vasco worktree gc
 
 ## Start with a verified example
 
-`vasco version --format=json` reports API 3, `spec-v1`, and (when bundled)
-the `paths.examples` and `paths.conventions` directories. Use the
+Pin Vasco by revision and check `vasco version --format=json` for the `spec`
+feature. When `examples` is present, the output also includes
+`paths.examples` and `paths.conventions`. Use the
 [examples](../examples/README.md) to choose a single repository, monorepo, or
 multi-repo layout. The source checkout examples work without network clones
 of example projects.

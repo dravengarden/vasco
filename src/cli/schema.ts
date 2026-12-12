@@ -40,7 +40,7 @@ function commandOutline(command: CommandSchema, prefix = ""): string[] {
 function renderHuman(schema: CliSchema | CommandSchema): string {
   if ("commands" in schema) {
     return [
-      `Vasco CLI schema (API ${schema.api_version})`,
+      "Vasco CLI schema",
       `Features: ${schema.features.join(", ")}`,
       "",
       "Global flags:",
@@ -89,7 +89,6 @@ function renderHuman(schema: CliSchema | CommandSchema): string {
 /** Introspection never loads a workspace or invokes the target command. */
 export function runSchema(
   { command, parsed }: CommandInvocation,
-  apiVersion: number,
   features: readonly string[],
 ): number {
   // The registry already rejected undeclared --format values.
@@ -114,7 +113,7 @@ export function runSchema(
   const [name, sub] = parsed.positionals;
   let schema: CliSchema | CommandSchema;
   if (name === undefined) {
-    schema = describeCli(apiVersion, features);
+    schema = describeCli(features);
   } else {
     const target = describeTarget(name, sub);
     if (!target.ok) {

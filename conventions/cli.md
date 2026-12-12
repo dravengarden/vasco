@@ -11,9 +11,9 @@ Optional plugin commands belong to their owning tools, not a second workspace
 command router.
 
 `vasco version --format=json` is the integration compatibility contract.
-It reports the CLI version, integer API version, build revision, runtime and
-features. Consumers check the API and capabilities before use, rather than
-probing retired commands. See [exemplar discovery](exemplars.md) for optional
+It reports the CLI version, build revision, runtime and features.
+Pin Vasco by revision and check the required feature names before use.
+See [exemplar discovery](exemplars.md) for optional
 knowledge-base paths.
 
 ## Shape
@@ -52,7 +52,7 @@ into a tested package or project-owned script. See
 
 ## Read-only document exploration
 
-With API 3 and `doc-graph-v1`, `vasco doc` works from a Git repository,
+With `doc-graph`, `vasco doc` works from a Git repository,
 even without `specs/` or workspace registration. Use `--root <dir>` for
 another worktree, and `--format=json` for programmatic access (default
 `human`). The graph includes Git-tracked and non-ignored untracked

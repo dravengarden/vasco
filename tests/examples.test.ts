@@ -444,19 +444,18 @@ test("an example with a broken Verified-by anchor fails the spec gate", () => {
 });
 
 interface VersionInfo {
-  readonly api_version: number;
   readonly features: readonly string[];
   readonly paths?: { readonly examples: string; readonly conventions: string };
 }
 
-test("API v3 discovers source examples independently of cwd and rejects the retired command", () => {
+test("version discovers source examples independently of cwd and rejects the retired command", () => {
   const root = mkdtempSync(join(tmpdir(), "vasco-example-version-"));
   try {
     const version = cliJson<VersionInfo>(root, "version");
-    expect(version.api_version).toBe(3);
-    expect(version.features).toContain("spec-v1");
-    expect(version.features).toContain("doc-graph-v1");
-    expect(version.features).toContain("examples-v1");
+    expect(Object.hasOwn(version, "api_version")).toBe(false);
+    expect(version.features).toContain("spec");
+    expect(version.features).toContain("doc-graph");
+    expect(version.features).toContain("examples");
     expect(version.features).not.toContain("legacy-toml");
     expect(version.paths).toEqual({ examples, conventions: join(kit, "conventions") });
     expect(statSync(version.paths!.examples).isDirectory()).toBe(true);
@@ -499,8 +498,8 @@ test("bundle discovery requires both sibling directories and ignores env/cwd dec
     };
     const absent = () => {
       const info = version();
-      expect(info.api_version).toBe(3);
-      expect(info.features).not.toContain("examples-v1");
+      expect(Object.hasOwn(info, "api_version")).toBe(false);
+      expect(info.features).not.toContain("examples");
       expect(Object.hasOwn(info, "paths")).toBe(false);
     };
     absent();
@@ -511,7 +510,7 @@ test("bundle discovery requires both sibling directories and ignores env/cwd dec
     rmSync(join(bundle, "conventions"));
     mkdirSync(join(bundle, "conventions"));
     const present = version();
-    expect(present.features).toContain("examples-v1");
+    expect(present.features).toContain("examples");
     expect(present.paths).toEqual({
       examples: join(bundle, "examples"),
       conventions: join(bundle, "conventions"),
@@ -551,9 +550,9 @@ test("wrapped distribution discovers and navigates its Git-less conventions tree
       return JSON.parse(result.out) as T;
     };
     const version = bundledJson<VersionInfo>("version");
-    expect(version.api_version).toBe(3);
-    expect(version.features).toContain("examples-v1");
-    expect(version.features).toContain("doc-graph-v1");
+    expect(Object.hasOwn(version, "api_version")).toBe(false);
+    expect(version.features).toContain("examples");
+    expect(version.features).toContain("doc-graph");
     expect(version.paths).toEqual({
       examples: join(share, "examples"),
       conventions: join(share, "conventions"),
@@ -653,6 +652,8 @@ test("knowledge-base integrity gate detects broken/escaping links and private ma
     writeIndex("[escape](linked.md)\n");
     expect(check().code).toBe(1);
     rmSync(join(dir, "linked.md"));
+    writeIndex("Matrix workspace discovery");
+    expect(check().err).toContain("private repository or fleet identifier");
     writeIndex("Private alias: CR-7\n");
     const privateMaterial = check();
     expect(privateMaterial.code).toBe(1);

@@ -11,7 +11,7 @@ executable; in a real change, obtain approval before implementing.
 Copy the fixture to a writable Git repository. Refresh the draft's `created`
 timestamp to the current UTC time before its initial commit. Run
 `bun test tests`, `vasco spec check --strict` and `vasco spec status --json`.
-If the CLI reports `doc-graph-v1`, use
+If the CLI reports `doc-graph`, use
 `vasco doc outline specs/architecture/transport.md`,
 `vasco doc show RFC-001 --format=json`, and
 `vasco doc refs adr-a1b2c3` to navigate the contract and its references.

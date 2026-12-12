@@ -76,19 +76,18 @@ declare const VASCO_BUILD_REVISION: string | undefined;
 
 const VERSION = typeof VASCO_BUILD_VERSION === "string" ? VASCO_BUILD_VERSION : "1.0.0-dev";
 const BUILD_REVISION = typeof VASCO_BUILD_REVISION === "string" ? VASCO_BUILD_REVISION : "unknown";
-const API_VERSION = 3;
 const FEATURES = [
   "bun-ts",
   "ts-contracts",
-  "dsl-v1",
+  "dsl",
   "validate",
   "doctor",
   "worktree-print-path",
-  "spec-v1",
-  "cli-schema-v1",
-  "doc-graph-v1",
-  "doc-index-v1",
-  "check-fix-v1",
+  "spec",
+  "cli-schema",
+  "doc-graph",
+  "doc-index",
+  "check-fix",
 ] as const;
 
 // Diagnostics were already emitted; unwind to the stdio drain instead of
@@ -215,7 +214,7 @@ function knowledgeBasePaths(): { examples: string; conventions: string } | undef
 }
 
 function availableFeatures(paths: ReturnType<typeof knowledgeBasePaths>): readonly string[] {
-  return paths ? [...FEATURES, "examples-v1"] : [...FEATURES];
+  return paths ? [...FEATURES, "examples"] : [...FEATURES];
 }
 
 async function handleVersion({ parsed }: CommandInvocation): Promise<number> {
@@ -223,7 +222,6 @@ async function handleVersion({ parsed }: CommandInvocation): Promise<number> {
   const paths = knowledgeBasePaths();
   const info = {
     version: VERSION,
-    api_version: API_VERSION,
     build_revision: BUILD_REVISION,
     runtime: `bun ${Bun.version}`,
     features: availableFeatures(paths),
@@ -233,7 +231,7 @@ async function handleVersion({ parsed }: CommandInvocation): Promise<number> {
     printJson(info);
   } else {
     process.stdout.write(
-      `vasco ${info.version} (API ${info.api_version}, revision ${info.build_revision}, ${info.runtime})\n`,
+      `vasco ${info.version} (revision ${info.build_revision}, ${info.runtime})\n`,
     );
   }
   return 0;
@@ -252,7 +250,6 @@ async function handleDoctor({ root: explicitRoot, parsed }: CommandInvocation): 
 
   const report = {
     version: VERSION,
-    api_version: API_VERSION,
     build_revision: BUILD_REVISION,
     runtime: `bun ${Bun.version}`,
     workspace_root: loaded.root,
@@ -281,7 +278,7 @@ async function handleDoctor({ root: explicitRoot, parsed }: CommandInvocation): 
       "Vasco doctor",
       ["check", "value"],
       [
-        ["version", `${report.version} (API ${report.api_version}, rev ${report.build_revision})`],
+        ["version", `${report.version} (rev ${report.build_revision})`],
         ["runtime", report.runtime],
         ["workspace_root", `${report.workspace_root} (via ${report.workspace_root_source})`],
         ["workspace_main_root", report.workspace_main_root],
@@ -1202,8 +1199,7 @@ const COMMAND_HANDLERS = {
   "spec audit": handleSpec,
   "spec check-anchors": runCheckAnchors,
   "hook pre-tool-use": handleHook,
-  schema: (invocation) =>
-    runSchema(invocation, API_VERSION, availableFeatures(knowledgeBasePaths())),
+  schema: (invocation) => runSchema(invocation, availableFeatures(knowledgeBasePaths())),
   "doc outline": runDoc,
   "doc show": runDoc,
   "doc find": runDoc,

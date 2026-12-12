@@ -100,7 +100,8 @@ commands backed by `src/spec/` and the zero-dependency
 config defines areas and custom change kinds. See the
 [SDD design](design/spec-driven-development.md) for the lifecycle.
 The `spec-migrate` skill handles staged migration from existing documentation.
-API v3 uses `vasco spec` for all specification/change workflows.
+Pin Vasco by revision and check for `spec` in the `features` array of
+`vasco version --format=json` before using these skills.
 
 The default reference material for these skills is the
 [verified examples](../examples/README.md) and [conventions](../conventions/exemplars.md)

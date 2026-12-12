@@ -1391,7 +1391,6 @@ export interface CommandSchema {
 }
 
 export interface CliSchema {
-  readonly api_version: number;
   readonly features: readonly string[];
   readonly global_flags: readonly CommandFlagSpec[];
   readonly exit_codes: typeof EXIT_CODES;
@@ -1415,9 +1414,8 @@ export function describeCommand(command: CommandSpec, parent?: string): CommandS
   };
 }
 
-export function describeCli(apiVersion: number, features: readonly string[]): CliSchema {
+export function describeCli(features: readonly string[]): CliSchema {
   return {
-    api_version: apiVersion,
     features,
     global_flags: GLOBAL_FLAGS,
     exit_codes: EXIT_CODES,

@@ -60,7 +60,8 @@ jobs:
           nix build .#standalone -L
           readelf -l ./result/bin/vasco | grep -F '/lib64/ld-linux-x86-64.so.2'
           ./result/bin/vasco version --format=json | jq -e '
-            .api_version == 3 and
-            (.features | index("spec-v1") != null and index("examples-v1") == null) and
+            (has("api_version") | not) and
+            (["dsl", "spec", "cli-schema", "doc-graph", "doc-index", "check-fix"] - .features == []) and
+            (.features | index("examples") == null) and
             (has("paths") | not)'
           test "$(ls ./result/bin)" = vasco

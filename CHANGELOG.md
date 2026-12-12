@@ -8,6 +8,13 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
 - Renamed Lattice to Vasco. The interim Lattice and Lasso compatibility forms are removed (see Removed).
 
 ### Changed
+- Pin Vasco by revision and check feature names in `vasco version --format=json`.
+  The names are now `dsl`, `spec`, `cli-schema`, `doc-graph`, `doc-index`,
+  `check-fix` and optional `examples`, without `-v1` aliases. Version, doctor
+  and root schema output omit `api_version` and the human API generation.
+  Matrix workspace discovery, the Controller spec-review decoder and workspace
+  wrapper scripts must stop requiring `api_version` and use the new names
+  in the same update that advances their Vasco pin.
 - Every command now answers `--help` and rejects unexpected positional
   arguments; `project sync-index` no longer ignores trailing arguments.
 - `--format` accepts only its declared choices (`table|json`); `yaml` and empty

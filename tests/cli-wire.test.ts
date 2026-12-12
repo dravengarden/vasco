@@ -67,10 +67,10 @@ function sourceField(value: ObjectValue, key: string, full: boolean): void {
 function versionWire(value: unknown): void {
   const response = record(value);
   stringField(response, "version");
-  expect(response.api_version).toBe(3);
+  expect(Object.hasOwn(response, "api_version")).toBe(false);
   stringField(response, "runtime");
   stringField(response, "build_revision");
-  expect(strings(response, "features")).toContain("spec-v1");
+  expect(strings(response, "features")).toContain("spec");
   const paths = record(response.paths);
   stringField(paths, "examples");
   stringField(paths, "conventions");

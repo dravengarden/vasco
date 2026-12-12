@@ -8,7 +8,7 @@ status: current
 
 ## Built-in knowledge base (default)
 
-Run `vasco version --format=json`. With the `examples-v1` feature and
+Run `vasco version --format=json`. With the `examples` feature and
 `paths.examples` / `paths.conventions`, read the reported directories,
 starting with `examples/README.md`. Pick the smallest example matching the
 target's topology and language. These paths are relative to the installed
@@ -75,10 +75,10 @@ packages = [ vasco.packages.${system}.default ];
 Substitute the trusted public upstream owner and a reviewed full Git SHA,
 merge the package into the existing list, and commit the updated
 `flake.lock`. A complete minimal wrapper is in the installed
-`examples/README.md`. Check the pinned CLI's API and features before use.
+`examples/README.md`. Pin Vasco by revision and check feature names before use.
 
 Use the documentation reader to audit a brownfield repo before changing
-it. With `doc-graph-v1`, `vasco doc find --scope=docs` inventories
+it. With `doc-graph`, `vasco doc find --scope=docs` inventories
 ordinary Markdown, and `doc outline`, `doc show`, and `doc refs` give
 source locations and reference context without requiring `spec init`.
 Obtain approval of the migration plan before scaffolding or moving docs.

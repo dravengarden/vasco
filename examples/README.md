@@ -70,15 +70,16 @@ Replace `OWNER` and `REVISION` with the trusted public Vasco source owner
 and reviewed full Git commit SHA. Keep the existing nixpkgs pin, add the
 package to the existing shell rather than creating a parallel shell, and
 commit the updated `flake.lock` from `nix flake lock`. Check
-`nix develop -c vasco version --format=json` for API 3 and the features
-you need. The wrapped package includes the examples and conventions; the
-standalone executable may not. The fixture shell wrappers above remain
+`nix develop -c vasco version --format=json` for the feature names
+you need, such as `spec` and `doc-graph`. The wrapped package includes the
+examples and conventions. The standalone executable may not.
+The fixture shell wrappers above remain
 independent of this optional input.
 
 ## Progressive adoption of specs
 
 Before creating specs in a brownfield repository, inventory the current
-docs with `vasco doc find --scope=docs` (feature `doc-graph-v1`), then use
+docs with `vasco doc find --scope=docs` (feature `doc-graph`), then use
 `doc outline`, `doc show` and `doc refs` to locate and preserve references.
 Keep runbooks, tutorials and setup guides in docs. Migrate only contracts
 and enduring decisions, checked against the code and actual tests.

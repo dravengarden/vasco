@@ -22,6 +22,11 @@
         version = "1.0.0";
         revision = self.shortRev or self.dirtyShortRev or "dirty";
 
+        discoveryCheck = ''
+          (has("api_version") | not) and
+          (["dsl", "spec", "cli-schema", "doc-graph", "doc-index", "check-fix"] - .features == [])
+        '';
+
         vascoSrc = pkgs.lib.cleanSourceWith {
           src = ./.;
           filter =
@@ -90,9 +95,8 @@
           installCheckPhase = ''
             runHook preInstallCheck
             "$out/bin/vasco" version --format=json | jq -e --arg share "$out/share/vasco" '
-              .api_version == 3 and
-              (.features | index("spec-v1") != null) and
-              (.features | index("examples-v1") != null) and
+              ${discoveryCheck} and
+              (.features | index("examples") != null) and
               .paths.examples == ($share + "/examples") and
               .paths.conventions == ($share + "/conventions")
             ' >/dev/null
@@ -112,7 +116,7 @@
             printf 'VASCO_ROOT=/tmp/hostile\n' > "$probe_dir/.env"
             (
               cd "$probe_dir"
-              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/vasco" version --format=json | grep -F '"api_version": 3' >/dev/null
+              BUN_OPTIONS="--preload=./pwn.ts" "$out/bin/vasco" version --format=json | jq -e '${discoveryCheck}' >/dev/null
             )
             rm -rf "$probe_dir"
             runHook postInstallCheck
@@ -161,8 +165,15 @@
           '';
 
           doInstallCheck = true;
+          nativeInstallCheckInputs = [ pkgs.jq ];
           installCheckPhase = ''
             runHook preInstallCheck
+            # Run the portable ELF in the sandbox without changing its interpreter.
+            ${pkgs.stdenv.cc.bintools.dynamicLinker} "$out/bin/vasco" version --format=json | jq -e '
+              ${discoveryCheck} and
+              (.features | index("examples") == null) and
+              (has("paths") | not)
+            ' >/dev/null
             ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/lib64/ld-linux-x86-64.so.2' >/dev/null
             if ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/nix/store/' >/dev/null; then
               echo "ERROR: standalone ELF references /nix/store interpreter" >&2

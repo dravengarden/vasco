@@ -37,7 +37,9 @@ const legacyRootEnvironment =
 // Preserve existing regression inputs, not entire files or diagnostic categories.
 // These fixtures deliberately exercise legacy identifiers, aliases and host paths.
 const legacyAliasFixture = /\(CR-13\)|"CR-13"/g;
-const testFixtures = new Map([
+const hygieneExceptions = new Map([
+  // Name the affected downstream consumer only in the release migration note.
+  ["CHANGELOG.md", [/^  Matrix workspace discovery, the Controller spec-review decoder/m]],
   [
     "tests/dsl.test.ts",
     [
@@ -48,7 +50,11 @@ const testFixtures = new Map([
   ],
   [
     "tests/examples.test.ts",
-    [/^  "(?:COLUMBUS|LATTICE|LASSO)_ROOT",$/gm, /"Private alias: CR-7\\n"/g],
+    [
+      /^  "(?:COLUMBUS|LATTICE|LASSO)_ROOT",$/gm,
+      /"Matrix workspace discovery"/,
+      /"Private alias: CR-7\\n"/g,
+    ],
   ],
   ["tests/spec-cli.test.ts", [legacyAliasFixture]],
   ["tests/workspace-and-cli.test.ts", [legacyRootEnvironment]],
@@ -77,7 +83,7 @@ function checkHygiene(file, source) {
   if (path === "src/core/root.ts" || path === "src/core/worktree.ts") {
     source = source.replace(legacyRootEnvironment, "");
   }
-  for (const fixture of testFixtures.get(path) ?? []) {
+  for (const fixture of hygieneExceptions.get(path) ?? []) {
     source = source.replace(fixture, "");
   }
   if (path === "scripts/check-conventions.mjs") {
@@ -85,7 +91,7 @@ function checkHygiene(file, source) {
     const definitions = new Set([
       ...forbidden.map(([, pattern]) => pattern),
       legacyRootEnvironment,
-      ...[...testFixtures.values()].flat(),
+      ...[...hygieneExceptions.values()].flat(),
     ]);
     for (const pattern of definitions) source = source.replace(pattern.toString(), "");
   }

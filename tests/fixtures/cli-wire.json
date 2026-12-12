@@ -13,22 +13,21 @@
           "stdout": {
             "json": {
               "version": "1.0.0-dev",
-              "api_version": 3,
               "build_revision": "unknown",
               "runtime": "bun 1.4.5",
               "features": [
                 "bun-ts",
                 "ts-contracts",
-                "dsl-v1",
+                "dsl",
                 "validate",
                 "doctor",
                 "worktree-print-path",
-                "spec-v1",
-                "cli-schema-v1",
-                "doc-graph-v1",
-                "doc-index-v1",
-                "check-fix-v1",
-                "examples-v1"
+                "spec",
+                "cli-schema",
+                "doc-graph",
+                "doc-index",
+                "check-fix",
+                "examples"
               ],
               "paths": {
                 "examples": "$SOURCE/examples",

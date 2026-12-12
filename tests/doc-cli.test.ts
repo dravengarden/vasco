@@ -151,8 +151,8 @@ describe("read-only doc CLI", () => {
       const version = sandbox.invoke({ argv: ["version", "--format=json"] });
       expect(version.code).toBe(0);
       const info = record(JSON.parse(version.stdout));
-      expect(info.api_version).toBe(3);
-      expect(info.features as string[]).toContain("doc-graph-v1");
+      expect(Object.hasOwn(info, "api_version")).toBe(false);
+      expect(info.features as string[]).toContain("doc-graph");
 
       const schema = sandbox.invoke({ argv: ["schema", "doc"] });
       expect(schema.code).toBe(0);
