@@ -923,3 +923,170 @@ test("live audit prints informational area inventory in JSON and human output", 
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("compact status preserves digests and selects one active change", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-compact-"));
+  try {
+    initRepo(root);
+    for (let i = 0; i < 44; i++) write(root, `specs/domains/file-${i}.md`, "# Contract\n");
+    expect(JSON.parse(ok(root, "status", "--summary", "--json"))).toEqual({
+      status: [],
+      diagnostics: [],
+    });
+    const first = expectChangeJson(
+      root,
+      ["new", "first", "--kind=bug", "--ref=peer:adr-abc123"],
+      false,
+    );
+    ok(root, "new", "second", "--kind=bug");
+    const ordinary = JSON.parse(ok(root, "status", "--json")) as EvalBundleResult;
+    expect(ordinary.index.livingSpecs.length).toBe(44);
+    expect(ordinary.status.length).toBe(2);
+    expect(JSON.parse(ok(root, "status", "--summary", "--format=json"))).toEqual({
+      status: ordinary.status,
+      diagnostics: ordinary.diagnostics,
+    });
+    const row = ordinary.status.find((change) => change.id === first.meta.id);
+    expect(row?.digest).toBe(first.digest);
+    expect(row?.refStates).toEqual([{ ref: "peer:adr-abc123", state: "unchecked" }]);
+    expect(JSON.parse(ok(root, "status", first.meta.id, "--json"))).toEqual({
+      status: [row],
+      diagnostics: ordinary.diagnostics,
+    });
+    for (const id of ["missing", "chg-000000"]) {
+      const missing = invoke(root, ["spec", "status", id, "--json"]);
+      expect(missing.code).toBe(1);
+      expect(JSON.parse(missing.out)[0].code).toBe("CHANGE_NOT_FOUND");
+    }
+    for (const args of [
+      [first.meta.id],
+      [first.meta.id, "--summary", "--json"],
+      ["--summary", "--json", "--include-text"],
+      ["a", "b", "--json"],
+    ])
+      expect(invoke(root, ["spec", "status", ...args]).code).toBe(2);
+    write(root, "specs/domains/bad.md", "### req-abc123: Bad\n- Verified-by: test:lost\n");
+    const selected = invoke(root, ["spec", "status", first.meta.id, "--json"]);
+    expect(selected.code).toBe(1);
+    expect(JSON.parse(selected.out).diagnostics).toEqual(
+      JSON.parse(invoke(root, ["spec", "status", "--json"]).out).diagnostics,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("diagnostics only preserves check decisions and validates before repair", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-compact-"));
+  try {
+    initRepo(root);
+    const file = "specs/domains/test.md";
+    const original = "### req-ab12cd: Verify\n- Verified-by: test:old.rs::works\n";
+    write(root, file, original);
+    write(root, "src/new.rs", "#[test] fn works() {}");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Seed");
+    const check = (...args: string[]) => invoke(root, ["spec", "check", "--strict", ...args]);
+    for (const flags of [[], ["--allow-warning=RELOCATED_TEST_ANCHOR"]]) {
+      const full = check("--json", ...flags);
+      const { ok: passed, diagnostics, anchorFixes, fixedAnchors } = JSON.parse(full.out);
+      const result = check("--format=json", "--diagnostics-only", ...flags);
+      expect(result.code).toBe(full.code);
+      expect(result.code).toBe(flags.length ? 0 : 1);
+      expect(JSON.parse(result.out)).toEqual({
+        ok: passed,
+        diagnostics,
+        anchorFixes,
+        fixedAnchors,
+      });
+    }
+    for (const flags of [
+      ["--diagnostics-only"],
+      ["--diagnostics-only", "--json", "--include-text"],
+      ["--json", "--summary"],
+    ]) {
+      expect(check("--fix-anchors", ...flags).code).toBe(2);
+      expect(readFileSync(join(root, file), "utf8")).toBe(original);
+    }
+    const fixed = check("--fix-anchors", "--json", "--diagnostics-only");
+    expect(fixed.code).toBe(0);
+    expect(JSON.parse(fixed.out).fixedAnchors.length).toBe(1);
+    expect(JSON.parse(fixed.out).diagnostics).toEqual([]);
+    expect(readFileSync(join(root, file), "utf8")).toBe(original.replace("old.rs", "src/new.rs"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+function bytes(value: unknown) {
+  return JSON.stringify(value, null, 2) + "\n";
+}
+
+test("audit summary preserves coverage and signed headroom without wire drift", async () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-compact-"));
+  try {
+    const bundle = { files: { "specs/domains/a.md": "# A\n" } };
+
+    expect(invoke(root, ["spec", "eval-bundle", "--stdin"], JSON.stringify(bundle)).out).toBe(
+      bytes(evalBundle(bundle)),
+    );
+    initRepo(root);
+    const path = "specs/domains/a.md";
+    write(root, path, "# A\n");
+    const summary = () => JSON.parse(ok(root, "audit", "--summary", "--json"));
+    expect(summary()).toEqual({
+      diagnostics: [],
+      headroom: [{ path, remainingLines: 299, remainingReqs: 25 }],
+    });
+    const full = await auditSpecs(root);
+    expect(ok(root, "audit", "--json", "--include-text")).toBe(bytes(full));
+    expect(ok(root, "audit", "--json")).toBe(
+      bytes({
+        evaluation: {
+          index: {
+            config: { version: 1 },
+            livingSpecs: [
+              { path, title: "A", areas: ["domains"], lineCount: 1, anchors: [], requirements: [] },
+            ],
+            changes: [],
+          },
+          status: [],
+          diagnostics: [],
+          digests: {},
+          anchorFixes: [],
+        },
+        diagnostics: [],
+      }),
+    );
+    const area = { paths: ["src/**"], specs: [path] };
+    writeConfig(root, {
+      version: 1,
+      areas: { a: area, b: area },
+      bloatLimits: { maxLines: 2, maxReqs: 1 },
+    });
+    for (let i = 0; i < 101; i++) {
+      write(root, `src/${i}.ts`, "");
+      write(root, `group-${i}/file.ts`, "");
+    }
+    git(root, "add", ".");
+    for (const n of [0, 1, 2]) {
+      write(
+        root,
+        path,
+        "# A\n" + ["### req-abc123: One\n", "### req-abc124: Two\n"].slice(0, n).join(""),
+      );
+      const { evaluation, ...coverage } = JSON.parse(ok(root, "audit", "--format=json"));
+      expect(evaluation.index.livingSpecs.length).toBe(1);
+      expect(coverage.overlappingFiles.length).toBe(100);
+      expect(coverage.uncoveredAreas.length).toBe(100);
+      expect(coverage.uncoveredSummary.totalFiles).toBe(101);
+      expect(summary()).toEqual({
+        ...coverage,
+        headroom: [{ path, remainingLines: 1 - n, remainingReqs: 1 - n }],
+      });
+    }
+    expect(invoke(root, ["spec", "audit", "--summary"]).code).toBe(2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

@@ -967,10 +967,22 @@ async function handleSpec({
     return invalid("--allow-warning requires a known spec-check warning code per occurrence.");
   const format =
     booleans.json || strings.format === "json" || sub === "eval-bundle" ? "json" : "table";
-  const output = <T extends SpecCliResult>(result: T, table: (result: T) => void): number => {
+  const selectChange = sub === "status" && positionals.length === 1;
+  const project = selectChange || booleans.summary || booleans["diagnostics-only"];
+  if (project && (format !== "json" || booleans["include-text"]))
+    return invalid("Compact output requires JSON without --include-text.");
+  if (selectChange && booleans.summary) return invalid("Choose a change ID or --summary.");
+  const output = <T extends SpecCliResult>(
+    result: T,
+    table: (result: T) => void,
+    projection?: (result: T) => object,
+  ): number => {
     const diagnostics = "diagnostics" in result ? result.diagnostics : [];
-    if (format === "json") printJson(booleans["include-text"] ? result : compactSpecOutput(result));
-    else {
+    if (format === "json") {
+      if (project && projection)
+        printJson({ ...projection(result), advisories: result.advisories });
+      else printJson(booleans["include-text"] ? result : compactSpecOutput(result));
+    } else {
       table(result);
       if (diagnostics.length) printDiagnostics(diagnostics, format);
       printAdvisories(result.advisories);
@@ -1033,7 +1045,24 @@ async function handleSpec({
           ),
         );
       case "status":
-        return output(await spec.specStatus(root, base), ({ status }) => printSpecStatus(status));
+        return output(
+          await spec.specStatus(root, base),
+          ({ status }) => printSpecStatus(status),
+          ({ status, diagnostics }) => {
+            if (!selectChange) return { status, diagnostics };
+            const matches = status.filter((row) => row.id === id);
+            if (matches.length !== 1)
+              throw new spec.SpecOperationError([
+                createDiagnostic({
+                  code: "CHANGE_NOT_FOUND",
+                  file: "specs/changes",
+                  message: `Expected one active change with ID ${id}.`,
+                  fix: "Use a unique chg-<6char> from vasco spec index.",
+                }),
+              ]);
+            return { status: matches, diagnostics };
+          },
+        );
       case "approve":
         return output(
           await spec.approveSpec(root, id, {
@@ -1085,6 +1114,12 @@ async function handleSpec({
               result.ok,
               result.fixedAnchors.length,
             ),
+          ({ ok, diagnostics, anchorFixes, fixedAnchors }) => ({
+            ok,
+            diagnostics,
+            anchorFixes,
+            fixedAnchors,
+          }),
         );
       case "check-diff":
         return output(await spec.checkDiff(root, id), (result) =>
@@ -1122,6 +1157,17 @@ async function handleSpec({
               for (const row of result.uncoveredAreas ?? [])
                 process.stdout.write(`  ${row.directory}: ${row.fileCount}\n`);
             }
+          },
+          ({ evaluation: { index }, ...findings }) => {
+            const limits = index.config.bloatLimits;
+            return {
+              ...findings,
+              headroom: index.livingSpecs.map((file) => ({
+                path: file.path,
+                remainingLines: (limits?.maxLines ?? 300) - file.lineCount,
+                remainingReqs: (limits?.maxReqs ?? 25) - file.requirements.length,
+              })),
+            };
           },
         );
       }

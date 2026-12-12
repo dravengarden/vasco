@@ -129,6 +129,12 @@ const specTextOutputFlags = [
     description: "Include raw Markdown and metadata source in JSON",
   },
 ] as const satisfies readonly CommandFlagSpec[];
+const summaryFlag = {
+  name: "summary",
+  type: "boolean",
+  default: false,
+  description: "Return compact JSON without the index (requires JSON, excludes --include-text)",
+} as const satisfies CommandFlagSpec;
 const specWorkspaceFlag = {
   name: "workspace",
   type: "string",
@@ -623,8 +629,12 @@ export const COMMANDS = [
         summary: "Report active change package states",
         mutates: false,
         confirmation: "none",
-        args: [],
-        flags: [specBaseFlag, ...specTextOutputFlags, specWorkspaceFlag],
+        args: [
+          { ...changeId, required: false, description: "Select one active change (JSON only)" },
+        ],
+        flags: [specBaseFlag, ...specTextOutputFlags, specWorkspaceFlag, summaryFlag],
+        notes:
+          "An optional change ID selects one row in compact JSON. Omit --summary and --include-text with an ID.",
         exitCodes: EXIT_CODES,
         help: "flags",
       },
@@ -714,6 +724,13 @@ export const COMMANDS = [
           { name: "strict", type: "boolean", description: "Fail on warnings" },
           { name: "fix-anchors", type: "boolean", description: "Repair relocated anchors" },
           ...specTextOutputFlags,
+          {
+            name: "diagnostics-only",
+            type: "boolean",
+            default: false,
+            description:
+              "Return only JSON findings, anchor fixes and ok (requires JSON, excludes --include-text)",
+          },
           requireSpecsFlag,
           specWorkspaceFlag,
           {
@@ -762,7 +779,8 @@ export const COMMANDS = [
         mutates: false,
         confirmation: "none",
         args: [],
-        flags: specTextOutputFlags,
+        flags: [...specTextOutputFlags, summaryFlag],
+        notes: "--summary includes coverage and signed per-file headroom against L1 limits.",
         exitCodes: EXIT_CODES,
         help: "flags",
       },
