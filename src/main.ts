@@ -7,6 +7,7 @@ import process from "node:process";
 import {
   createDiagnostic,
   didYouMean,
+  formatDiagnosticsText,
   hasDiagnosticErrors,
   lintContractJsdoc,
   type Diagnostic,
@@ -926,6 +927,36 @@ function printSpecCheck(
   });
 }
 
+function closeLocation({ path, line, endLine }: spec.CloseLocation) {
+  return `${path}:${line}-${endLine}`;
+}
+
+function printClosePreview(preview: spec.ClosePreview): void {
+  printSpecFields("Close preview", {
+    id: preview.id,
+    checkpointCommit: preview.checkpointCommit,
+    ok: preview.ok,
+  });
+  printTable(
+    "Mappings",
+    ["reqId", "operation", "source", "destination", "integrated"],
+    preview.mappings.map((row) => [
+      row.reqId,
+      row.operation,
+      closeLocation(row.source),
+      closeLocation(row.destination),
+      String(row.integrated),
+    ]),
+  );
+  for (const file of preview.files)
+    process.stdout.write(`\n${file.action} ${file.path}\n${file.diff}`);
+  for (const key of ["preExisting", "resulting", "blockers"] as const) {
+    const findings = preview[key];
+    process.stdout.write(`\n${key} (${findings.length})\n`);
+    if (findings.length) process.stdout.write(formatDiagnosticsText(findings) + "\n");
+  }
+}
+
 async function handleSpec({
   root: explicitRoot,
   command,
@@ -967,6 +998,8 @@ async function handleSpec({
     return invalid("--allow-warning requires a known spec-check warning code per occurrence.");
   const format =
     booleans.json || strings.format === "json" || sub === "eval-bundle" ? "json" : "table";
+  if (booleans["dry-run"] && parsed.explicitBooleans.has("apply") && !booleans.apply)
+    return invalid("--dry-run cannot be combined with an explicitly disabled --apply.");
   const selectChange = sub === "status" && positionals.length === 1;
   const project = selectChange || booleans.summary || booleans["diagnostics-only"];
   if (project && (format !== "json" || booleans["include-text"]))
@@ -1074,6 +1107,15 @@ async function handleSpec({
       case "amend":
         return output(spec.amendSpec(root, id, { reason: strings.reason ?? "" }), printSpecChange);
       case "close":
+        if (booleans["dry-run"]) {
+          const preview = await spec.previewClose(root, id, {
+            ...base,
+            allowOpenRefs: booleans["allow-open-refs"] === true,
+          });
+          if (format === "json") printJson(preview);
+          else printClosePreview(preview);
+          return preview.ok ? 0 : 1;
+        }
         return output(
           await spec.closeSpec(root, id, {
             ...base,

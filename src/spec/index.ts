@@ -1,5 +1,6 @@
 // Public SDD core for the CLI adapter and the pure bundle entrypoint.
 export * from "./model.ts";
+export type { ClosePreview, CloseLocation } from "./close-preview.ts";
 export {
   canonicalSpecDigest,
   canonicalRequirementHash,
@@ -67,6 +68,7 @@ export {
   approveSpec,
   amendSpec,
   closeSpec,
+  previewClose,
   specHistory,
   auditSpecs,
   renderSpecChange,

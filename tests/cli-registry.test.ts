@@ -61,7 +61,13 @@ const EXPECTED = [
   ["spec status", false, "none", "?chg-id", "base " + specText + " workspace summary"],
   ["spec approve", true, "none", "chg-id", "digest by " + specText],
   ["spec amend", true, "none", "chg-id", "reason " + specText],
-  ["spec close", true, "none", "chg-id", "apply " + specOutput + " workspace allow-open-refs"],
+  [
+    "spec close",
+    true,
+    "none",
+    "chg-id",
+    "dry-run apply " + specOutput + " workspace allow-open-refs",
+  ],
   ["spec history", false, "none", "chg-id", specText],
   [
     "spec check",

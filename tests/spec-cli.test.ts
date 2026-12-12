@@ -17,6 +17,7 @@ import {
   type SpecContextResult,
   type SpecBundle,
   type CloseSpecResult,
+  type ClosePreview,
 } from "../src/spec/index.ts";
 
 const entry = resolve("src/main.ts");
@@ -198,6 +199,7 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
     expect(typo.err).toContain("--strict");
     expect(invoke(root, ["spec", "index", "--format=yaml"]).code).toBe(2);
     expect(invoke(root, ["spec", "index"]).code).toBe(1);
+    expect(invoke(root, ["spec", "close", "chg-abc123", "--dry-run", "--no-apply"]).code).toBe(2);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -1086,6 +1088,128 @@ test("audit summary preserves coverage and signed headroom without wire drift", 
       });
     }
     expect(invoke(root, ["spec", "audit", "--summary"]).code).toBe(2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("close dry run separates destination links renamed anchors and bloat from blockers", async () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-preview-"));
+  try {
+    initRepo(root);
+    const target = "specs/domains/live.md";
+    const tests = [1, 2, 3, 4];
+    const declarations = (prefix: string) =>
+      tests.map((n) => `test("${prefix}${n}",()=>{});\n`).join("");
+    const anchors = tests.map((n) => `- Verified-by: test:proof.test.ts::old${n}\n`).join("");
+    writeConfig(root, { version: 1, bloatLimits: { maxLines: 10, maxReqs: 2 } });
+    write(
+      root,
+      target,
+      `# Live\n### req-123456: Old\n${anchors}\n### req-234567: Retained\n- Verified-by: test:proof.test.ts::keep\n`,
+    );
+    write(root, "proof.test.ts", declarations("old") + 'test("keep",()=>{});\n');
+    write(root, "README.md", "[unrelated](missing.md)\n");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Seed");
+    const draft = expectChangeJson(root, ["new", "rename", "--kind=feature"], true);
+    const id = draft.meta.id;
+    const delta = expectChangeJson(root, ["delta-init", id, "req-123456"], true);
+    write(root, draft.dir + "/proof.md", "# Proof\n");
+    write(
+      root,
+      draft.markdownPath,
+      delta.text
+        .replaceAll("::old", "::new")
+        .replace(
+          anchors.replaceAll("::old", "::new"),
+          anchors.replaceAll("::old", "::new") +
+            "\n[local](proof.md#proof)\n" +
+            "More detail.\n".repeat(14),
+        ),
+    );
+    write(root, "incoming.md", `[old](${draft.markdownPath})\n[bad fragment](${target}#unknown)\n`);
+    const change = indexSpecs(root).index.changes[0]!;
+    expect(change.text).toContain("proof.md#proof");
+    ok(root, "approve", id, "--digest=" + change.digest, "--by=Fixture");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Checkpoint");
+    // The four retired identities are obsolete only in the replaced block.
+    write(root, "proof.test.ts", declarations("new"));
+    const dry = (...flags: string[]) => invoke(root, ["spec", "close", id, "--dry-run", ...flags]);
+    for (const flag of ["--apply=false", "--apply=0", "--no-apply"]) expect(dry(flag).code).toBe(2);
+    const blocked = dry("--json");
+    expect(blocked.code).toBe(1);
+    const plan = JSON.parse(blocked.out) as ClosePreview;
+    expect(plan.ok).toBe(false);
+    expect(plan.blockers.map((d) => d.code)).toEqual(["MISSING_TEST_ANCHOR"]);
+    expect(plan.resulting.filter((d) => d.code === "MISSING_TEST_ANCHOR")).toEqual([
+      ...plan.blockers,
+    ]);
+    expect(plan.files.find((f) => f.path === target)?.diff).toContain("::new4");
+    const rejected = invoke(root, ["spec", "close", id, "--apply", "--json"]);
+    expect(rejected.code).toBe(1);
+    expect(
+      JSON.parse(rejected.out).filter((d: { severity: string }) => d.severity === "error"),
+    ).toEqual([...plan.blockers]);
+
+    write(root, "proof.test.ts", declarations("new") + 'test("keep",()=>{});\n');
+    const independent = async () => {
+      const { diagnostics } = await auditSpecs(root);
+      const docs = JSON.parse(invoke(root, ["check", "--only=doc", "--format=json"]).out);
+      return [
+        ...diagnostics.filter((d) => d.code.endsWith("_ANCHOR")),
+        ...diagnostics.filter((d) => d.code.endsWith("_BLOAT")),
+        ...docs.diagnostics.filter((d: { code: string }) => d.code.startsWith("DOC_BROKEN_")),
+      ];
+    };
+    const before = await independent();
+    const json = dry("--json");
+    expect(json.code).toBe(0);
+    expect(dry("--apply", "--format=json").out).toBe(json.out);
+    const preview = JSON.parse(json.out) as ClosePreview;
+    expect(Object.keys(preview)).toEqual([
+      "id",
+      "checkpointCommit",
+      "ok",
+      "mappings",
+      "files",
+      "preExisting",
+      "resulting",
+      "blockers",
+    ]);
+    expect(preview.ok).toBe(true);
+    expect(preview.blockers).toEqual([]);
+    expect(preview.preExisting).toEqual(before);
+    expect(preview.preExisting.filter((d) => d.code === "MISSING_TEST_ANCHOR").length).toBe(4);
+    expect(preview.preExisting.some((d) => d.file === draft.markdownPath)).toBe(false);
+    const human = dry();
+    expect(human.code).toBe(0);
+    for (const value of [
+      id,
+      preview.checkpointCommit,
+      "req-123456",
+      "preExisting",
+      "resulting",
+      "blockers",
+      "DOC_BROKEN_LINK",
+      "MISSING_TEST_ANCHOR",
+      ...preview.files.map((f) => f.diff),
+    ])
+      expect(human.out).toContain(value);
+    const closed = JSON.parse(ok(root, "close", id, "--apply", "--json")) as CloseSpecResult;
+    expect(closed.checkpointCommit).toBe(preview.checkpointCommit);
+    expect(preview.resulting).toEqual(await independent());
+    expect(preview.resulting.filter((d) => d.file === target).map((d) => d.code)).toEqual([
+      "SPEC_L1_BLOAT",
+      "SPEC_L2_BLOAT",
+      "DOC_BROKEN_LINK",
+    ]);
+    expect(
+      preview.resulting.some((d) => d.file === "incoming.md" && d.code === "DOC_BROKEN_LINK"),
+    ).toBe(true);
+    expect(preview.resulting.some((d) => d.file === "README.md")).toBe(true);
+    expect(preview.resulting.some((d) => d.code === "MISSING_TEST_ANCHOR")).toBe(false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -24,6 +24,7 @@ export function isHelpFlag(arg: string): boolean {
 
 export interface ParsedArgs {
   readonly positionals: readonly string[];
+  readonly explicitBooleans: ReadonlySet<string>;
   readonly booleans: Readonly<Record<string, boolean>>;
   readonly strings: Readonly<Record<string, string>>;
   readonly lists: Readonly<Record<string, readonly string[]>>;
@@ -42,6 +43,7 @@ export function parseFlags(
 ): ParseArgsResult {
   const byName = new Map<string, FlagSpec>();
   const allowedNames: string[] = [];
+  const explicitBooleans = new Set<string>();
   const booleans: Record<string, boolean> = {};
   const strings: Record<string, string> = {};
   const lists: Record<string, string[]> = {};
@@ -80,6 +82,7 @@ export function parseFlags(
         const posName = rawName.slice(3);
         const spec = byName.get(posName);
         if (spec !== undefined && spec.type === "boolean") {
+          explicitBooleans.add(posName);
           booleans[posName] = false;
           continue;
         }
@@ -107,6 +110,7 @@ export function parseFlags(
       }
 
       if (spec.type === "boolean") {
+        explicitBooleans.add(spec.name);
         if (inlineVal === undefined) {
           booleans[spec.name] = true;
         } else if (inlineVal === "true" || inlineVal === "1") {
@@ -188,6 +192,7 @@ export function parseFlags(
     parsed: {
       positionals,
       booleans,
+      explicitBooleans,
       strings,
       lists,
       helpRequested,

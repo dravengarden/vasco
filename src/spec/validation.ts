@@ -221,6 +221,18 @@ function validateRefs(
   return diagnostics;
 }
 
+export function auditBloat(spec: LivingSpec, config: SpecIndex["config"]): Diagnostic | undefined {
+  const { maxLines = 300, maxReqs = 25 } = config.bloatLimits ?? {};
+  if (spec.lineCount <= maxLines * 2 && spec.requirements.length <= maxReqs * 2) return undefined;
+  return createDiagnostic({
+    code: "SPEC_L2_BLOAT",
+    severity: "warning",
+    file: spec.path,
+    message: "Living Spec exceeds twice its L1 bloat threshold.",
+    fix: "Split the spec into focused modules and preserve requirement IDs.",
+  });
+}
+
 export function validateLivingSpecs(index: SpecIndex, live: RequirementsById): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   for (const [id, requirements] of live) {

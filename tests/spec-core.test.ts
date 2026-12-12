@@ -5,6 +5,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -34,6 +35,7 @@ import {
   checkDiff,
   checkSpecs,
   closeSpec,
+  previewClose,
   computeDigest,
   context,
   contextForIndex,
@@ -2475,5 +2477,159 @@ test("live audit area inventory is sorted, capped, distinct, and informational",
     expect(noAreas.overlappingFiles).toBe(undefined);
     expect(noAreas.uncoveredAreas).toBe(undefined);
     expect(noAreas.uncoveredSummary).toBe(undefined);
+  });
+});
+
+test("close preview matches apply placement and patch on identical input", async () => {
+  await withRepo(async (root) => {
+    seed(root);
+    write(root, TARGET, OLD + "\n### req-123456: Remove\nGone.");
+    write(root, SPEC_MAP, `# Map\r\n\r\n${AUTO_INDEX_START}\r\n${AUTO_INDEX_END}\r\n`);
+    commit(root, "Baseline");
+    const draft = await newSpec(root, "placement", { kind: "feature", now: CREATED });
+    const id = draft.meta.id;
+    await deltaInit(root, id, [REQ]);
+    const removal = await deltaInit(root, id, ["req-123456"], { operation: "REMOVED" });
+    write(
+      root,
+      draft.markdownPath,
+      removal.text.replace("Old contract.", "New contract.").replace(" (CR-13)", "") +
+        "\n### ADDED req-234567: Added\nMore.\n",
+    );
+    write(root, draft.dir + "/notes.txt", "no newline");
+    write(root, draft.dir + "/empty.txt", "");
+    await approveFixture(root, id);
+    const checkpoint = commit(root, "Checkpoint");
+    const preview = await previewClose(root, id, { now: CREATED });
+    expect(preview.ok).toBe(true);
+    expect(preview.checkpointCommit).toBe(checkpoint);
+    expect(preview.mappings.map((m) => [m.operation, m.destination.path, m.integrated])).toEqual([
+      ["MODIFIED", TARGET, false],
+      ["REMOVED", TARGET, false],
+      ["ADDED", TARGET, false],
+    ]);
+    expect(preview.mappings[1]?.destination).toEqual({ path: TARGET, line: 6, endLine: 7 });
+    expect(preview.files.map((f) => f.path)).toEqual(
+      [
+        TARGET,
+        SPEC_MAP,
+        draft.markdownPath,
+        draft.metadataPath,
+        draft.dir + "/notes.txt",
+        draft.dir + "/empty.txt",
+      ].toSorted(),
+    );
+    const patch = preview.files.map((f) => f.diff).join("");
+    expect(patch).toContain("\\ No newline at end of file");
+    await withRepo(async (twin) => {
+      git(twin, "fetch", root, "HEAD");
+      git(twin, "checkout", "--detach", checkpoint);
+      const applied = Bun.spawnSync(["git", "-C", twin, "apply", "--whitespace=nowarn", "-"], {
+        stdin: new TextEncoder().encode(patch),
+        stdout: "pipe",
+        stderr: "pipe",
+      });
+      if (applied.exitCode !== 0) throw new Error(applied.stderr.toString() + "\n" + patch);
+      const closed = await closeSpec(root, id, { apply: true, now: CREATED });
+      expect(closed.appliedPaths.toSorted()).toEqual([TARGET, SPEC_MAP].toSorted());
+      expect(git(root, "diff", "--cached", "--name-only").split("\n")).toEqual(
+        preview.files.filter((f) => f.action === "delete").map((f) => f.path),
+      );
+      for (const { action, path } of preview.files) {
+        if (action === "modify") expect(read(twin, path)).toBe(read(root, path));
+        else for (const dir of [root, twin]) expect(existsSync(join(dir, path))).toBe(false);
+      }
+      const living = parseLivingSpec(TARGET, read(root, TARGET)).spec;
+      expect(living.requirements[0]?.legacyAlias).toBe("CR-13");
+      for (const req of living.requirements)
+        expect(preview.mappings.find((m) => m.reqId === req.id)?.destination).toEqual({
+          path: TARGET,
+          line: req.line,
+          endLine: req.endLine,
+        });
+    });
+  });
+  await withRepo(async (root) => {
+    seed(root);
+    write(root, RELATED_TARGET, "# Other\n");
+    const draft = await newSpec(root, "multiple", {
+      kind: "feature",
+      targets: [TARGET, RELATED_TARGET],
+      now: CREATED,
+    });
+    const id = draft.meta.id;
+    write(root, draft.markdownPath, "### ADDED req-234567: Added\nMore.\n");
+    await approveFixture(root, id);
+    commit(root, "Checkpoint");
+    await expect(previewClose(root, id)).rejects.toThrow("AMBIGUOUS_DELTA_TARGET");
+    await expect(closeSpec(root, id, { apply: true })).rejects.toThrow("AMBIGUOUS_DELTA_TARGET");
+    write(root, RELATED_TARGET, "# Other\n\n### req-234567: Added\nMore.\n");
+    const preview = await previewClose(root, id);
+    expect(preview.mappings[0]?.destination.path).toBe(RELATED_TARGET);
+    expect(preview.mappings[0]?.integrated).toBe(true);
+    expect(preview.files.some((f) => f.path === RELATED_TARGET)).toBe(false);
+    expect((await closeSpec(root, id, { apply: true })).appliedPaths.includes(RELATED_TARGET)).toBe(
+      false,
+    );
+  });
+});
+
+// Include directory timestamps and inodes to detect temporary creations and
+// write-then-restore, plus every file byte and mode including the raw Git data.
+function repositorySnapshot(root: string): unknown[] {
+  const entries: unknown[] = [];
+  function visit(path: string) {
+    const stat = lstatSync(path);
+    entries.push([
+      path,
+      stat.mode,
+      stat.ino,
+      stat.mtimeMs,
+      stat.isFile() ? readFileSync(path) : null,
+    ]);
+    if (stat.isDirectory())
+      for (const name of readdirSync(path).toSorted()) visit(join(path, name));
+  }
+  visit(root);
+  return entries;
+}
+
+test("close preview performs zero writes on success and rejection", async () => {
+  await withRepo(async (root) => {
+    seed(root);
+    for (const [path, text] of Object.entries(
+      packageFiles({ ...META, refs: ["child:chg-123456"] }, MODIFIED),
+    ))
+      write(root, path, text);
+    write(root, DIR + "/asset.bin", "a\0b");
+    write(root, ".gitignore", "ignored\n");
+    const approved = await approveFixture(root, ID);
+    commit(root, "Approved");
+    write(root, "ignored", "ignored");
+    write(root, "untracked", "untracked");
+    write(root, "staged", "preserve");
+    git(root, "add", "staged");
+    const check = async (error?: string, allowOpenRefs = true) => {
+      const before = repositorySnapshot(root);
+      const result = previewClose(root, ID, { now: CREATED, allowOpenRefs });
+      if (error) await expect(result).rejects.toThrow(error);
+      else {
+        const preview = await result;
+        expect(preview.ok).toBe(true);
+        expect(preview.files.find((f) => f.path.endsWith(".bin"))?.diff).toContain("Binary files");
+      }
+      expect(repositorySnapshot(root)).toEqual(before);
+    };
+    await check("OPEN_CROSS_REPO_REFS", false);
+    await check();
+    write(root, TARGET, OLD + "conflict\n");
+    await check("DELTA_INTEGRATION_CONFLICT");
+    write(root, TARGET, OLD);
+    write(root, DIR + "/ignored", "ignored");
+    await check("UNCHECKPOINTED_CHANGE");
+    rmSync(join(root, DIR, "ignored"));
+    write(root, approved.markdownPath, "# Revised\n" + MODIFIED);
+    commit(root, "Stale approval");
+    await check("APPROVAL_REQUIRED");
   });
 });

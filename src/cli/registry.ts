@@ -685,6 +685,13 @@ export const COMMANDS = [
         args: [changeId],
         flags: [
           {
+            name: "dry-run",
+            type: "boolean",
+            default: false,
+            description:
+              "Preview --apply with requirement mappings, patches and before/after diagnostics. Never write or stage files.",
+          },
+          {
             name: "apply",
             type: "boolean",
             description:
@@ -701,7 +708,8 @@ export const COMMANDS = [
         ],
         exitCodes: EXIT_CODES,
         help: "flags",
-        notes: "Even without --apply, a successful close stages the package deletion.",
+        notes:
+          "Without --dry-run, successful close stages package deletion even without --apply. Dry run implies --apply and rejects --no-apply.",
       },
       {
         name: "history",

@@ -27,6 +27,7 @@ import {
   type SpecChange,
   type SpecConfig,
 } from "../dsl/spec-contracts.ts";
+import { buildClosePreview, type ClosePreview } from "./close-preview.ts";
 import { evaluateLoaded, gitIssue, loadSpecBundle, type LoadSpecOptions } from "./bundle.ts";
 import {
   createRepoText,
@@ -74,6 +75,7 @@ import {
 import { evalBundle, parseChangeSpec, parseHeadSpecs, parseSpecConfig } from "./pure.ts";
 import { loadSpecTemplate, SPEC_README } from "./templates.ts";
 import {
+  auditBloat,
   deltaIntegrated,
   deltaLivingMarkdown,
   requirementsById,
@@ -663,16 +665,9 @@ async function verifyCheckpoint(
   return loaded.head;
 }
 
-/**
- * Validate all preconditions without writing, then optionally apply the delta
- * and stage only the package deletion. The caller creates the closing commit
- * with the returned trailer, preserving the checkpoint as its first parent.
- */
-export async function closeSpec(
-  root: string,
-  id: string,
-  options: CloseSpecOptions = {},
-): Promise<CloseSpecResult> {
+// Only the real close caller can cross the write boundary. For a preview,
+// keep a computed plan when integrated validation would reject the write.
+async function prepareClose(root: string, id: string, options: CloseSpecOptions, preview: boolean) {
   const loaded = await loadSpecBundle(root, options);
   requireClean(loaded.diagnostics);
   const evaluated = evaluateLoaded(loaded);
@@ -749,33 +744,41 @@ export async function closeSpec(
     undefined,
     loaded.references,
   );
-  requireClean(integrated.diagnostics);
-  const living = requirementsById(integrated.index.livingSpecs);
-  const baselines = requirementsById(head.specs);
-  for (const delta of change.deltas) {
-    if (!deltaIntegrated(change, delta, living.get(delta.id) ?? [], baselines.get(delta.id)?.[0])) {
+  const blockers: Diagnostic[] = [];
+  try {
+    requireClean(integrated.diagnostics);
+    const living = requirementsById(integrated.index.livingSpecs);
+    const baselines = requirementsById(head.specs);
+    for (const delta of change.deltas) {
+      if (
+        !deltaIntegrated(change, delta, living.get(delta.id) ?? [], baselines.get(delta.id)?.[0])
+      ) {
+        fail(
+          "DELTA_NOT_INTEGRATED",
+          change.markdownPath,
+          `${delta.id} was not integrated by the proposed edit.`,
+          "Resolve the target document and integrate the delta manually.",
+        );
+      }
+    }
+    if (
+      requireLivingSpecDelta(evaluated.index.config, change.meta.kind) &&
+      !plan.targets.some(
+        (target) =>
+          normalizeSpecMarkdown(target.after) !==
+          normalizeSpecMarkdown(loaded.bundle.headFiles?.[target.path] ?? ""),
+      )
+    ) {
       fail(
-        "DELTA_NOT_INTEGRATED",
+        "LIVING_SPEC_DELTA_REQUIRED",
         change.markdownPath,
-        `${delta.id} was not integrated by the proposed edit.`,
-        "Resolve the target document and integrate the delta manually.",
+        "No target Living Spec differs from HEAD.",
+        "Integrate the required delta before closing.",
       );
     }
-  }
-  if (
-    requireLivingSpecDelta(evaluated.index.config, change.meta.kind) &&
-    !plan.targets.some(
-      (target) =>
-        normalizeSpecMarkdown(target.after) !==
-        normalizeSpecMarkdown(loaded.bundle.headFiles?.[target.path] ?? ""),
-    )
-  ) {
-    fail(
-      "LIVING_SPEC_DELTA_REQUIRED",
-      change.markdownPath,
-      "No target Living Spec differs from HEAD.",
-      "Integrate the required delta before closing.",
-    );
+  } catch (error) {
+    if (!preview || !(error instanceof SpecOperationError)) throw error;
+    blockers.push(...error.diagnostics.filter((d) => d.severity === "error"));
   }
 
   // Navigation is not part of the normative integration. Only refresh a
@@ -824,7 +827,35 @@ export async function closeSpec(
     { path: change.markdownPath, before: change.text, after: change.text },
     { path: change.metadataPath, before: change.metadataText, after: change.metadataText },
   ]);
-  const applied = applyTextEdits(root, [...plan.edits, ...mapEdits]);
+  return {
+    loaded,
+    change,
+    checkpointCommit,
+    edits: [...plan.edits, ...mapEdits],
+    evaluated,
+    integrated,
+    headSpecs: head.specs,
+    blockers,
+  };
+}
+
+export async function previewClose(
+  root: string,
+  id: string,
+  options: Omit<CloseSpecOptions, "apply"> = {},
+): Promise<ClosePreview> {
+  const prepared = await prepareClose(root, id, { ...options, apply: true }, true);
+  return buildClosePreview(prepared);
+}
+
+/** Stage only the package deletion. The caller commits with the returned trailer. */
+export async function closeSpec(
+  root: string,
+  id: string,
+  options: CloseSpecOptions = {},
+): Promise<CloseSpecResult> {
+  const { change, checkpointCommit, edits } = await prepareClose(root, id, options, false);
+  const applied = applyTextEdits(root, edits);
   try {
     const result = await runGit(
       [
@@ -918,15 +949,8 @@ export async function auditSpecs(
       );
   };
   for (const spec of evaluation.index.livingSpecs) {
-    const maxLines = evaluation.index.config.bloatLimits?.maxLines ?? 300;
-    const maxReqs = evaluation.index.config.bloatLimits?.maxReqs ?? 25;
-    if (spec.lineCount > maxLines * 2 || spec.requirements.length > maxReqs * 2)
-      warn(
-        "SPEC_L2_BLOAT",
-        spec.path,
-        "Living Spec exceeds twice its L1 bloat threshold.",
-        "Split the spec into focused modules and preserve requirement IDs.",
-      );
+    const bloat = auditBloat(spec, evaluation.index.config);
+    if (bloat) diagnostics.push(bloat);
     for (const req of spec.requirements) inspectReq(req);
   }
   for (const change of evaluation.index.changes) {
