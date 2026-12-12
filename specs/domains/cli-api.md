@@ -2,12 +2,13 @@
 
 ### req-0gagxy: Version and capability discovery
 
-`vasco version --format=json` reports version, integer api_version (3),
-build_revision, runtime and ordered features without loading a workspace.
-Advertise only supported capabilities. Optional examples-v1 and paths follow
+`vasco version --format=json` reports version, build_revision, runtime and
+ordered unversioned feature names without loading a workspace. There is no
+numeric API generation: consumers detect features by name and pin Vasco by
+revision. Advertise only supported capabilities. Optional examples and paths follow
 the [distribution discovery contract](../architecture/packaging-and-isolation.md).
 
-- Verified-by: `test:tests/examples.test.ts::API v3 discovers source examples independently of cwd and rejects the retired command`
+- Verified-by: `test:tests/examples.test.ts::version discovers source examples independently of cwd and rejects the retired command`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
 
 ### req-q41wxc: One typed command registry
@@ -45,18 +46,18 @@ runtime envelope and keeps its own argument handling.
   registration, checkout, fetch or configuration execution. Anchor repair and
   close may write only in the selected owning repo.
 - Declare `--allow-open-refs` as a boolean on `spec close` only. Both additions
-  appear in registry-derived help and schema without changing API version.
+  appear in registry-derived help and schema.
 
 - Verified-by: `test:tests/cli-registry.test.ts::registry argument shapes drive existing arity checks, including optional and variadic args`
 - Verified-by: `test:tests/cli-registry.test.ts::dispatch parses each declared flag and default through the same registry`
-- Verified-by: `test:tests/workspace-and-cli.test.ts::runCli returns version API 3 and guides 2-positional worktree create mistakes`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::runCli returns version discovery and guides 2-positional worktree create mistakes`
 - Verified-by: `test:tests/spec-cli.test.ts::explicit workspace selection from isolated worktrees, flags and invalid roots`
 
 ### req-dp2feb: Read-only schema introspection
 
 `vasco schema [cmd] [sub]` defaults to JSON, supports human output and
 never invokes the target or requires workspace discovery. Root JSON
-contains api_version, features, global_flags, exit_codes and commands.
+contains features, global_flags, exit_codes and commands.
 A targeted response equals the corresponding registry node, including
 usage, args, flags, mutation and confirmation, exitCodes and help policy.
 Unknown targets fail with a registry-derived diagnostic and suggestion
@@ -111,7 +112,7 @@ including an empty one, is a usage error (exit 2) that lists the choices.
   diagnostic severities. Without applicable strictness, allowances do not affect success.
 - Keep findings in human/JSON output, never downgrade errors or escalate advisories.
   Declare flags in registry-derived help/schema: strict-specs only on unified check,
-  allow-warning on both; retain API version 3.
+  allow-warning on both.
 
 - Verified-by: `test:tests/cli-registry.test.ts::schema usage errors preserve CLI parsing conventions`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`

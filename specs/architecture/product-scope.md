@@ -8,7 +8,7 @@ and Git-backed change history, not mirrors of ephemeral execution state.
 The retired work-item command stays outside the product command surface.
 
 - Verified-by: `test:tests/cli-registry.test.ts::complete ordered command tree with explicit mutation and confirmation metadata`
-- Verified-by: `test:tests/examples.test.ts::API v3 discovers source examples independently of cwd and rejects the retired command`
+- Verified-by: `test:tests/examples.test.ts::version discovers source examples independently of cwd and rejects the retired command`
 
 ### req-hrmtdx (LR-2): Minimal dependencies and static safety
 

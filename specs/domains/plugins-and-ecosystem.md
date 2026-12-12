@@ -24,7 +24,7 @@ and the Claude marketplace synchronized with the skill directories.
 ### req-8n3mfw: Portable, right-sized spec skills
 
 Provide spec for day-to-day specification work and spec-migrate for
-incremental brownfield adoption. Require the CLI spec-v1 capability
+incremental brownfield adoption. Require the CLI `spec` capability
 rather than a second spec engine or blocking edit hooks. Teach direct
 requirement fixes versus scoped change packages, explicit digest-bound
 approval, real verification and commit-preserving history. Keep plans

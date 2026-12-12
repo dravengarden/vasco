@@ -30,12 +30,12 @@ remain in the consuming repository.
 
 The wrapped distribution includes `examples/` and `conventions/` beside
 the bundled script in `share/vasco/`. The standalone binary need not
-include them. Advertise `examples-v1` and the knowledge-base `paths`
+include them. Advertise the `examples` feature and the knowledge-base `paths`
 in version JSON only when both directories are available at the
 distribution's discovery location, independent of cwd or pinned-source
 environment hints.
 
-- Verified-by: `test:tests/examples.test.ts::API v3 discovers source examples independently of cwd and rejects the retired command`
+- Verified-by: `test:tests/examples.test.ts::version discovers source examples independently of cwd and rejects the retired command`
 - Verified-by: `test:tests/examples.test.ts::bundle discovery requires both sibling directories and ignores env/cwd decoys`
 
 ### req-3xyj7n: Portable packaged knowledge base
