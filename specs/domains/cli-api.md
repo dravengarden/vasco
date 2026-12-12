@@ -156,7 +156,7 @@ outside Git and does not require a workspace.
   `spec status` and `spec check` in both JSON source modes. Human status
   appends a compact ref table keyed by owning change ID, only when needed.
 - Preserve the existing `digest` field, top-level response keys and local-only
-  rows. Successful `spec close` retains exactly id, trailer, checkpointCommit
+  rows. Successful mutating `spec close` retains exactly id, trailer, checkpointCommit
   and appliedPaths; failures use existing structured diagnostic arrays.
 
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI defaults to metadata-only JSON, supports full source on demand and renders compact tables`
@@ -174,3 +174,38 @@ even when the default path is read-only.
 
 - Verified-by: `test:tests/cli-registry.test.ts::complete ordered command tree with explicit mutation and confirmation metadata`
 - Verified-by: `check:verify`
+
+### req-3w6q8p: Compact live spec responses
+
+Register these opt-in forms in help and schema. Each returns one JSON
+object with exactly the fields below plus optional `advisories` as in the
+ordinary response. Retain full top-level `diagnostics` in original order.
+Reuse the same evaluation, flags, side effects and exit decision, including
+workspace, base, strictness, allowances and repair where supported.
+Filtering status never suppresses repository errors.
+
+- `vasco spec status --json --summary` returns `{status, diagnostics}`.
+  Copy the ordinary status array unchanged, including digest and optional
+  refStates. An empty array is valid.
+- `vasco spec status <chg-id> --json` returns the same shape with exactly
+  one active row by exact ID. Malformed, missing from the active set,
+  archived or nonunique IDs yield the usual structured `CHANGE_NOT_FOUND`
+  error array and exit 1.
+- `vasco spec check --json --diagnostics-only` returns
+  `{ok, diagnostics, anchorFixes, fixedAnchors}` from the ordinary result.
+- `vasco spec audit --json --summary` returns `{diagnostics, headroom}`
+  plus `overlappingFiles`, `uncoveredAreas` and `uncoveredSummary` exactly
+  when present, preserving order, caps and totals. In Living Spec index
+  order emit one headroom row `{path, remainingLines, remainingReqs}`
+  per file. Subtract lineCount and requirements.length respectively from
+  L1 maxLines and maxReqs (defaults 300 and 25 independently). Keep signed
+  integers, including zero and negative values.
+
+Accept `--format=json` like `--json`. Both new boolean flags default false.
+Reject a projection with table output, enabled `--include-text`, status ID
+plus summary, extra positionals or flags on other commands with usage exit
+2 before any writes. Preserve all unprojected output and pure bundle data.
+
+- Verified-by: `test:tests/spec-cli.test.ts::compact status preserves digests and selects one active change`
+- Verified-by: `test:tests/spec-cli.test.ts::diagnostics only preserves check decisions and validates before repair`
+- Verified-by: `test:tests/spec-cli.test.ts::audit summary preserves coverage and signed headroom without wire drift`
