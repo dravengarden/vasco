@@ -156,6 +156,8 @@ and no uncommitted package content (including ignored evidence).
 
 Validate baselines, approval and planned integrated tree, including anchors.
 Keep integration uncommitted until close.
+Share a read-only plan with close preview. Only real close may execute
+the following writes.
 
 - Require manual integration in the worktree or explicit `--apply`; automatically place additions
   only with a unique target and do not overwrite unrelated edits.
@@ -166,6 +168,8 @@ Keep integration uncommitted until close.
 
 - Verified-by: `test:tests/spec-core.test.ts::delta-init stamps HEAD, --apply integrates added/modified/removed requirements, and close archives the exact checkpoint`
 - Verified-by: `test:tests/spec-core.test.ts::close applies normative deltas and refreshes the managed map in the same rollback transaction`
+- Verified-by: `test:tests/spec-core.test.ts::close preview matches apply placement and patch on identical input`
+- Verified-by: `test:tests/spec-core.test.ts::close preview performs zero writes on success and rejection`
 
 ### req-6z4c5p: Git-backed immutable archive
 
@@ -179,3 +183,52 @@ naming one change ID.
 
 - Verified-by: `test:tests/spec-core.test.ts::rejects squashed/missing archives, invalid approvals, undeleted packages and non-trailer prose`
 - Verified-by: `test:tests/spec-core.test.ts::optional approval does not legitimize a stale recorded receipt in a closed archive`
+
+### req-7y2m9j: Read-only close preview
+
+Register `vasco spec close <chg-id> --dry-run [--json]` in help and schema.
+Keep close mutation-capable with no confirmation. Boolean dry-run defaults
+false. True previews `close --apply` even when apply is omitted. Accept
+explicit true, reject explicit false with dry-run true (usage exit 2).
+Honor root, workspace and allow-open-refs exactly as real close does.
+
+Reuse the same checkpoint, approval, reference, baseline, integration,
+map guard and snapshot checks. Defer obsolete target anchor errors exactly
+as apply does and validate the integrated tree with the package still
+present. Stop before text writes and Git removal. Never mutate worktree,
+index, Git objects, refs, approval or peers, even temporarily or on failure.
+
+For a complete plan, JSON (also `--format=json`) returns exactly
+`{id, checkpointCommit, ok, mappings, files, preExisting, resulting, blockers}`.
+Use the change ID and full HEAD SHA. Human output shows the same labeled
+data and patches. Use empty arrays for empty lists.
+
+- In delta order emit `{reqId, operation, source, destination, integrated}`.
+  Each location is `{path, line, endLine}` with repo-relative paths and
+  one-based inclusive spans. Source is the delta. Destination is the
+  projected Living block, or the HEAD block being deleted for REMOVED.
+  Use uppercase delta operations. Boolean integrated means already present
+  as intended before planning, including an already completed removal.
+  Append new ADDED blocks only to a sole target. Never guess among targets.
+- In ascending repo-relative path order emit `{path, action, diff}` for
+  changed files only. Use `modify` for targets and managed map, `delete`
+  for all tracked package files. Diff against working bytes in unified
+  format with three context lines, a/ and b/ paths, /dev/null for deletion
+  and missing-final-newline markers. For binary deletion use the Git
+  binary-files-differ line. Never invoke external diff drivers.
+- preExisting and resulting are complete Diagnostic arrays before and
+  after, respectively. Persistent findings occur in both. Compare the
+  working tree with the virtual tree after edits and package deletion,
+  before any closing commit. In each, report static Verified-by findings,
+  L1 and audit L2 bloat for Living Specs, then DocGraph broken local links
+  and fragments across the repository in native check order. Resolve from
+  each containing file in that snapshot, including destination paths and
+  incoming links. Keep DocGraph outside pure evaluation.
+- blockers contains real close validation errors in engine order. Boolean
+  ok equals blockers being empty (exit 0, otherwise 1). Keep a computed
+  plan visible on integrated validation failure. Link findings and bloat
+  alone never veto close. If preconditions, planning or inspection fail
+  before a complete preview is available, return the usual structured
+  diagnostic array and exit 1. Invalid invocation retains exit 2.
+
+- Verified-by: `test:tests/spec-cli.test.ts::close dry run separates destination links renamed anchors and bloat from blockers`
