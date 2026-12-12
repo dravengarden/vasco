@@ -10,14 +10,15 @@ import { readRepoText } from "./filesystem.ts";
 const DELTA = `## Delta
 
 <!--
-Describe changes using one of:
-### ADDED req-<6char>: <title>
+Use six lowercase Crockford Base32 symbols after req- (0-9, a-z except i, l, o, u).
+Replace these examples with your own IDs and baselines:
+### ADDED req-a1b2c3: <title>
 - Verified-by: test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>
 
-### MODIFIED req-<6char> @ sha256:<12-hex>: <title>
+### MODIFIED req-a1b2c3 @ sha256:0123456789ab: <title>
 - Verified-by: test:<identity>, story:<path>::<export>, check:<recipe>, or manual:<note>
 
-### REMOVED req-<6char> @ sha256:<12-hex>: <title>
+### REMOVED req-a1b2c3 @ sha256:0123456789ab: <title>
 
 Choose one anchor form per Verified-by bullet.
 Use vasco spec delta-init for committed baseline hashes.
@@ -103,7 +104,12 @@ export function loadSpecTemplate(root: string, config: SpecConfig, values: Templ
     if (template === undefined)
       throw new Error(`Missing custom kind template: ${custom.template}.`);
   } else if (BUILTIN_SPEC_KINDS.is(values.kind)) template = BUILTIN_SPEC_TEMPLATES[values.kind];
-  if (template === undefined) throw new Error(`Unknown spec kind: ${values.kind}.`);
+  if (template === undefined) {
+    const accepted = new Set([...BUILTIN_SPEC_KINDS.values, ...Object.keys(config.kinds ?? {})]);
+    throw new Error(
+      `Unknown spec kind: ${JSON.stringify(values.kind)}. Accepted kinds: ${[...accepted].join(", ")}. Register custom kinds in specs/vasco-spec.ts.`,
+    );
+  }
   const expanded = template.replace(
     /\{\{(id|title|slug|kind)\}\}/g,
     (_, key: keyof TemplateValues) => values[key],

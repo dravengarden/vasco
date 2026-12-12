@@ -385,6 +385,22 @@ describe("CommonMark-aware requirement and delta block parser", () => {
     ]);
     expect(parsed.change?.deltas[1]?.baseline).toBe(BASELINE);
     expect(parsed.diagnostics.filter((d) => d.code === "INVALID_DELTA_HEADING").length).toBe(3);
+    for (const [heading, problem] of [
+      ["ADDED req-ab12: Short", "ID length"],
+      ["ADDED req-io12lu: Invalid", "alphabet"],
+      ["MODIFIED req-ab12cd: Missing", "Missing @ sha256:"],
+      ["REMOVED req-ab12cd @ sha256:abc: Short", "hash length"],
+      ["MODIFIED req-ab12cd @ sha256:ABCDEF123456: Case", "lowercase hexadecimal"],
+      ["ADDED req-ab12cd - Missing colon", "punctuation"],
+    ] as const) {
+      const line = "### " + heading;
+      const issue = parseChangeSpec(DIR, line, renderSpecChange(META)).diagnostics.find(
+        (d) => d.code === "INVALID_DELTA_HEADING",
+      );
+      expect(issue?.message).toContain(line);
+      expect(issue?.message).toContain(problem);
+      expect(issue?.fix).toContain("vasco spec delta-init");
+    }
   });
 });
 
@@ -1134,7 +1150,9 @@ describe("SDD lifecycle on real Git repositories", () => {
       await expect(newSpec(root, "../invalid", { kind: "other" })).rejects.toThrow(
         "INVALID_CHANGE_SLUG",
       );
-      await expect(newSpec(root, "unknown", { kind: "ui" })).rejects.toThrow("Unknown spec kind");
+      await expect(newSpec(root, "unknown", { kind: "ui" })).rejects.toThrow(
+        /Unknown spec kind: "ui".*other, experiment/,
+      );
     });
   });
 
@@ -1610,6 +1628,18 @@ describe("required area coverage in live Git ranges", () => {
       const outside = await checkSpecs(root, { base: closing, strict: true, now: CREATED });
       expect(outside.ok).toBe(false);
       expect(uncoveredAreas(outside)).toEqual(["areas.domains.requireSpec"]);
+      const warning = outside.diagnostics.find((d) => d.code === "SPEC_AREA_REQUIRES_CHANGE");
+      for (const path of ["domains", "src/domains/a.ts", "src/domains/b.ts"])
+        expect(warning?.message).toContain(path);
+      for (const hint of [
+        "change package",
+        "Vasco-Sync",
+        "Vasco-Editorial",
+        "check-diff",
+        "working tree",
+        "--base",
+      ])
+        expect(warning?.fix).toContain(hint);
       expect(outside.writeBarrier?.ok).toBe(true);
 
       touchAreaSources(root, "infra");
@@ -1725,7 +1755,7 @@ describe("required area coverage in live Git ranges", () => {
       },
       {
         title: "Editorial update",
-        trailer: "Vasco-Editorial: clarify wording",
+        trailer: "Vasco-Editorial: refresh anchors",
         spec: "modify",
         errors: [],
       },

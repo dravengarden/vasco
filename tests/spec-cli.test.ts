@@ -141,6 +141,15 @@ function expectChangeJson(root: string, args: string[], includeText: boolean): C
 test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
   const root = mkdtempSync(join(tmpdir(), "vasco-spec-cli-"));
   try {
+    const help = ok(root, "new", "--help");
+    for (const phrase of [
+      "feature, bug, architecture, ops, other",
+      "specs/vasco-spec.ts",
+      "--target=specs/",
+      "--ref=adr-a1b2c3",
+    ])
+      expect(help).toContain(phrase);
+    expect(ok(root, "close", "--help")).toContain("AMBIGUOUS_DELTA_TARGET");
     const version = invoke(root, ["version", "--format=json"]);
     expect(Object.hasOwn(JSON.parse(version.out), "api_version")).toBe(false);
     expect(JSON.parse(version.out).features).toContain("spec");
@@ -233,6 +242,21 @@ test("spec CLI repository lifecycle and archive trailers", () => {
       "targets",
     );
     const index = JSON.parse(ok(root, "index", "--json", "--include-text")) as SpecIndexResult;
+    const bad = invoke(root, ["spec", "new", "oops", "--kind=bugfix"]);
+    expect(bad.code).toBe(1);
+    expect(bad.err).toContain('"bugfix". Accepted kinds: feature, bug, architecture, ops, other');
+    const refs = invoke(root, [
+      "spec",
+      "new",
+      "oops",
+      "--kind=bug",
+      "--ref=specs/a.md",
+      "--ref=docs/b.md",
+    ]);
+    expect(refs.code).toBe(1);
+    expect(refs.err.match(/INVALID_SPEC_FIELD/g)?.length).toBe(1);
+    for (const phrase of ["IDs", "specs/a.md", "docs/b.md", "--target", "spec.md"])
+      expect(refs.err).toContain(phrase);
     const draft = index.index.changes[0]!;
     const id = draft.meta.id;
     expect(draft.meta.title).toBe("New behavior");

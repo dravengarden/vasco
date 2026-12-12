@@ -1,7 +1,7 @@
 // Authoritative command metadata. Order is significant: it also drives
 // help, parser diagnostics, command suggestions, and the machine-readable schema.
 
-import { createDiagnostic, didYouMean, type Diagnostic } from "../dsl/index.ts";
+import { BUILTIN_SPEC_KINDS, createDiagnostic, didYouMean, type Diagnostic } from "../dsl/index.ts";
 import { isHelpFlag, HELP_FLAG, parseFlags, type FlagSpec, type ParsedArgs } from "./parser.ts";
 
 export interface ArgumentSpec {
@@ -542,16 +542,26 @@ export const COMMANDS = [
         confirmation: "none",
         args: [{ name: "slug", required: true, description: "Change package slug" }],
         flags: [
-          { name: "kind", type: "string", description: "Change kind", required: true },
+          {
+            name: "kind",
+            type: "string",
+            description: `Change kind (${BUILTIN_SPEC_KINDS.values.join(", ")}) or custom kind from specs/vasco-spec.ts`,
+            required: true,
+          },
           { name: "title", type: "string", description: "Change title" },
           { name: "area", type: "string-list", description: "Affected area" },
           {
             name: "target",
             type: "string-list",
-            description: "Living spec target",
+            description: "Living Spec path, e.g. --target=specs/domains/transport.md",
             usage: "[--target=<path>]...",
           },
-          { name: "ref", type: "string-list", description: "Related specification" },
+          {
+            name: "ref",
+            type: "string-list",
+            description:
+              "Change or ADR ID, e.g. --ref=adr-a1b2c3 or --ref=repo:chg-k9m2p4. Cite req- IDs in spec.md.",
+          },
           ...specTextOutputFlags,
         ],
         exitCodes: EXIT_CODES,
@@ -664,7 +674,12 @@ export const COMMANDS = [
         confirmation: "none",
         args: [changeId],
         flags: [
-          { name: "apply", type: "boolean", description: "Integrate delta mechanically" },
+          {
+            name: "apply",
+            type: "boolean",
+            description:
+              "Create targets and register new area paths in specs/vasco-spec.ts manually. ADDED appends to a sole target. With multiple targets, place additions manually or get AMBIGUOUS_DELTA_TARGET. MODIFIED/REMOVED use the committed ID and baseline regardless of target order.",
+          },
           ...specOutputFlags,
           specWorkspaceFlag,
           {
@@ -899,7 +914,8 @@ export const COMMANDS = [
             type: "string",
             default: "all",
             choices: ["all", "specs", "docs"],
-            description: "Search all Markdown, the Spec Set, or other docs",
+            description:
+              "Logical scope (all Markdown, Spec Set or other docs), independent of directory prefix. JSON results are in .matches.",
             usage: "[--scope=all|specs|docs]",
           },
           {

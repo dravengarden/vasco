@@ -282,6 +282,14 @@ export async function newSpec(
     created: timestamp(options.now),
     ...(options.refs?.length ? { refs: options.refs } : {}),
   };
+  const paths = meta.refs?.filter((ref) => /[\\/]|\.[^:]+$/.test(ref));
+  if (paths?.length)
+    fail(
+      "INVALID_SPEC_FIELD",
+      dir,
+      `--ref takes change or ADR IDs. Received paths: ${paths.join(", ")}.`,
+      "Use --target for a Living Spec path or link the document from spec.md.",
+    );
   for (const target of meta.targets) {
     if (!isLivingSpecPath(target, index.config))
       fail(

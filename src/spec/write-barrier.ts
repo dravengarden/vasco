@@ -300,7 +300,7 @@ export async function inspectSpecRange(
                 commit,
                 "INVALID_SPEC_TRAILER",
                 "Vasco-Sync must contain comma-separated req- IDs.",
-                "Use Vasco-Sync: req-<6char>[, req-<6char>].",
+                "Use Vasco-Sync: req-a1b2c3 (six lowercase Crockford Base32 symbols, excluding i, l, o, u).",
               ),
             );
         }

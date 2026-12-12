@@ -311,12 +311,13 @@ function requiredAreaWarnings(
   const diagnostics: Diagnostic[] = [];
   for (const [name, area] of Object.entries(index.config.areas ?? {})) {
     if (area.requireSpec !== true) continue;
-    const sourceCount = new Set(
+    const sources = new Set(
       touched.filter((path) => area.paths.some((glob) => matchSpecGlob(path, glob))),
-    ).size;
+    );
     const matchesSpec = (path: string) => area.specs.some((prefix) => pathWithin(path, prefix));
-    const contractTouched = touched.some((path) => path !== "specs/README.md" && matchesSpec(path));
-    if (sourceCount < 2 && !contractTouched) continue;
+    const contracts = touched.filter((path) => path !== "specs/README.md" && matchesSpec(path));
+    if (sources.size < 2 && contracts.length === 0) continue;
+    const paths = [...new Set([...sources, ...contracts])].toSorted();
     const matchesChange = (meta: RangeAreaEvidence["closedChanges"][number]) =>
       meta.areas.includes(name) || meta.targets.some(matchesSpec);
     if (
@@ -331,8 +332,8 @@ function requiredAreaWarnings(
         severity: "warning",
         file: "specs/vasco-spec.ts",
         field: `areas.${name}.requireSpec`,
-        message: `Multi-file or contract changes in ${name} have no matching active spec change.`,
-        fix: "Create a scoped change spec, or document a right-sized direct sync via the applicable Git trailer.",
+        message: `Area ${name} has no matching spec change for ${paths.join(", ")}.`,
+        fix: "Create a matching change package or use Tier 1 Vasco-Sync: req-ab12cd with an ID in the area spec changed in that commit. Anchor-only Vasco-Editorial: refresh anchors clears only the barrier. check-diff reads trailers. spec check inspects the working tree. Add --base=<ref> for range evidence.",
       }),
     );
   }

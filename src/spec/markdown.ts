@@ -223,6 +223,22 @@ const BASELINE_HEADING = new RegExp(
   `^(MODIFIED|REMOVED)[ \\t]+(${ID})${ALIAS}[ \\t]+@[ \\t]+sha256:([0-9a-f]{12}):[ \\t]+(.+)$`,
 );
 
+const ID_GUIDANCE =
+  "Use req-a1b2c3 as a model with six lowercase Crockford Base32 symbols (0-9, a-z except i, l, o, u).";
+
+function headingProblem(text: string): string {
+  const suffix = /^(?:(?:ADDED|MODIFIED|REMOVED)\s+)?req-([a-zA-Z0-9]*)/.exec(text)?.[1] ?? "";
+  if (suffix.length !== 6) return "Invalid requirement ID length (expected six symbols)";
+  if (/[^0-9a-hjkmnp-tv-z]/.test(suffix)) return "Invalid Crockford Base32 requirement ID alphabet";
+  if (/^(MODIFIED|REMOVED)\s/.test(text)) {
+    const hash = /\s@\s+sha256:([^:\s]*)/.exec(text)?.[1];
+    if (hash === undefined) return "Missing @ sha256: baseline";
+    if (hash.length !== 12) return "Invalid baseline hash length (expected 12 digits)";
+    if (!/^[a-f0-9]+$/.test(hash)) return "Baseline hash requires lowercase hexadecimal digits";
+  }
+  return "Invalid heading operation, alias or punctuation (expected colon, space and title)";
+}
+
 function parseAnchor(content: string, path: string, line: number): Anchor | Diagnostic | undefined {
   if (!content.startsWith("Verified-by:")) return undefined;
   const raw = content.slice("Verified-by:".length).trim();
@@ -328,11 +344,11 @@ export function parseSpecMarkdown(
           code: mode === "living" ? "INVALID_REQUIREMENT_HEADING" : "INVALID_DELTA_HEADING",
           file: path,
           field: `line ${heading.index + 1}`,
-          message: "Invalid normative heading syntax.",
+          message: `${headingProblem(heading.text)}: ${lines[heading.index]?.text}`,
           fix:
             mode === "living"
-              ? "Use ### req-<6char> (optional legacy alias): <title>."
-              : "Use ### ADDED req-<6char>: <title>, or ### MODIFIED/REMOVED req-<6char> @ sha256:<12-hex>: <title>.",
+              ? `${ID_GUIDANCE} Example: ### req-a1b2c3 (RFC-001): Title`
+              : `${ID_GUIDANCE} Example: ### ADDED req-a1b2c3: Title. For MODIFIED/REMOVED use vasco spec delta-init to stamp @ sha256:0123456789ab before the title colon.`,
         }),
       );
     }

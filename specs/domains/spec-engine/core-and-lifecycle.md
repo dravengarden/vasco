@@ -28,7 +28,8 @@ with optional `specs/vasco-spec.ts` registrations (including transitional paths)
 
 Recognize normative blocks by their document-level H3 headings.
 
-- **Living Specs:** `### req-<6char> (optional legacy alias): <title>`, with unique lowercase Crockford Base32 IDs.
+- **Living Specs:** `### req-a1b2c3 (RFC-001): Title` illustrates an optional legacy alias and a unique ID
+  with six lowercase Crockford Base32 symbols after `req-` (0-9, a-z excluding i, l, o, u).
 - **Deltas:** recognize ADDED deltas with the same ID/title syntax prefixed by ADDED;
   MODIFIED and REMOVED also require `@ sha256:<12-hex>` before the colon.
 - Preserve aliases, full Markdown and inclusive source spans (excluding separator blank lines).

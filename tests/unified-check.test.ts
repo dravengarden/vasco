@@ -974,10 +974,16 @@ test("docRules suppress only host findings on matching documents", () => {
 test("init placeholders are clean but nonempty placeholders and empty documents still get whitespace findings", () => {
   withSandbox({ setup: "empty" }, (sandbox) => {
     sandbox.git(sandbox.root, "init", "--template=", "-b", "main");
+    sandbox.write({ [INDEX]: index() });
     expect(run(sandbox, ["spec", "init"]).code).toBe(0);
     expect(check(sandbox, 0, "--only=fmt").advisories).toEqual([]);
     commit(sandbox, "Track scaffold");
-    expect(check(sandbox, 0, "--only=fmt").advisories).toEqual([]);
+    for (let pass = 0; pass < 2; pass++) {
+      expect(check(sandbox, 0).advisories).toEqual([]);
+      expect(run(sandbox, ["fix"]).code).toBe(0);
+      expect(readFileSync(join(sandbox.root, "specs/changes/.gitkeep")).length).toBe(0);
+      expect(sandbox.git(sandbox.root, "status", "--porcelain")).toBe("");
+    }
     sandbox.write({
       "specs/domains/.gitkeep": " ",
       "docs/.gitkeep": "",

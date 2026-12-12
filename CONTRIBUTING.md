@@ -69,9 +69,10 @@ Every non-merge commit that touches a protected Living Spec (and every
 nontrivial merge resolution touching one) must carry an appropriate
 [spec trailer](conventions/commits.md):
 
-- `Vasco-Sync: req-<6char>[, req-<6char>]` for a right-sized direct contract
-  sync: make the small change against the named requirements in the same
-  commit, without bypassing approval for larger behavior changes.
+- `Vasco-Sync: req-a1b2c3` for a right-sized direct contract sync. Use six
+  lowercase Crockford Base32 symbols (excluding i, l, o, u) after the prefix.
+  Separate multiple IDs with commas. Update the named requirements in the
+  same commit and retain approval for larger behavior changes.
 - `Vasco-Closed: chg-<6char>` when integrating a change and deleting its
   package; the complete, currently approved (when required) package must
   remain in that commit's first parent. Use the trailer emitted by close.

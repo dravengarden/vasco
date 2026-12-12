@@ -61,9 +61,31 @@ test("persisted Markdown parsing and canonical hashes match the recorded grammar
   expect(fixtures.documents.length).toBeGreaterThan(0);
   expect(fixtures.digests.length).toBeGreaterThan(0);
   for (const input of fixtures.documents) {
+    // Keep the frozen corpus intact. Heading guidance has changed, while
+    // diagnostic identity, location, syntax and hashes remain exact.
+    const expected = input.expected as {
+      parsed: { diagnostics: { code: string; field: string; message: string; fix: string }[] };
+    };
+    const guide =
+      "Use req-a1b2c3 as a model with six lowercase Crockford Base32 symbols (0-9, a-z except i, l, o, u).";
+    for (const issue of expected.parsed.diagnostics) {
+      if (issue.code === "INVALID_REQUIREMENT_HEADING") {
+        issue.message =
+          "Invalid Crockford Base32 requirement ID alphabet: ### req-io12lu: Invalid ID";
+        issue.fix = guide + " Example: ### req-a1b2c3 (RFC-001): Title";
+      } else if (issue.code === "INVALID_DELTA_HEADING") {
+        issue.message =
+          issue.field === "line 3"
+            ? "Missing @ sha256: baseline: ### MODIFIED req-ab12cd: No baseline"
+            : "Baseline hash requires lowercase hexadecimal digits: ### REMOVED req-123456 @ sha256:ABCDEF123456: Uppercase";
+        issue.fix =
+          guide +
+          " Example: ### ADDED req-a1b2c3: Title. For MODIFIED/REMOVED use vasco spec delta-init to stamp @ sha256:0123456789ab before the title colon.";
+      }
+    }
     expect({ name: input.name, observed: captureMarkdown(input) }).toEqual({
       name: input.name,
-      observed: input.expected,
+      observed: expected,
     });
   }
   for (const input of fixtures.digests) {
