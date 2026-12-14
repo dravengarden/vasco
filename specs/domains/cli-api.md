@@ -209,3 +209,14 @@ plus summary, extra positionals or flags on other commands with usage exit
 - Verified-by: `test:tests/spec-cli.test.ts::compact status preserves digests and selects one active change`
 - Verified-by: `test:tests/spec-cli.test.ts::diagnostics only preserves check decisions and validates before repair`
 - Verified-by: `test:tests/spec-cli.test.ts::audit summary preserves coverage and signed headroom without wire drift`
+
+### req-r7a3v8: Ratchet commands and capability advertisement
+
+Register the `vasco ratchet` command group (`snapshot`, `check`, `tighten`,
+`approve`) and unified `check` flags (`--only` choice `ratchet`,
+`--ratchet-snapshot=commit|staged`) in `src/cli/registry.ts` with explicit
+mutation and confirmation metadata (`dry_run` on `tighten`). Advertise the
+unversioned `"ratchet"` feature in `vasco version --format=json` and root
+`vasco schema` (full ratchet semantics in `specs/domains/ratchets.md`).
+
+- Verified-by: `test:tests/cli-registry.test.ts::ratchet command group and check flags are registered in dispatch, help and schema`

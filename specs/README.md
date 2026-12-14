@@ -28,6 +28,7 @@ Area-level `requireSpec` is enforced for the five core code areas; `core-scope` 
 - [Document graph and safe writes](domains/doc-graph-and-writes.md)
 - [Static TypeScript DSL contracts](domains/dsl-contracts.md)
 - [Portable plugins and ecosystem](domains/plugins-and-ecosystem.md)
+- [Deterministic monotonic ratchets](domains/ratchets.md)
 - [Workspace, worktrees and guards](domains/workspace-and-guards.md)
 
 ## specs/domains/spec-engine

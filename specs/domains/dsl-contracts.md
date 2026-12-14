@@ -166,3 +166,39 @@ suggestions and redact supported credential/token patterns and URL userinfo.
 - Verified-by: `test:tests/dsl.test.ts::redacts sensitive fields, URL userinfo, bearer tokens, and control chars in text & JSON`
 - Verified-by: `test:tests/dsl.test.ts::didYouMean suggests unambiguous close matches and skips ties`
 - Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp, receipt and array invariants hold`
+
+### req-r7c4k2: Inert ratchet manifest and baseline contracts
+
+Optional repository-root `vasco.ratchets.ts` declares improvement ratchets
+through `defineRatchets` in `src/dsl/ratchet-contracts.ts` (re-exported from
+`vasco/dsl`), parsed solely by `parseInertTsContract` with pure literal
+grammar, closed objects, frozen factories and full JSDoc with `@example`.
+
+- **RatchetConfig (version 1):** requires `baseline` (clean repo-relative POSIX
+  JSON path outside `.git` and `specs/changes/`) and a non-empty `ratchets` map
+  keyed by lowercase kebab-case identifiers (`/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/`).
+- **RatchetDefinition:** requires `direction` (`"lower"` or `"higher"`, derived
+  via `defineEnum`), optional non-empty single-line `description`, and a closed
+  `source` union:
+  - Built-in: `{ kind: "builtin", metric }` for `"spec.unverified_requirements"`,
+    `"spec.bloat_findings"`, `"spec.max_lines"` or `"doc.broken_links"`, or
+    `{ kind: "builtin", metric: "file.lines", paths }` with unique non-empty
+    clean repo-relative POSIX globs using area-glob grammar.
+  - External: `{ kind: "external", resultFile, metric }` with a clean
+    repo-relative POSIX path outside `.git` and a non-empty single-line key.
+- **Baseline file:** closed JSON `{ version: 1, baselines, transitions? }` at
+  `config.baseline`. `baselines` maps every declared ratchet ID 1-to-1 to a
+  finite JSON number (rejecting missing or orphan entries, `NaN`, `Infinity`
+  and `-0`).
+- **Transition record:** closed object `{ ratchet, action, oldBound, newBound,
+  oldDefinitionDigest, newDefinitionDigest, transitionDigest, reason, at, by }`,
+  with `action` in `"relax" | "redefine" | "remove"`. `newBound` and
+  `newDefinitionDigest` are `null` iff `action === "remove"`. `reason` and `by`
+  are non-empty single-line strings; `at` is RFC 3339 UTC.
+- **Canonical digests:** compute `definitionDigest` as
+  `sha256("vasco-ratchet-def-v1\0" + canonicalJson({ id, direction, source }))`
+  (sorted `paths`, excluding `description`), and `transitionDigest` as
+  `sha256("vasco-ratchet-transition-v1\0" + canonicalJson({ ratchet, action,
+  oldBound, newBound, oldDefinitionDigest, newDefinitionDigest }))`.
+
+- Verified-by: `test:tests/dsl.test.ts::ratchet contracts enforce closed inert shapes, parity and canonical digests`
