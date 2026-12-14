@@ -9,9 +9,9 @@ export default defineSpecChange({
   targets: ["specs/architecture/product-scope.md"],
   created: "2026-12-11T14:16:52.860Z",
   approved: {
-    digest: "sha256:84bb667cb128b33a6f64f34cab281e10267bdfd26cc1f666299b671dad269169",
-    blob: "b3a0647c3225b1b6f5e2738d1261c36b46c59ca4",
-    at: "2026-12-11T14:45:07.766Z",
+    digest: "sha256:86c5c5f204054858065e2e746b8a01c9380acc44ca288936b3e51e38ee2ba72d",
+    blob: "6cd74d953f2c39831b619348f4d1aacf347840fa",
+    at: "2026-12-14T12:04:53.843Z",
     by: "draven <dravengarden@gmail.com>",
   },
   amendments: [
