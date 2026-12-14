@@ -56,6 +56,7 @@ import {
   worktreePaths,
 } from "./git-data.ts";
 import { indexSpecs } from "./indexer.ts";
+import { markdownLines } from "./markdown.ts";
 import type {
   ChangePackage,
   EvalBundleResult,
@@ -598,7 +599,7 @@ function planIntegration(
     );
   const snapshots: TextEdit[] = [];
   for (const [path, spec] of targets) {
-    const edits = perPath.get(path) ?? [];
+    const edits = cleanRemovalEdits(spec.text, perPath.get(path) ?? []);
     const blocks = appended.get(path);
     if (blocks !== undefined)
       edits.push({
@@ -609,6 +610,40 @@ function planIntegration(
     snapshots.push({ path, before: spec.text, after: editMarkdown(spec.text, edits) });
   }
   return { edits: snapshots.filter((edit) => edit.before !== edit.after), targets: snapshots };
+}
+
+function isBlankLine(line: string | undefined): boolean {
+  return line !== undefined && /^[ \t]*$/.test(line);
+}
+
+/** Drop separating blank lines owned by removed blocks without touching other lines. */
+function cleanRemovalEdits(text: string, edits: readonly LineEdit[]): LineEdit[] {
+  const sorted = [...edits].toSorted((a, b) => a.start - b.start || a.end - b.end);
+  if (!sorted.some((edit) => edit.replacement === "")) return sorted;
+  const lines = markdownLines(text);
+  const adjusted: LineEdit[] = [];
+  let prevEnd = 0;
+  let removedFromStart = true;
+  for (let i = 0; i < sorted.length; i++) {
+    const edit = sorted[i];
+    if (edit === undefined) continue;
+    if (edit.replacement !== "") {
+      adjusted.push(edit);
+      prevEnd = edit.end;
+      removedFromStart = false;
+      continue;
+    }
+    let from = edit.start;
+    let to = edit.end;
+    while (from > prevEnd && isBlankLine(lines[from - 1])) from--;
+    const atStart: boolean = from === 0 || (removedFromStart && from === prevEnd);
+    const maxEnd = sorted[i + 1]?.start ?? lines.length;
+    if (atStart) while (to < maxEnd && isBlankLine(lines[to])) to++;
+    adjusted.push({ start: from, end: to, replacement: "" });
+    prevEnd = to;
+    removedFromStart = atStart;
+  }
+  return adjusted;
 }
 
 async function verifyCheckpoint(

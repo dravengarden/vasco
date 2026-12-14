@@ -111,6 +111,8 @@ templates and approval/delta requirements belong in `specs/vasco-spec.ts`.
 - Integrate the living spec deltas and attach meaningful `Verified-by:`
   anchors; run the owning repository's gate and `vasco spec check`.
   Do not commit living spec deltas before close: baselines compare to HEAD.
+- Preview closure with `vasco spec close <chg-id> --dry-run --json` before
+  applying changes when destination placement or post-close links are non-trivial.
 - Close the change, commit the integrated specs and package deletion with
   the emitted `Vasco-Closed:` trailer, and run `vasco spec check-diff`.
   Never squash branches containing `Vasco-Closed:` commits: the first
@@ -153,14 +155,14 @@ rather than waiting for a separate trigger:
 | `index` | List living specs and active changes |
 | `context <paths...>` | Find governing specs |
 | `query <text>` | Find IDs, aliases, titles, areas or anchors |
-| `status --json` | Inspect active changes, state and digest |
+| `status [<chg-id>] --json [--summary]` | Inspect active changes, state and digest (`--summary` omits the full index) |
 | `approve <chg-id> --digest=<user-approved-digest>` | Record explicit approval |
 | `amend <chg-id> --reason=<why>` | Record amendment intent |
-| `close <chg-id> [--apply]` | Validate checkpoint, integrate delta if requested, remove package |
+| `close <chg-id> [--dry-run] [--apply]` | Preview or apply deltas, validate checkpoint, remove package |
 | `history <chg-id>` | Retrieve closed package from Git |
-| `check` | Validate specs, baselines and anchors |
+| `check [--json --diagnostics-only]` | Validate specs, baselines and anchors |
 | `check-diff <base>..HEAD` | Verify commit trailers and write barrier |
-| `audit` | Inspect stale changes and verification gaps |
+| `audit [--json --summary]` | Inspect stale changes, headroom and verification gaps |
 
 Use `vasco spec --help` for exact flags.
 

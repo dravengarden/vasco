@@ -2636,3 +2636,34 @@ test("close preview performs zero writes on success and rejection", async () => 
     await check("APPROVAL_REQUIRED");
   });
 });
+
+test("close --apply drops separating blank lines when removing trailing or middle requirements", async () => {
+  await withRepo(async (root) => {
+    seed(root);
+    const body =
+      "# Behavior\n\n" +
+      `### ${REQ} (CR-13): Keep first\n\nFirst contract.\n\n` +
+      "### req-123456: Remove middle\n\nMiddle contract.\n\n" +
+      "### req-234567: Keep third\n\nThird contract.\n\n" +
+      "### req-345678: Remove last\n\nLast contract.\n";
+    write(root, TARGET, body);
+    commit(root, "Four requirements");
+    const draft = await newSpec(root, "remove-clean", { kind: "feature", now: CREATED });
+    const id = draft.meta.id;
+    await deltaInit(root, id, ["req-123456", "req-345678"], { operation: "REMOVED" });
+    await approveFixture(root, id);
+    commit(root, "Approve removals");
+    const preview = await previewClose(root, id, { now: CREATED });
+    expect(preview.ok).toBe(true);
+    const closed = await closeSpec(root, id, { apply: true, now: CREATED });
+    expect(closed.appliedPaths).toContain(TARGET);
+    const after = read(root, TARGET);
+    expect(after).toBe(
+      "# Behavior\n\n" +
+        `### ${REQ} (CR-13): Keep first\n\nFirst contract.\n\n` +
+        "### req-234567: Keep third\n\nThird contract.\n",
+    );
+    expect(normalizeSpecMarkdown(after)).toBe(after);
+    expect(preview.files.find((file) => file.path === TARGET)?.diff).not.toBe(undefined);
+  });
+});
