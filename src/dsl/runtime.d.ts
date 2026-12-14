@@ -162,9 +162,10 @@ declare module "node:path" {
 declare module "node:crypto" {
   export interface Hash {
     update(data: string | Uint8Array): Hash;
+    digest(): Uint8Array;
     digest(encoding: "hex"): string;
   }
-  export function createHash(algorithm: "sha256"): Hash;
+  export function createHash(algorithm: "sha1" | "sha256"): Hash;
   export function randomUUID(): string;
 }
 

@@ -27,6 +27,7 @@
                 "doc-graph",
                 "doc-index",
                 "check-fix",
+                "ratchet",
                 "examples"
               ],
               "paths": {

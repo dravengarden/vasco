@@ -97,9 +97,14 @@ const EXPECTED = [
     false,
     "none",
     "",
-    "only changed base strict strict-specs allow-warning require-specs format workspace",
+    "only ratchet-snapshot changed base strict strict-specs allow-warning require-specs format workspace",
   ],
   ["fix", true, "dry_run", "?paths...", "only include-protected dry-run format"],
+  ["ratchet", true, "none", "", ""],
+  ["ratchet snapshot", false, "none", "", "snapshot format"],
+  ["ratchet check", false, "none", "", "base snapshot format"],
+  ["ratchet tighten", true, "dry_run", "", "snapshot ratchet dry-run format"],
+  ["ratchet approve", true, "none", "id", "digest reason by base snapshot format"],
 ] as const satisfies readonly (readonly [string, boolean, Confirmation, string, string])[];
 
 interface Entry {
@@ -543,12 +548,12 @@ describe("vasco schema CLI", () => {
         [
           ["versoin"],
           "version",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix | ratchet",
         ],
         [
           ["schmea"],
           "schema",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix",
+          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix | ratchet",
         ],
         [
           ["spec", "indx"],
@@ -606,6 +611,74 @@ describe("vasco schema CLI", () => {
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe("Usage: vasco schema [<cmd>] [<sub>] [--format=json|human]\n");
       }
+    });
+  });
+
+  test("ratchet command group and check flags are registered in dispatch, help and schema", () => {
+    const snapshot = resolveLeaf("ratchet snapshot", "--snapshot=staged", "--format=json");
+    expect(snapshot.parsed.strings.snapshot).toBe("staged");
+    expect(snapshot.parsed.strings.format).toBe("json");
+
+    const check = resolveLeaf("ratchet check", "--base=main", "--snapshot=commit");
+    expect(check.parsed.strings.base).toBe("main");
+    expect(check.parsed.strings.snapshot).toBe("commit");
+
+    const tighten = resolveLeaf(
+      "ratchet tighten",
+      "--snapshot=staged",
+      "--ratchet=a",
+      "--ratchet=b",
+      "--dry-run",
+    );
+    expect(tighten.command.mutates).toBe(true);
+    expect(tighten.command.confirmation).toBe("dry_run");
+    expect(tighten.parsed.lists.ratchet).toEqual(["a", "b"]);
+    expect(tighten.parsed.booleans["dry-run"]).toBe(true);
+
+    const approve = resolveLeaf(
+      "ratchet approve",
+      "my-ratchet",
+      "--digest=sha256:" + "a".repeat(64),
+      "--reason=approved",
+      "--by=Human",
+      "--base=main",
+      "--snapshot=staged",
+    );
+    expect(approve.command.mutates).toBe(true);
+    expect(approve.parsed.positionals).toEqual(["my-ratchet"]);
+    expect(approve.parsed.strings.digest).toBe("sha256:" + "a".repeat(64));
+
+    const unified = resolveLeaf("check", "--only=ratchet", "--ratchet-snapshot=staged");
+    expect(unified.parsed.strings.only).toBe("ratchet");
+    expect(unified.parsed.strings["ratchet-snapshot"]).toBe("staged");
+
+    const badSnapshot = resolveInvocation(["check", "--ratchet-snapshot=working"], "test");
+    expect(badSnapshot.kind).toBe("diagnostics");
+
+    const ratchetHelp = renderCommandHelp(declared("ratchet"));
+    for (const sub of ["snapshot", "check", "tighten", "approve"]) {
+      expect(ratchetHelp).toContain(sub);
+    }
+
+    withSandbox({ setup: "empty" }, (sandbox) => {
+      const versionJson = record(parseJson(sandbox.invoke({ argv: ["version", "--format=json"] })));
+      expect(versionJson.features).toContain("ratchet");
+
+      const rootSchema = record(parseJson(sandbox.invoke({ argv: ["schema"] })));
+      expect(rootSchema.features).toContain("ratchet");
+
+      const ratchetSchema = record(parseJson(sandbox.invoke({ argv: ["schema", "ratchet"] })));
+      expect(ratchetSchema.name).toBe("ratchet");
+      const tightenSchema = record(
+        parseJson(sandbox.invoke({ argv: ["schema", "ratchet", "tighten"] })),
+      );
+      expect(tightenSchema.confirmation).toBe("dry_run");
+      expect(tightenSchema.mutates).toBe(true);
+
+      const checkSchema = record(parseJson(sandbox.invoke({ argv: ["schema", "check"] })));
+      const flags = checkSchema.flags as readonly { name: string; choices?: readonly string[] }[];
+      const rsFlag = flags.find((f) => f.name === "ratchet-snapshot");
+      expect(rsFlag?.choices).toEqual(["commit", "staged"]);
     });
   });
 });

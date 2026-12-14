@@ -173,6 +173,15 @@ const dryRunFlag = {
   description: "Report planned edits without modifying files",
 } as const satisfies CommandFlagSpec;
 
+const ratchetSnapshotFlag = {
+  name: "snapshot",
+  type: "string",
+  default: "commit",
+  choices: ["commit", "staged"],
+  description: "Git snapshot to evaluate: commit or staged",
+  usage: "[--snapshot=commit|staged]",
+} as const satisfies CommandFlagSpec;
+
 export const COMMANDS = [
   {
     name: "version",
@@ -1079,8 +1088,16 @@ export const COMMANDS = [
       {
         name: "only",
         type: "string",
-        description: "Comma-separated subset of spec,doc,index,fmt (default: all)",
-        usage: "[--only=spec,doc,index,fmt]",
+        description: "Comma-separated subset of spec,doc,index,fmt,ratchet (default: all)",
+        usage: "[--only=spec,doc,index,fmt,ratchet]",
+      },
+      {
+        name: "ratchet-snapshot",
+        type: "string",
+        default: "commit",
+        choices: ["commit", "staged"],
+        description: "Git snapshot evaluated by the ratchet sub-check: commit or staged",
+        usage: "[--ratchet-snapshot=commit|staged]",
       },
       {
         name: "changed",
@@ -1146,6 +1163,93 @@ export const COMMANDS = [
     help: "flags",
     notes:
       "Independent safe edits continue when other files are skipped. Never repairs spec anchors or rewrites spec.ts.",
+  },
+  {
+    name: "ratchet",
+    summary: "Evaluate, tighten, and govern deterministic monotonic ratchets",
+    mutates: true,
+    confirmation: "none",
+    args: [],
+    flags: [],
+    exitCodes: EXIT_CODES,
+    help: "subcommands",
+    subcommands: [
+      {
+        name: "snapshot",
+        summary: "Report the deterministic Git tree OID for commit or staged snapshots",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [ratchetSnapshotFlag, tableFormat],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "check",
+        summary: "Evaluate declared ratchets and verify governed transitions against base",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [specBaseFlag, ratchetSnapshotFlag, tableFormat],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "tighten",
+        summary: "Tighten strictly improved ratchet bounds in the working-tree baseline file",
+        mutates: true,
+        confirmation: "dry_run",
+        args: [],
+        flags: [
+          ratchetSnapshotFlag,
+          {
+            name: "ratchet",
+            type: "string-list",
+            description: "Ratchet ID to tighten (repeatable; default: all)",
+            usage: "[--ratchet=<id>]...",
+          },
+          dryRunFlag,
+          tableFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+      {
+        name: "approve",
+        summary:
+          "Append an explicit human-approved governed transition record to the baseline file",
+        mutates: true,
+        confirmation: "none",
+        args: [{ name: "id", required: true, description: "Ratchet ID with a pending transition" }],
+        flags: [
+          {
+            name: "digest",
+            type: "string",
+            required: true,
+            description: "Explicitly reviewed transition digest",
+            usage: "--digest=<sha256:...>",
+          },
+          {
+            name: "reason",
+            type: "string",
+            required: true,
+            description: "Non-empty single-line reason for the governed transition",
+            usage: "--reason=<text>",
+          },
+          {
+            name: "by",
+            type: "string",
+            description: "Approver identity",
+            usage: "[--by=<identity>]",
+          },
+          specBaseFlag,
+          ratchetSnapshotFlag,
+          tableFormat,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+      },
+    ],
   },
 ] as const satisfies readonly CommandSpec[];
 

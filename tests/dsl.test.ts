@@ -6,8 +6,19 @@ import {
   assertPlainJson,
   createDiagnostic,
   BUILTIN_SPEC_KINDS,
+  RATCHET_BUILTIN_METRICS,
+  RATCHET_DIRECTIONS,
+  RATCHET_MANIFEST_PATH,
+  RATCHET_TRANSITION_ACTIONS,
+  canonicalRatchetJson,
+  defineRatchets,
   defineSpecChange,
   defineSpecConfig,
+  ratchetDefinitionDigest,
+  ratchetTransitionDigest,
+  validateExternalRatchetResult,
+  validateRatchetBaseline,
+  validateRatchetConfig,
   validateSpecConfig,
   validateSpecChange,
   deepFreeze,
@@ -521,4 +532,225 @@ test("docRules is optional, inert, closed and uses unique clean area globs", () 
     expect(validateSpecConfig({ version: 1, docRules }, "config.ts").length).toBeGreaterThan(0);
   for (const docRules of [{}, { allowHostPaths: [] }])
     expect(validateSpecConfig({ version: 1, docRules }, "config.ts")).toEqual([]);
+});
+
+test("ratchet contracts enforce closed inert shapes, parity and canonical digests", () => {
+  expect(RATCHET_DIRECTIONS.values).toEqual(["lower", "higher"]);
+  expect(RATCHET_BUILTIN_METRICS.values).toEqual([
+    "spec.unverified_requirements",
+    "spec.bloat_findings",
+    "spec.max_lines",
+    "doc.broken_links",
+    "file.lines",
+  ]);
+  expect(RATCHET_TRANSITION_ACTIONS.values).toEqual(["relax", "redefine", "remove"]);
+
+  const rawConfig = {
+    version: 1,
+    baseline: "ratchets.baseline.json",
+    ratchets: {
+      "unverified-reqs": {
+        direction: "lower",
+        description: "Keep unverified requirements shrinking",
+        source: { kind: "builtin", metric: "spec.unverified_requirements" },
+      },
+      "src-lines": {
+        direction: "lower",
+        source: { kind: "builtin", metric: "file.lines", paths: ["src/**/*.ts", "scripts/*.sh"] },
+      },
+      "coverage-pct": {
+        direction: "higher",
+        source: { kind: "external", resultFile: ".ratchets/results.json", metric: "coverage" },
+      },
+    },
+  } as const;
+  const config = defineRatchets(rawConfig);
+  expect(Object.isFrozen(config.ratchets)).toBe(true);
+  expect(Object.isFrozen(config.ratchets["src-lines"]?.source)).toBe(true);
+  expect(validateRatchetConfig(rawConfig, RATCHET_MANIFEST_PATH)).toEqual([]);
+
+  // JSDoc taste invariant on ratchet-contracts.ts
+  expect(
+    lintContractJsdoc(
+      readFileSync(
+        join(import.meta.url.replace("file://", ""), "../../src/dsl/ratchet-contracts.ts"),
+        "utf8",
+      ),
+      "src/dsl/ratchet-contracts.ts",
+    ),
+  ).toEqual([]);
+
+  // Inert parser accepts pure literal manifest and rejects expressions/untrusted imports.
+  const validTs = `import { defineRatchets } from "vasco/dsl";\nexport default defineRatchets(${JSON.stringify(config)});\n`;
+  const parsed = parseInertTsContract(validTs, {
+    file: RATCHET_MANIFEST_PATH,
+    allowedHelpers: [{ modulePath: "vasco/dsl", helperName: "defineRatchets" }],
+  });
+  expect(parsed.ok).toBe(true);
+  if (parsed.ok) expect(Object.isFrozen(parsed.value)).toBe(true);
+  expect(
+    parseInertTsContract(
+      `import { defineRatchets } from "./evil.ts";\nexport default defineRatchets(${JSON.stringify(config)});\n`,
+      {
+        file: RATCHET_MANIFEST_PATH,
+        allowedHelpers: [{ modulePath: "vasco/dsl", helperName: "defineRatchets" }],
+      },
+    ).ok,
+  ).toBe(false);
+
+  // Canonical definitionDigest ignores description and sorts paths.
+  const digestA = ratchetDefinitionDigest("src-lines", {
+    direction: "lower",
+    source: { kind: "builtin", metric: "file.lines", paths: ["b/**", "a/**"] },
+  });
+  const digestB = ratchetDefinitionDigest("src-lines", {
+    direction: "lower",
+    source: { kind: "builtin", metric: "file.lines", paths: ["a/**", "b/**"] },
+  });
+  expect(digestA).toBe(digestB);
+  expect(canonicalRatchetJson({ b: 1, a: 2 })).toBe('{"a":2,"b":1}');
+
+  // Transition digest and baseline validation (parity, -0, NaN, closed objects).
+  const transitionDigest = ratchetTransitionDigest({
+    ratchet: "unverified-reqs",
+    action: "relax",
+    oldBound: 5,
+    newBound: 7,
+    oldDefinitionDigest: digestA,
+    newDefinitionDigest: digestA,
+  });
+  const validBaseline = {
+    version: 1,
+    baselines: {
+      "unverified-reqs": 7,
+      "src-lines": 500,
+      "coverage-pct": 80,
+    },
+    transitions: [
+      {
+        ratchet: "unverified-reqs",
+        action: "relax",
+        oldBound: 5,
+        newBound: 7,
+        oldDefinitionDigest: digestA,
+        newDefinitionDigest: digestA,
+        transitionDigest,
+        reason: "Temporary migration allowance",
+        at: "2026-12-14T12:00:00Z",
+        by: "Reviewer <reviewer@example.invalid>",
+      },
+    ],
+  } as const;
+  expect(validateRatchetBaseline(validBaseline, "ratchets.baseline.json", config)).toEqual([]);
+
+  // Missing/orphan parity, -0, invalid remove nullability, and tampered transitionDigest.
+  const badBaseline = validateRatchetBaseline(
+    {
+      version: 1,
+      baselines: {
+        "unverified-reqs": -0,
+        "orphan-ratchet": 10,
+      },
+      transitions: [
+        {
+          ratchet: "unverified-reqs",
+          action: "remove",
+          oldBound: 5,
+          newBound: 7,
+          oldDefinitionDigest: digestA,
+          newDefinitionDigest: digestA,
+          transitionDigest: "sha256:" + "0".repeat(64),
+          reason: "bad\nline",
+          at: "not-a-timestamp",
+          by: " ",
+          extra: true,
+        },
+      ],
+      extraRoot: 1,
+    },
+    "ratchets.baseline.json",
+    config,
+  );
+  expect(badBaseline.some((d) => d.code === "RATCHET_BASELINE_MISSING")).toBe(true);
+  expect(badBaseline.some((d) => d.code === "RATCHET_BASELINE_ORPHAN")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "baselines.unverified-reqs")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "transitions[0].newBound")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "transitions[0].newDefinitionDigest")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "transitions[0].reason")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "transitions[0].at")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "transitions[0].by")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "transitions[0].extra")).toBe(true);
+  expect(badBaseline.some((d) => d.field === "extraRoot")).toBe(true);
+
+  const tampered = validateRatchetBaseline(
+    {
+      ...validBaseline,
+      transitions: [
+        { ...validBaseline.transitions[0], transitionDigest: "sha256:" + "f".repeat(64) },
+      ],
+    },
+    "ratchets.baseline.json",
+    config,
+  );
+  expect(tampered.some((d) => d.code === "RATCHET_TRANSITION_DIGEST_MISMATCH")).toBe(true);
+
+  // Invalid config cases: bad baseline path, empty ratchets, extra keys, duplicate globs.
+  const badConfig = validateRatchetConfig(
+    {
+      version: 2,
+      baseline: "specs/changes/ratchets.txt",
+      ratchets: {
+        BadId: { direction: "lower", source: { kind: "builtin", metric: "doc.broken_links" } },
+        "bad-def": {
+          direction: "sideways",
+          description: "line1\nline2",
+          extra: 1,
+          source: {
+            kind: "builtin",
+            metric: "file.lines",
+            paths: ["src/**", "src/**", "../escape"],
+          },
+        },
+        "bad-simple": {
+          direction: "lower",
+          source: { kind: "builtin", metric: "doc.broken_links", paths: ["docs/**"] },
+        },
+        "bad-ext": {
+          direction: "higher",
+          source: { kind: "external", resultFile: ".git/out.json", metric: " " },
+        },
+      },
+      extraTop: true,
+    },
+    RATCHET_MANIFEST_PATH,
+  );
+  for (const field of [
+    "version",
+    "baseline",
+    "ratchets.bad-def.direction",
+    "ratchets.bad-def.description",
+    "ratchets.bad-def.extra",
+    "ratchets.bad-def.source.paths[1]",
+    "ratchets.bad-def.source.paths[2]",
+    "ratchets.bad-simple.source.paths",
+    "ratchets.bad-ext.source.resultFile",
+    "ratchets.bad-ext.source.metric",
+    "extraTop",
+  ]) {
+    expect(badConfig.some((d) => d.field === field)).toBe(true);
+  }
+
+  // External result file validation.
+  expect(
+    validateExternalRatchetResult(
+      { version: 1, tree: "a".repeat(40), metrics: { coverage: 92.5 } },
+      "out.json",
+    ),
+  ).toEqual([]);
+  expect(
+    validateExternalRatchetResult(
+      { version: 1, tree: "not-hex", metrics: { "": Number.NaN }, extra: true },
+      "out.json",
+    ).length,
+  ).toBeGreaterThan(0);
 });

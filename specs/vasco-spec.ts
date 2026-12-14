@@ -43,6 +43,11 @@ export default defineSpecConfig({
       specs: ["specs/domains/doc-graph-and-writes.md"],
       requireSpec: true,
     },
+    ratchet: {
+      paths: ["src/ratchet/**"],
+      specs: ["specs/domains/ratchets.md"],
+      requireSpec: true,
+    },
     plugins: {
       paths: [
         "plugins/vasco-core/**",

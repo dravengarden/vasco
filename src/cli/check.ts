@@ -24,6 +24,8 @@ import {
   type Advisory,
   type Diagnostic,
 } from "../dsl/diagnostics.ts";
+import { RATCHET_MANIFEST_PATH } from "../dsl/ratchet-contracts.ts";
+import { checkRatchets, type RatchetSnapshotKind } from "../ratchet/index.ts";
 import { gitIssue, uniqueDiagnostics, loadReferenceWorkspace } from "../spec/bundle.ts";
 import {
   checkAllAnchors,
@@ -38,7 +40,7 @@ import { isBrokenPipe, printDiagnostics, printJson } from "./output.ts";
 import { acceptsPositionals, commandUsage, type CommandInvocation } from "./registry.ts";
 import { validateWorkspace } from "./validate.ts";
 
-const CHECKS = ["spec", "doc", "index", "fmt"] as const;
+const CHECKS = ["spec", "doc", "index", "fmt", "ratchet"] as const;
 
 export interface UnifiedCheckResult {
   readonly ok: boolean;
@@ -77,6 +79,20 @@ function invalid(invocation: CommandInvocation, message: string, parent?: string
   });
   report({ ok: false, diagnostics: [diagnostic] }, invocation.parsed.strings.format === "json");
   return 2;
+}
+
+function ratchetManifestPresent(root: string): boolean {
+  try {
+    lstatSync(join(root, RATCHET_MANIFEST_PATH));
+    return true;
+  } catch (error) {
+    return !(
+      typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      error.code === "ENOENT"
+    );
+  }
 }
 
 function configPresent(root: string): boolean {
@@ -188,7 +204,12 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
   const requested =
     strings.only === undefined ? CHECKS : strings.only.split(",").map((name) => name.trim());
   if (requested.some((name) => !CHECKS.some((check) => check === name)))
-    return invalid(invocation, "--only must be a comma-separated subset of spec,doc,index,fmt.");
+    return invalid(
+      invocation,
+      "--only must be a comma-separated subset of spec,doc,index,fmt,ratchet.",
+    );
+  const ratchetSnapshot: RatchetSnapshotKind =
+    strings["ratchet-snapshot"] === "staged" ? "staged" : "commit";
   const allowedWarnings = new Set(parsed.lists["allow-warning"]);
   if ([...allowedWarnings].some((code) => !/^[A-Z][A-Z0-9_]*$/.test(code)))
     return invalid(
@@ -281,6 +302,33 @@ export async function runCheck(invocation: CommandInvocation): Promise<number> {
       }
       if (selected.has("fmt"))
         collect(checkDocFormatting(snapshot.graph, docTextReader(root, snapshot)));
+    }
+    if (selected.has("ratchet")) {
+      try {
+        const skipUnbornUnconfigured =
+          ratchetSnapshot === "commit" &&
+          base === undefined &&
+          (await headCommit(root)) === undefined &&
+          !ratchetManifestPresent(root);
+        if (!skipUnbornUnconfigured) {
+          const checked = await checkRatchets(root, {
+            snapshot: ratchetSnapshot,
+            ...(base === undefined ? {} : { base }),
+          });
+          // Ratchet findings are repo-level and never hidden by --changed.
+          repoDiagnostics.push(...checked.diagnostics);
+        }
+      } catch (error) {
+        if (isBrokenPipe(error)) throw error;
+        repoDiagnostics.push(
+          createDiagnostic({
+            code: "RATCHET_ERROR",
+            file: "<ratchet>",
+            message: "Could not evaluate repository ratchets.",
+            fix: "Check vasco.ratchets.ts and the repository Git state, then run vasco ratchet check.",
+          }),
+        );
+      }
     }
     let scoped: readonly Diagnostic[] = diagnostics;
     if (booleans.changed === true && snapshot !== undefined) {
