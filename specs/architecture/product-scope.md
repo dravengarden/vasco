@@ -68,3 +68,25 @@ conventions; their packaging contract is in
 - Verified-by: `test:tests/unified-check.test.ts::budget and Spec Set whitespace advisories never acquire a severity or fail strict`
 - Verified-by: `check:verify`
 - Verified-by: `check:docs-index-check`
+
+### req-9v3x5n (LR-6): Single current contract
+
+Vasco maintains one current contract across its CLI, JSON outputs, static
+DSL, configuration files, environment variables, hook markers and plugin
+surface. It does not keep parallel protocol generations, legacy configuration
+formats, historical product aliases or frozen legacy behavior. Capability
+discovery uses unversioned feature names; persisted grammar literals and
+digest domains stay byte-stable so archived changes remain verifiable.
+Retired selectors such as historical root environment variables and marker
+files are detected without being read and fail with a diagnostic that names
+the current form, so no command is silently retargeted. Breaking cleanups
+land directly with their tests, packaging checks and documentation;
+downstream consumers adopt them when they advance their Vasco pin.
+
+- Verified-by: `test:tests/workspace-and-cli.test.ts::retired marker files fail closed without being read and stop the upward search`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::retired root environment variables fail only when the current form is unset`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::hooks with retired managed markers are preserved as custom hooks`
+- Verified-by: `test:tests/examples.test.ts::version discovers source examples independently of cwd and rejects the retired command`
+- Verified-by: `test:tests/cli-registry.test.ts::default JSON is deterministic, complete, read-only and independent of workspace discovery`
+- Verified-by: `test:tests/spec-grammar.test.ts::persisted Markdown parsing and canonical hashes match the recorded grammar`
+- Verified-by: `test:tests/spec-core.test.ts::rejects squashed/missing archives, invalid approvals, undeleted packages and non-trailer prose`
