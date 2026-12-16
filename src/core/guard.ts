@@ -138,7 +138,12 @@ while read -r old_oid new_oid refname; do
             printf 'Set VASCO_ALLOW_NON_FF=1 only for intentional branch maintenance.\\n' >&2
             exit 1
         fi
-        if ! is_zero_oid "$old_oid" && [ "$old_oid" != "$new_oid" ]; then
+        # Git reports a zero old value for creation and for updates that skip the
+        # old-value check. The ref still holds its current value while prepared.
+        if is_zero_oid "$old_oid"; then
+            old_oid=$(git rev-parse --verify --quiet "$refname" 2>/dev/null || true)
+        fi
+        if [ -n "$old_oid" ] && [ "$old_oid" != "$new_oid" ]; then
             if ! git merge-base --is-ancestor "$old_oid" "$new_oid" 2>/dev/null; then
                 printf 'vasco git-guard: refusing non-fast-forward update to %s (%.12s -> %.12s).\\n' \
                     "$refname" "$old_oid" "$new_oid" >&2

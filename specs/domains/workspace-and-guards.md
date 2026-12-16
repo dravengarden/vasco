@@ -60,7 +60,8 @@ Install pre-commit, reference-transaction and pre-push as self-contained
 POSIX shell hooks in the common Git hooks directory. By default refuse
 stable-checkout commits, new shared stash writes, and deletion or
 non-fast-forward changes to the protected local or remote default branch.
-Linked worktree commits remain supported. Keep intentional maintenance
+Compare a local update that carries no expected old value with the ref's
+current value. Linked worktree commits remain supported. Keep intentional maintenance
 overrides explicit, never implicit in the runtime adapter.
 Inspect guards without changing them; preserve custom hooks and custom
 hooksPath, upgrade older hooks carrying the current managed marker, and
@@ -68,6 +69,7 @@ remove only managed ones. A hook with any other marker is a custom hook.
 Git hook execution must not require Bun or Vasco.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::blocks primary commit, stash, and non-FF push while allowing linked worktree commits and preserving foreign hooks`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::refuses non-fast-forward default branch updates with or without an old value`
 - Verified-by: `test:tests/workspace-and-cli.test.ts::hooks with retired managed markers are preserved as custom hooks`
 - Verified-by: `check:verify`
 

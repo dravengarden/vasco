@@ -51,6 +51,12 @@ change:
    host-prefixed root variables that the host keeps for its own consumers.
    Retired `LATTICE_*` and `LASSO_*` variables can then be removed.
 
+### Fixed
+- The `reference-transaction` guard now refuses a non-fast-forward default
+  branch update made without an expected old value, such as
+  `git update-ref refs/heads/main <commit>`. Run `vasco guard install` to
+  upgrade installed hooks.
+
 ### Added
 - Five CI-verified example repository layouts and self-contained engineering
   conventions, discoverable via `vasco version --format=json` in source and

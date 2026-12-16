@@ -389,6 +389,52 @@ export default defineWorkspace({ version: 1, name: "retired", runtimes: ["codex"
 });
 
 describe("Git guards (real Git under minimal PATH)", () => {
+  test("refuses non-fast-forward default branch updates with or without an old value", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-guard-ref-"));
+    try {
+      const { clone } = await initOriginAndClone(tmp, "repo");
+      expect((await installGuards(clone, "main")).state).toBe("installed");
+      const ref = "refs/heads/main";
+      const out = async (args: string[]): Promise<string> => {
+        const res = await runGit(args, { cwd: clone });
+        expect(res.exitCode).toBe(0);
+        return res.stdout.trim();
+      };
+      const identity = ["-c", "user.name=Test", "-c", "user.email=t@e.com"];
+      const commit = (...parents: string[]): Promise<string> =>
+        out([...identity, "commit-tree", "HEAD^{tree}", ...parents, "-m", "guard"]);
+      const tip = (): Promise<string> => out(["rev-parse", ref]);
+      const base = await tip();
+      const unrelated = await commit();
+      const next = await commit("-p", base);
+
+      for (const args of [
+        ["update-ref", ref, unrelated, base],
+        ["update-ref", ref, unrelated],
+        ["update-ref", "HEAD", unrelated],
+        ["update-ref", "-d", ref],
+      ]) {
+        const res = await runGit(args, { cwd: clone });
+        expect(res.exitCode).not.toBe(0);
+        expect(res.stderr).toContain("vasco git-guard: refusing");
+        expect(await tip()).toBe(base);
+      }
+
+      // Fast-forward and no-op updates pass without an old value.
+      await git(clone, ["update-ref", ref, next]);
+      await git(clone, ["update-ref", ref, next]);
+      expect(await tip()).toBe(next);
+      // Packing and creating an absent protected ref still work.
+      await git(clone, ["pack-refs", "--all"]);
+      const override = { cwd: clone, env: { ...process.env, VASCO_ALLOW_NON_FF: "1" } };
+      expect((await runGit(["update-ref", "-d", ref], override)).exitCode).toBe(0);
+      await git(clone, ["update-ref", ref, base]);
+      expect(await tip()).toBe(base);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   test("blocks primary commit, stash, and non-FF push while allowing linked worktree commits and preserving foreign hooks", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-guard-"));
     try {
