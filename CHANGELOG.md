@@ -58,6 +58,9 @@ change:
   upgrade installed hooks.
 
 ### Added
+- `vasco worktree gc` reads idle age from the last HEAD reflog entry instead of
+  the reflog file's mtime, so a routine `git gc` no longer keeps every worktree
+  of a repository too young to collect.
 - `vasco worktree gc` now accepts a repeatable opt-in `--legacy-root=<dir>` flag
   to evaluate `legacy` worktrees strictly inside declared root directories (by
   canonical path, at any depth) under the exact same safety checks and

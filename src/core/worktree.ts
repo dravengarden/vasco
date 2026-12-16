@@ -943,6 +943,22 @@ async function inspectIgnoredContent(
   return { allowed: true, usedDeclaredIgnored: usedDeclared };
 }
 
+/**
+ * Time of the last reflog entry. `git gc` rewrites every worktree's reflog, so
+ * its mtime is not activity; unparsable content falls back to the mtime. An
+ * empty reflog (all entries expired) carries no activity.
+ */
+function lastReflogActivityMs(path: string): number {
+  try {
+    const last = readFileSync(path, "utf8").trimEnd().split("\n").at(-1) ?? "";
+    if (last.length === 0) return 0;
+    const seconds = /^[0-9a-f]+ [0-9a-f]+ [^\t]*> (\d+) [+-]\d{4}(?:\t|$)/.exec(last)?.[1];
+    return seconds === undefined ? statSync(path).mtimeMs : Number(seconds) * 1000;
+  } catch {
+    return 0;
+  }
+}
+
 async function computeIdleAgeMs(wtPath: string, adminDir: string): Promise<number> {
   let newest = 0;
   const bump = (p: string): void => {
@@ -957,7 +973,7 @@ async function computeIdleAgeMs(wtPath: string, adminDir: string): Promise<numbe
   bump(wtPath);
   bump(join(adminDir, "index"));
   bump(join(adminDir, "HEAD"));
-  bump(join(adminDir, "logs", "HEAD"));
+  newest = Math.max(newest, lastReflogActivityMs(join(adminDir, "logs", "HEAD")));
 
   await streamGitNulRecords(
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],

@@ -130,7 +130,10 @@ Reject ignored content by default. Opt-in regenerable cleanup is limited
 to known cache directory components and Nix result output links. Additional
 disposable ignored directories must be declared as clean relative literal
 paths outside .git and cache directories and must be real directories,
-not symlink endpoints. The normal idle threshold defaults to 168h;
+not symlink endpoints. Measure idle age from file, index and HEAD
+modification times and the time of the last HEAD reflog entry, not the
+reflog file's own mtime, which `git gc` refreshes for every worktree.
+The normal idle threshold defaults to 168h;
 declared ignored directories require the greater of the normal threshold
 and the ignored-content threshold (default 336h). Keep deletion authority
 (including `--legacy-root`) strictly in invocation flags, never in project
@@ -139,6 +142,7 @@ manifests or environment variables.
 - Verified-by: `test:tests/workspace-and-cli.test.ts::validates prune-ignored-path and handles ancestor, squash, conflict-free unmerged, index-hint, gitlink, and private refs`
 - Verified-by: `test:tests/workspace-and-cli.test.ts::legacy-root opts in nested legacy trees under identical GC safety checks while keeping classification unchanged`
 - Verified-by: `test:tests/cli-registry.test.ts::targeted JSON exposes useful required flags, defaults, variadics, and legacy help`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::gc idle age ignores reflog rewrites by git gc but honours recent reflog entries`
 
 ### req-w3af4z: Revalidate GC plans before removal
 

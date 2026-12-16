@@ -6,12 +6,13 @@ import {
   readFileSync,
   renameSync,
   rmSync,
+  statSync,
   symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import process from "node:process";
 import { gitOut, runGit } from "../src/core/git.ts";
 import { inspectGuards, installGuards, removeGuards } from "../src/core/guard.ts";
@@ -65,6 +66,15 @@ async function ageWorktree(
   const adminDir = await gitOut(wtPath, ["rev-parse", "--path-format=absolute", "--git-dir"]);
   for (const p of [join(wtPath, "README.md"), ...extraFiles.map((f) => join(wtPath, f))]) {
     if (existsSync(p)) utimesSync(p, oldTime, oldTime);
+  }
+  const reflog = join(adminDir ?? "", "logs", "HEAD");
+  if (adminDir && existsSync(reflog)) {
+    const seconds = Math.floor(oldTime.getTime() / 1000);
+    writeFileSync(
+      reflog,
+      readFileSync(reflog, "utf8").replace(/> \d+ (?=[+-]\d{4}(?:\t|$))/gm, `> ${seconds} `),
+      "utf8",
+    );
   }
   // Refresh the index stat cache before backdating admin files so `git status` does not rewrite index mtime.
   await runGit(["update-index", "-q", "--refresh"], { cwd: wtPath });
@@ -706,6 +716,59 @@ describe("Worktree GC safety invariants", () => {
       // Unrelated missing registration survived (no repo-wide git worktree prune)
       const wtList = await runGit(["worktree", "list", "--porcelain"], { cwd: clone });
       expect(wtList.stdout).toContain("missing-task");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("gc idle age ignores reflog rewrites by git gc but honours recent reflog entries", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-gc-reflog-"));
+    try {
+      const { clone } = await initOriginAndClone(tmp, "webapp");
+      const wtRoot = join(tmp, "worktrees");
+      const repo: WorktreeRepo = {
+        project: "webapp",
+        repo: clone,
+        stable: clone,
+        defaultBranch: "main",
+      };
+      const idle = join(wtRoot, "webapp", "idle");
+      const active = join(wtRoot, "webapp", "active");
+      const unreadable = join(wtRoot, "webapp", "unreadable");
+      const reflogs: Record<string, string> = {};
+      for (const path of [idle, active, unreadable]) {
+        await git(clone, ["worktree", "add", "-b", `task/${basename(path)}`, path, "origin/main"]);
+        await ageWorktree(path, 10);
+        const adminDir = await gitOut(path, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+        reflogs[path] = join(adminDir ?? "", "logs", "HEAD");
+      }
+      const before = statSync(reflogs[idle] ?? "").mtimeMs;
+      await git(clone, ["gc", "--quiet"]);
+      expect(statSync(reflogs[idle] ?? "").mtimeMs).toBeGreaterThan(before);
+
+      // A recent entry counts even when every mtime is old; unparsable content uses the mtime.
+      const old = new Date(Date.now() - 10 * 24 * 3600 * 1000);
+      const head = await gitOut(active, ["rev-parse", "HEAD"]);
+      const now = Math.floor(Date.now() / 1000);
+      writeFileSync(
+        reflogs[active] ?? "",
+        `${readFileSync(reflogs[active] ?? "", "utf8")}${head} ${head} T <t@e.com> ${now} +0000\treset\n`,
+        "utf8",
+      );
+      utimesSync(reflogs[active] ?? "", old, old);
+      writeFileSync(reflogs[unreadable] ?? "", "garbage\n", "utf8");
+
+      const actions = await planGC(wtRoot, [repo], {
+        minAgeMs: 168 * 3600 * 1000,
+        deleteBranch: false,
+        pruneRegenerable: false,
+        pruneIgnored: [],
+        pruneIgnoredMinAgeMs: 336 * 3600 * 1000,
+      });
+      const reasonFor = (path: string) => actions.find((a) => a.entry.path === path)?.reason;
+      expect(reasonFor(idle)).toBe("merged and clean");
+      expect(reasonFor(active)).toBe("too young");
+      expect(reasonFor(unreadable)).toBe("too young");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }
