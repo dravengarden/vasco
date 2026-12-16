@@ -107,6 +107,13 @@ export interface RemoveWorktreeOptions {
   readonly deleteBranch: boolean;
 }
 
+export class WorktreeUsageError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "WorktreeUsageError";
+  }
+}
+
 export interface GCOptions {
   /** Minimum idle duration in milliseconds (0 disables minimum age). */
   readonly minAgeMs: number;
@@ -115,6 +122,8 @@ export interface GCOptions {
   readonly pruneIgnored: readonly string[];
   /** Minimum idle duration in milliseconds when declared `pruneIgnored` content is present. */
   readonly pruneIgnoredMinAgeMs: number;
+  /** Optional opt-in root directories whose nested `legacy` worktrees may be evaluated. */
+  readonly legacyRoots?: readonly string[];
 }
 
 export interface GCIdentityProof {
@@ -126,6 +135,8 @@ export interface GCIdentityProof {
   readonly targetRef: string;
   readonly targetOid: string;
   readonly requiredMinAgeMs: number;
+  /** Canonical `--legacy-root` that authorized a `legacy` removal candidate. */
+  readonly legacyRootCanonical?: string;
 }
 
 export interface GCAction {
@@ -223,6 +234,75 @@ function relWithin(base: string, target: string): string | null {
   return null;
 }
 
+function isStrictlyWithinPath(base: string, target: string): boolean {
+  const rel = relative(base, target);
+  return rel.length > 0 && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+function sameOrWithinPath(base: string, target: string): boolean {
+  return base === target || isStrictlyWithinPath(base, target);
+}
+
+function resolveCanonicalForContainment(p: string, allowMissingTail: boolean): string | null {
+  const abs = resolve(p);
+  try {
+    return realpathSync(abs);
+  } catch (err) {
+    if (
+      !allowMissingTail ||
+      typeof err !== "object" ||
+      err === null ||
+      !("code" in err) ||
+      err.code !== "ENOENT"
+    ) {
+      return null;
+    }
+  }
+  // A dangling symlink must not be treated as residing at its parent directory.
+  try {
+    lstatSync(abs);
+    return null;
+  } catch {
+    // Path genuinely does not exist; walk up to the deepest existing ancestor.
+  }
+  const tail: string[] = [];
+  let cur = abs;
+  while (true) {
+    const parent = dirname(cur);
+    if (parent === cur) return null;
+    tail.push(basename(cur));
+    cur = parent;
+    try {
+      const base = realpathSync(cur);
+      return join(base, ...tail.toReversed());
+    } catch (err) {
+      if (typeof err !== "object" || err === null || !("code" in err) || err.code !== "ENOENT") {
+        return null;
+      }
+      try {
+        lstatSync(cur);
+        return null;
+      } catch {
+        // continue walking up
+      }
+    }
+  }
+}
+
+function homeDirectories(): readonly string[] {
+  const dirs: string[] = [];
+  const add = (p: string | undefined): void => {
+    if (p === undefined || p.length === 0 || !isAbsolute(p)) return;
+    const abs = resolve(p);
+    if (!dirs.includes(abs)) dirs.push(abs);
+    const canon = canonicalPath(abs);
+    if (!dirs.includes(canon)) dirs.push(canon);
+  };
+  add(homedir());
+  add(envValue("HOME"));
+  return dirs;
+}
+
 /** Validate `--prune-ignored-path` arguments strictly (legacy Go CLI parity). */
 export function validatePruneIgnoredPaths(paths: readonly string[]): void {
   for (const p of paths) {
@@ -239,11 +319,161 @@ export function validatePruneIgnoredPaths(paths: readonly string[]): void {
       }
     }
     if (bad) {
-      throw new Error(
+      throw new WorktreeUsageError(
         `invalid --prune-ignored-path ${JSON.stringify(p)}: need a clean repository-relative directory path outside cache directories`,
       );
     }
   }
+}
+
+/**
+ * Validate `--legacy-root` arguments strictly before planning and return their
+ * deduplicated canonical paths.
+ */
+export function validateLegacyRoots(
+  roots: readonly string[],
+  repos: readonly WorktreeRepo[],
+  sessionRoots: readonly string[],
+): readonly string[] {
+  const homes = homeDirectories();
+  const out: string[] = [];
+
+  for (const raw of roots) {
+    if (raw.length === 0 || /[\0\n]/.test(raw) || !isAbsolute(raw) || resolve(raw) !== raw) {
+      throw new WorktreeUsageError(
+        `invalid --legacy-root ${JSON.stringify(raw)}: must be an absolute, normalized existing directory`,
+      );
+    }
+    if (raw === "/") {
+      throw new WorktreeUsageError(
+        `invalid --legacy-root ${JSON.stringify(raw)}: must not be the filesystem root`,
+      );
+    }
+
+    let st;
+    try {
+      st = statSync(raw);
+    } catch {
+      throw new WorktreeUsageError(
+        `invalid --legacy-root ${JSON.stringify(raw)}: directory does not exist`,
+      );
+    }
+    if (!st.isDirectory()) {
+      throw new WorktreeUsageError(
+        `invalid --legacy-root ${JSON.stringify(raw)}: path is not a directory`,
+      );
+    }
+
+    let canon: string;
+    try {
+      canon = realpathSync(raw);
+    } catch {
+      throw new WorktreeUsageError(
+        `invalid --legacy-root ${JSON.stringify(raw)}: unable to resolve canonical path`,
+      );
+    }
+    if (canon === "/") {
+      throw new WorktreeUsageError(
+        `invalid --legacy-root ${JSON.stringify(raw)}: must not resolve to the filesystem root`,
+      );
+    }
+    if (homes.includes(raw) || homes.includes(canon)) {
+      throw new WorktreeUsageError(
+        `invalid --legacy-root ${JSON.stringify(raw)}: must not be the home directory`,
+      );
+    }
+
+    for (const repo of repos) {
+      if (repo.stable.length === 0) continue;
+      const stableAbs = resolve(repo.stable);
+      const stableCanon = canonicalPath(stableAbs);
+      if (sameOrWithinPath(stableAbs, raw) || sameOrWithinPath(stableCanon, canon)) {
+        throw new WorktreeUsageError(
+          `invalid --legacy-root ${JSON.stringify(raw)}: must not be a stable checkout or inside one (${repo.stable})`,
+        );
+      }
+    }
+
+    for (const sRoot of sessionRoots) {
+      if (sRoot.length === 0) continue;
+      const sAbs = resolve(sRoot);
+      const sCanon = canonicalPath(sAbs);
+      if (sameOrWithinPath(sAbs, raw) || sameOrWithinPath(sCanon, canon)) {
+        throw new WorktreeUsageError(
+          `invalid --legacy-root ${JSON.stringify(raw)}: must not be equal to or inside a session root (${sRoot})`,
+        );
+      }
+    }
+
+    if (!out.includes(canon)) {
+      out.push(canon);
+    }
+  }
+
+  return out;
+}
+
+function matchCanonicalLegacyRoot(
+  wtPath: string,
+  canonicalLegacyRoots: readonly string[],
+  allowMissingTail: boolean,
+): string | null {
+  if (canonicalLegacyRoots.length === 0) return null;
+  const wtCanon = resolveCanonicalForContainment(wtPath, allowMissingTail);
+  if (wtCanon === null) return null;
+  for (const root of canonicalLegacyRoots) {
+    if (isStrictlyWithinPath(root, wtCanon)) {
+      return root;
+    }
+  }
+  return null;
+}
+
+function resolveCurrentLegacyRoots(roots: readonly string[]): readonly string[] {
+  const out: string[] = [];
+  for (const raw of roots) {
+    try {
+      const st = statSync(raw);
+      if (!st.isDirectory()) continue;
+      const canon = realpathSync(raw);
+      if (canon !== "/" && !out.includes(canon)) {
+        out.push(canon);
+      }
+    } catch {
+      // missing or unreadable root during revalidation
+    }
+  }
+  return out;
+}
+
+interface WorktreePathInfo {
+  readonly abs: string;
+  readonly canon: string | null;
+}
+
+function toWorktreePathInfo(p: string): WorktreePathInfo {
+  return {
+    abs: resolve(p),
+    canon: resolveCanonicalForContainment(p, true),
+  };
+}
+
+function containsNestedWorktree(wtPath: string, inventory: readonly WorktreePathInfo[]): boolean {
+  const outerAbs = resolve(wtPath);
+  const outerCanon = resolveCanonicalForContainment(wtPath, true);
+  for (const other of inventory) {
+    if (isStrictlyWithinPath(outerAbs, other.abs)) {
+      return true;
+    }
+    if (
+      outerCanon !== null &&
+      other.canon !== null &&
+      isStrictlyWithinPath(outerCanon, other.canon)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 interface RawWorktreeRow {
@@ -476,7 +706,7 @@ async function inspectWorktreeSafety(wtPath: string): Promise<{
 }> {
   let dirty = false;
   const statusRes = await streamGitNulRecords(
-    ["status", "--porcelain=v1", "-z", "--untracked-files=all"],
+    ["--no-optional-locks", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
     (rec) => {
       if (rec.length > 0) {
         dirty = true;
@@ -922,6 +1152,7 @@ export async function planGC(
   validatePruneIgnoredPaths(opts.pruneIgnored);
   const taskRoots = allTaskRoots(wtRoot);
   const sessionRoots = resolveSessionRoots();
+  const canonicalLegacyRoots = validateLegacyRoots(opts.legacyRoots ?? [], repos, sessionRoots);
   const livePaths = collectLiveProcessPaths();
   const mountPoints = collectMountPoints();
 
@@ -938,6 +1169,13 @@ export async function planGC(
     for (const row of rows) {
       const { kind, name } = classifyWorktree(row.path, repo, taskRoots, sessionRoots);
       candidates.push({ repo, row, kind, name });
+    }
+  }
+
+  const inventoryPaths: WorktreePathInfo[] = candidates.map((c) => toWorktreePathInfo(c.row.path));
+  for (const repo of repos) {
+    if (repo.stable.length > 0) {
+      inventoryPaths.push(toWorktreePathInfo(repo.stable));
     }
   }
 
@@ -958,7 +1196,13 @@ export async function planGC(
       ...overrides,
     });
 
-    if (c.kind !== "task") {
+    let matchedLegacyRoot: string | null = null;
+    if (c.kind === "legacy") {
+      matchedLegacyRoot = matchCanonicalLegacyRoot(c.row.path, canonicalLegacyRoots, true);
+      if (matchedLegacyRoot === null) {
+        return { entry: baseEntry(), action: "skip", reason: `kind: ${c.kind}` };
+      }
+    } else if (c.kind !== "task") {
       return { entry: baseEntry(), action: "skip", reason: `kind: ${c.kind}` };
     }
     if (c.row.locked) {
@@ -975,6 +1219,9 @@ export async function planGC(
     }
     if (hasNestedMount(mountPoints, c.row.path)) {
       return { entry: baseEntry(), action: "skip", reason: "nested mount" };
+    }
+    if (containsNestedWorktree(c.row.path, inventoryPaths)) {
+      return { entry: baseEntry(), action: "skip", reason: "contains nested worktree" };
     }
 
     let rootStat;
@@ -1057,6 +1304,7 @@ export async function planGC(
         targetRef: mergeProof.targetRef,
         targetOid: mergeProof.targetOid,
         requiredMinAgeMs,
+        ...(matchedLegacyRoot !== null ? { legacyRootCanonical: matchedLegacyRoot } : {}),
       },
     };
   };
@@ -1069,7 +1317,11 @@ export async function planGC(
   });
 }
 
-async function revalidateBeforeRemove(action: GCAction, opts: GCOptions): Promise<string | null> {
+async function revalidateBeforeRemove(
+  action: GCAction,
+  opts: GCOptions,
+  inventoryPaths: readonly WorktreePathInfo[],
+): Promise<string | null> {
   const proof = action.proof;
   if (proof === undefined) return "missing identity proof";
 
@@ -1085,11 +1337,26 @@ async function revalidateBeforeRemove(action: GCAction, opts: GCOptions): Promis
     return "directory identity changed";
   }
 
+  if (action.entry.kind === "legacy") {
+    const wtCanon = resolveCanonicalForContainment(wtPath, false);
+    const currentRoots = resolveCurrentLegacyRoots(opts.legacyRoots ?? []);
+    if (
+      wtCanon === null ||
+      proof.legacyRootCanonical === undefined ||
+      !isStrictlyWithinPath(proof.legacyRootCanonical, wtCanon) ||
+      !currentRoots.some((root) => isStrictlyWithinPath(root, wtCanon))
+    ) {
+      return "outside legacy root";
+    }
+  }
+
   const livePaths = collectLiveProcessPaths();
   if (isPathInUse(livePaths, wtPath)) return "in use";
 
   const mountPoints = collectMountPoints();
   if (hasNestedMount(mountPoints, wtPath)) return "nested mount";
+
+  if (containsNestedWorktree(wtPath, inventoryPaths)) return "contains nested worktree";
 
   const admin = await resolveWorktreeAdminDir(wtPath);
   if (
@@ -1145,13 +1412,14 @@ export async function runGC(
   const removed: GCAction[] = [];
   const skipped: GCAction[] = [];
   const failed: { readonly action: GCAction; readonly error: string }[] = [];
+  const inventoryPaths = actions.map((a) => toWorktreePathInfo(a.entry.path));
 
   for (const action of actions) {
     if (action.action !== "remove") {
       skipped.push(action);
       continue;
     }
-    const revalReason = await revalidateBeforeRemove(action, opts);
+    const revalReason = await revalidateBeforeRemove(action, opts, inventoryPaths);
     if (revalReason !== null) {
       skipped.push({ ...action, action: "skip", reason: `revalidation: ${revalReason}` });
       continue;

@@ -113,6 +113,9 @@ including an empty one, is a usage error (exit 2) that lists the choices.
 - Keep findings in human/JSON output, never downgrade errors or escalate advisories.
   Declare flags in registry-derived help/schema: strict-specs only on unified check,
   allow-warning on both.
+- On `worktree gc`, declare repeatable `--legacy-root=<dir>` in registry-derived help
+  and schema and reject invalid `--legacy-root` or `--prune-ignored-path` values with
+  usage exit 2 before planning.
 
 - Verified-by: `test:tests/cli-registry.test.ts::schema usage errors preserve CLI parsing conventions`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
@@ -124,6 +127,7 @@ including an empty one, is a usage error (exit 2) that lists the choices.
 - Verified-by: `test:tests/cli-registry.test.ts::warning allowances and strict-specs are registered in dispatch, help, and schema`
 - Verified-by: `test:tests/unified-check.test.ts::strict-specs gates spec warnings without gating brownfield docs`
 - Verified-by: `test:tests/spec-cli.test.ts::spec check warning allowances validate known codes and preserve warning severity`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::validateLegacyRoots and CLI reject every invalid legacy-root as a usage error`
 
 ### req-s7tarr: Complete structured output and compact tables
 

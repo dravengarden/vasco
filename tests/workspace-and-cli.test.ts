@@ -4,14 +4,16 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
-import { runGit } from "../src/core/git.ts";
+import { gitOut, runGit } from "../src/core/git.ts";
 import { inspectGuards, installGuards, removeGuards } from "../src/core/guard.ts";
 import {
   addProject,
@@ -24,9 +26,12 @@ import {
 import { loadWorkspace } from "../src/core/root.ts";
 import {
   createWorktree,
+  listWorktrees,
   planGC,
   runGC,
+  validateLegacyRoots,
   validatePruneIgnoredPaths,
+  WorktreeUsageError,
   type WorktreeRepo,
 } from "../src/core/worktree.ts";
 import { runCli } from "../src/main.ts";
@@ -48,6 +53,28 @@ async function git(
   });
   if (res.exitCode !== 0) {
     throw new Error(`git ${args.join(" ")} failed (${res.exitCode}): ${res.stderr}`);
+  }
+}
+
+async function ageWorktree(
+  wtPath: string,
+  daysOld: number,
+  extraFiles: readonly string[] = [],
+): Promise<void> {
+  const oldTime = new Date(Date.now() - daysOld * 24 * 3600 * 1000);
+  const adminDir = await gitOut(wtPath, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+  for (const p of [join(wtPath, "README.md"), ...extraFiles.map((f) => join(wtPath, f))]) {
+    if (existsSync(p)) utimesSync(p, oldTime, oldTime);
+  }
+  // Refresh the index stat cache before backdating admin files so `git status` does not rewrite index mtime.
+  await runGit(["update-index", "-q", "--refresh"], { cwd: wtPath });
+  for (const p of [
+    wtPath,
+    ...(adminDir
+      ? [join(adminDir, "index"), join(adminDir, "HEAD"), join(adminDir, "logs", "HEAD")]
+      : []),
+  ]) {
+    if (existsSync(p)) utimesSync(p, oldTime, oldTime);
   }
 }
 
@@ -679,6 +706,417 @@ describe("Worktree GC safety invariants", () => {
       // Unrelated missing registration survived (no repo-wide git worktree prune)
       const wtList = await runGit(["worktree", "list", "--porcelain"], { cwd: clone });
       expect(wtList.stdout).toContain("missing-task");
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("legacy-root opts in nested legacy trees under identical GC safety checks while keeping classification unchanged", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-gc-legacy-"));
+    const mutableEnv = process.env as Record<string, string | undefined>;
+    const prevSessionRoot = mutableEnv.VASCO_SESSION_WORKTREE_ROOT;
+    try {
+      const { clone } = await initOriginAndClone(tmp, "webapp");
+      const wtRoot = join(tmp, "worktrees");
+      mkdirSync(wtRoot, { recursive: true });
+
+      const repo: WorktreeRepo = {
+        project: "webapp",
+        repo: clone,
+        stable: clone,
+        defaultBranch: "main",
+      };
+
+      // Renamed-project legacy path (<wtRoot>/old-webapp/<name>) -> merged and idle
+      const renamedMerged = join(wtRoot, "old-webapp", "renamed-merged");
+      await git(clone, [
+        "worktree",
+        "add",
+        "-b",
+        "legacy/renamed-merged",
+        renamedMerged,
+        "origin/main",
+      ]);
+      await ageWorktree(renamedMerged, 10);
+
+      // Direct-in-root legacy path (<wtRoot>/<name>) -> merged and idle
+      const directMerged = join(wtRoot, "direct-merged");
+      await git(clone, [
+        "worktree",
+        "add",
+        "-b",
+        "legacy/direct-merged",
+        directMerged,
+        "origin/main",
+      ]);
+      await ageWorktree(directMerged, 10);
+
+      // Arbitrary-depth legacy path (<wtRoot>/a/b/<name>) -> merged and idle
+      const deepMerged = join(wtRoot, "a", "b", "deep-merged");
+      await git(clone, ["worktree", "add", "-b", "legacy/deep-merged", deepMerged, "origin/main"]);
+      await ageWorktree(deepMerged, 10);
+
+      // Missing legacy path inside declared root -> skipped as missing path (same as task)
+      const missingLegacy = join(wtRoot, "old-webapp", "missing-legacy");
+      await git(clone, ["worktree", "add", "-b", "legacy/missing", missingLegacy, "origin/main"]);
+      rmSync(missingLegacy, { recursive: true, force: true });
+
+      // Dirty legacy tree -> skip
+      const dirtyLegacy = join(wtRoot, "old-webapp", "dirty-legacy");
+      await git(clone, ["worktree", "add", "-b", "legacy/dirty", dirtyLegacy, "origin/main"]);
+      writeFileSync(join(dirtyLegacy, "README.md"), "modified\n", "utf8");
+      await ageWorktree(dirtyLegacy, 10);
+
+      // Unmerged legacy tree -> skip
+      const unmergedLegacy = join(wtRoot, "old-webapp", "unmerged-legacy");
+      await git(clone, ["worktree", "add", "-b", "legacy/unmerged", unmergedLegacy, "origin/main"]);
+      writeFileSync(join(unmergedLegacy, "feature.txt"), "unmerged\n", "utf8");
+      await git(unmergedLegacy, ["add", "feature.txt"]);
+      await git(unmergedLegacy, ["commit", "-m", "unmerged work"]);
+      await ageWorktree(unmergedLegacy, 10, ["feature.txt"]);
+
+      // Too young legacy tree (not aged) -> skip
+      const youngLegacy = join(wtRoot, "old-webapp", "young-legacy");
+      await git(clone, ["worktree", "add", "-b", "legacy/young", youngLegacy, "origin/main"]);
+
+      // Locked legacy tree -> skip
+      const lockedLegacy = join(wtRoot, "old-webapp", "locked-legacy");
+      await git(clone, ["worktree", "add", "-b", "legacy/locked", lockedLegacy, "origin/main"]);
+      await git(clone, ["worktree", "lock", lockedLegacy]);
+      await ageWorktree(lockedLegacy, 10);
+
+      // Ignored-content legacy tree -> skip
+      const ignoredLegacy = join(wtRoot, "old-webapp", "ignored-legacy");
+      await git(clone, ["worktree", "add", "-b", "legacy/ignored", ignoredLegacy, "origin/main"]);
+      writeFileSync(join(ignoredLegacy, ".gitignore"), "secret.env\n", "utf8");
+      await git(ignoredLegacy, ["add", ".gitignore"]);
+      await git(ignoredLegacy, ["commit", "-m", "add gitignore"]);
+      await git(ignoredLegacy, ["push", "origin", "HEAD:main"]);
+      await git(clone, ["fetch", "origin"]);
+      writeFileSync(join(ignoredLegacy, "secret.env"), "TOKEN=1\n", "utf8");
+      await ageWorktree(ignoredLegacy, 10, [".gitignore", "secret.env"]);
+
+      // Stable and session trees inside a declared root -> always skipped by kind
+      const containerRoot = join(tmp, "container");
+      const containedStable = join(containerRoot, "stable-proj");
+      const containedSessionRoot = join(containerRoot, "sessions");
+      const containedSession = join(containedSessionRoot, "sess-1");
+      const { clone: otherClone } = await initOriginAndClone(containerRoot, "other");
+      renameSync(otherClone, containedStable);
+      mkdirSync(containedSessionRoot, { recursive: true });
+      await git(containedStable, [
+        "worktree",
+        "add",
+        "-b",
+        "session/s1",
+        containedSession,
+        "origin/main",
+      ]);
+      await ageWorktree(containedSession, 10);
+      mutableEnv.VASCO_SESSION_WORKTREE_ROOT = containedSessionRoot;
+
+      const otherRepo: WorktreeRepo = {
+        project: "other",
+        repo: containedStable,
+        stable: containedStable,
+        defaultBranch: "main",
+      };
+
+      // Classification remains "legacy" in worktree list
+      const listed = await listWorktrees(wtRoot, [repo, otherRepo]);
+      expect(listed.find((e) => e.path === renamedMerged)?.kind).toBe("legacy");
+      expect(listed.find((e) => e.path === directMerged)?.kind).toBe("legacy");
+      expect(listed.find((e) => e.path === containedStable)?.kind).toBe("stable");
+      expect(listed.find((e) => e.path === containedSession)?.kind).toBe("session");
+
+      const minAgeMs = 7 * 24 * 3600 * 1000;
+      // Without --legacy-root: same renamed-project tree is skipped as kind: legacy
+      const withoutFlag = await planGC(wtRoot, [repo, otherRepo], {
+        minAgeMs,
+        deleteBranch: false,
+        pruneRegenerable: false,
+        pruneIgnored: [],
+        pruneIgnoredMinAgeMs: 0,
+      });
+      const withoutByPath = new Map(withoutFlag.map((a) => [a.entry.path, a]));
+      expect(withoutByPath.get(renamedMerged)?.action).toBe("skip");
+      expect(withoutByPath.get(renamedMerged)?.reason).toBe("kind: legacy");
+      expect(withoutByPath.get(directMerged)?.action).toBe("skip");
+      expect(withoutByPath.get(directMerged)?.reason).toBe("kind: legacy");
+
+      // With --legacy-root: only merged, clean, unlocked, idle legacy trees are planned
+      const opts = {
+        minAgeMs,
+        deleteBranch: false,
+        pruneRegenerable: false,
+        pruneIgnored: [],
+        pruneIgnoredMinAgeMs: 0,
+        legacyRoots: [wtRoot, containerRoot],
+      };
+      const withFlag = await planGC(wtRoot, [repo, otherRepo], opts);
+      const byPath = new Map(withFlag.map((a) => [a.entry.path, a]));
+      expect(byPath.get(renamedMerged)?.action).toBe("remove");
+      expect(byPath.get(renamedMerged)?.entry.kind).toBe("legacy");
+      expect(byPath.get(directMerged)?.action).toBe("remove");
+      expect(byPath.get(deepMerged)?.action).toBe("remove");
+      expect(byPath.get(missingLegacy)?.action).toBe("skip");
+      expect(byPath.get(missingLegacy)?.reason).toBe("missing path");
+      expect(byPath.get(dirtyLegacy)?.action).toBe("skip");
+      expect(byPath.get(dirtyLegacy)?.reason).toBe("dirty");
+      expect(byPath.get(unmergedLegacy)?.action).toBe("skip");
+      expect(byPath.get(unmergedLegacy)?.reason).toBe("unmerged");
+      expect(byPath.get(youngLegacy)?.action).toBe("skip");
+      expect(byPath.get(youngLegacy)?.reason).toBe("too young");
+      expect(byPath.get(lockedLegacy)?.action).toBe("skip");
+      expect(byPath.get(lockedLegacy)?.reason).toBe("locked");
+      expect(byPath.get(ignoredLegacy)?.action).toBe("skip");
+      expect(byPath.get(ignoredLegacy)?.reason).toBe("ignored content");
+      expect(byPath.get(containedStable)?.action).toBe("skip");
+      expect(byPath.get(containedStable)?.reason).toBe("kind: stable");
+      expect(byPath.get(containedSession)?.action).toBe("skip");
+      expect(byPath.get(containedSession)?.reason).toBe("kind: session");
+
+      const res = await runGC(withFlag, opts);
+      expect(res.removed.map((a) => a.entry.path).toSorted()).toEqual(
+        [deepMerged, directMerged, renamedMerged].toSorted(),
+      );
+      expect(existsSync(renamedMerged)).toBe(false);
+      expect(existsSync(directMerged)).toBe(false);
+      expect(existsSync(deepMerged)).toBe(false);
+      expect(existsSync(dirtyLegacy)).toBe(true);
+      expect(existsSync(unmergedLegacy)).toBe(true);
+      expect(existsSync(youngLegacy)).toBe(true);
+      expect(existsSync(lockedLegacy)).toBe(true);
+      expect(existsSync(ignoredLegacy)).toBe(true);
+      expect(existsSync(containedStable)).toBe(true);
+      expect(existsSync(containedSession)).toBe(true);
+    } finally {
+      if (prevSessionRoot === undefined) delete mutableEnv.VASCO_SESSION_WORKTREE_ROOT;
+      else mutableEnv.VASCO_SESSION_WORKTREE_ROOT = prevSessionRoot;
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("legacy-root skips nested registered worktrees, symlink escapes, and symlink TOCTOU while accepting symlinked roots", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-gc-symlinks-"));
+    try {
+      const { clone: cloneA } = await initOriginAndClone(tmp, "proj-a");
+      const { clone: cloneB } = await initOriginAndClone(tmp, "proj-b");
+      const realRoot = join(tmp, "real-root");
+      const symlinkRoot = join(tmp, "link-root");
+      const outsideDir = join(tmp, "outside");
+      mkdirSync(realRoot, { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+      symlinkSync(realRoot, symlinkRoot);
+
+      const repoA: WorktreeRepo = {
+        project: "proj-a",
+        repo: cloneA,
+        stable: cloneA,
+        defaultBranch: "main",
+      };
+      const repoB: WorktreeRepo = {
+        project: "proj-b",
+        repo: cloneB,
+        stable: cloneB,
+        defaultBranch: "main",
+      };
+
+      // 1. Legacy worktree accessed through a symlinked root -> accepted and removed
+      const viaSymlinkRoot = join(realRoot, "old-name", "clean-via-link");
+      await git(cloneA, [
+        "worktree",
+        "add",
+        "-b",
+        "legacy/via-link",
+        viaSymlinkRoot,
+        "origin/main",
+      ]);
+
+      // 2. Symlink inside declared root pointing outside -> skipped as kind: legacy
+      const escapeParent = join(realRoot, "escape-parent");
+      const escapedWt = join(escapeParent, "escaped-wt");
+      await git(cloneA, ["worktree", "add", "-b", "legacy/escaped", escapedWt, "origin/main"]);
+      const movedEscape = join(outsideDir, "escaped-parent");
+      renameSync(escapeParent, movedEscape);
+      symlinkSync(movedEscape, escapeParent);
+
+      // 3. Outer legacy worktree containing a nested registered worktree of another project -> skipped
+      const outerLegacy = join(realRoot, "old-name", "outer-legacy");
+      await git(cloneA, ["worktree", "add", "-b", "legacy/outer", outerLegacy, "origin/main"]);
+      const innerOfOtherProj = join(outerLegacy, "inner-b");
+      await git(cloneB, [
+        "worktree",
+        "add",
+        "-b",
+        "legacy/inner-b",
+        innerOfOtherProj,
+        "origin/main",
+      ]);
+
+      // 4. Outer canonical task worktree containing a nested registered worktree -> skipped too
+      const outerTask = await createWorktree(repoA, realRoot, "outer-task", {
+        from: "origin/main",
+        fetch: false,
+      });
+      const innerInsideTask = join(outerTask.path, "inner-in-task");
+      await git(cloneB, [
+        "worktree",
+        "add",
+        "-b",
+        "legacy/inner-in-task",
+        innerInsideTask,
+        "origin/main",
+      ]);
+
+      // 5. Revalidation TOCTOU: planned inside declared root, then parent swapped to symlink outside
+      const toctouParent = join(realRoot, "toctou-parent");
+      const toctouWt = join(toctouParent, "toctou-wt");
+      await git(cloneA, ["worktree", "add", "-b", "legacy/toctou", toctouWt, "origin/main"]);
+
+      const opts = {
+        minAgeMs: 0,
+        deleteBranch: false,
+        pruneRegenerable: false,
+        pruneIgnored: [],
+        pruneIgnoredMinAgeMs: 0,
+        legacyRoots: [symlinkRoot],
+      };
+
+      const plan = await planGC(realRoot, [repoA, repoB], opts);
+      const byPath = new Map(plan.map((a) => [a.entry.path, a]));
+      expect(byPath.get(viaSymlinkRoot)?.action).toBe("remove");
+      expect(byPath.get(toctouWt)?.action).toBe("remove");
+      expect(byPath.get(escapedWt)?.action).toBe("skip");
+      expect(byPath.get(escapedWt)?.reason).toBe("kind: legacy");
+      expect(byPath.get(outerLegacy)?.action).toBe("skip");
+      expect(byPath.get(outerLegacy)?.reason).toBe("contains nested worktree");
+      expect(byPath.get(outerTask.path)?.action).toBe("skip");
+      expect(byPath.get(outerTask.path)?.reason).toBe("contains nested worktree");
+
+      // Move toctou-parent outside realRoot and replace it with a symlink before runGC
+      const movedParent = join(outsideDir, "moved-toctou");
+      renameSync(toctouParent, movedParent);
+      symlinkSync(movedParent, toctouParent);
+
+      const res = await runGC(plan, opts);
+      expect(res.removed.map((a) => a.entry.path)).toContain(viaSymlinkRoot);
+      expect(res.removed.map((a) => a.entry.path)).not.toContain(toctouWt);
+      expect(res.skipped.find((a) => a.entry.path === toctouWt)?.reason).toBe(
+        "revalidation: outside legacy root",
+      );
+      expect(existsSync(viaSymlinkRoot)).toBe(false);
+      expect(existsSync(join(movedParent, "toctou-wt"))).toBe(true);
+      expect(existsSync(outerLegacy)).toBe(true);
+      expect(existsSync(outerTask.path)).toBe(true);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  test("validateLegacyRoots and CLI reject every invalid legacy-root as a usage error", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-gc-bad-roots-"));
+    try {
+      const wsDir = join(tmp, "ws");
+      mkdirSync(wsDir, { recursive: true });
+      scaffoldTsWorkspace(wsDir);
+      const { clone } = await initOriginAndClone(tmp, "proj");
+      const stableSub = join(clone, "sub");
+      mkdirSync(stableSub, { recursive: true });
+      const sessionRoot = join(tmp, "sessions");
+      const sessionSub = join(sessionRoot, "nested");
+      mkdirSync(sessionSub, { recursive: true });
+      const regularFile = join(tmp, "not-a-dir");
+      writeFileSync(regularFile, "file\n", "utf8");
+      const validDir = join(tmp, "valid-legacy");
+      mkdirSync(validDir, { recursive: true });
+      const linkToRoot = join(tmp, "link-root");
+      symlinkSync("/", linkToRoot);
+      const linkToHome = join(tmp, "link-home");
+      symlinkSync(homedir(), linkToHome);
+      const linkToStable = join(tmp, "link-stable");
+      symlinkSync(clone, linkToStable);
+      const linkToSession = join(tmp, "link-session");
+      symlinkSync(sessionRoot, linkToSession);
+
+      const repo: WorktreeRepo = {
+        project: "proj",
+        repo: clone,
+        stable: clone,
+        defaultBranch: "main",
+      };
+
+      const invalidRoots = [
+        "",
+        "relative/dir",
+        `${validDir}/`,
+        `${tmp}//valid-legacy`,
+        `${tmp}/./valid-legacy`,
+        `${tmp}/valid-legacy/../valid-legacy`,
+        join(tmp, "does-not-exist"),
+        regularFile,
+        "/",
+        linkToRoot,
+        homedir(),
+        linkToHome,
+        clone,
+        stableSub,
+        linkToStable,
+        sessionRoot,
+        sessionSub,
+        linkToSession,
+      ];
+
+      for (const bad of invalidRoots) {
+        let caught: unknown;
+        try {
+          validateLegacyRoots([bad], [repo], [sessionRoot]);
+        } catch (err) {
+          caught = err;
+        }
+        expect(caught instanceof WorktreeUsageError).toBe(true);
+      }
+      expect(validateLegacyRoots([validDir], [repo], [sessionRoot]).length).toBe(1);
+
+      // CLI returns exit 2 (usage error) for invalid --legacy-root and --prune-ignored-path
+      const cliBadLegacy = spawnCli(
+        wsDir,
+        ["--root", wsDir, "worktree", "gc", "--legacy-root", "/", "--format=json"],
+        { VASCO_SESSION_WORKTREE_ROOT: sessionRoot },
+      );
+      expect(cliBadLegacy.code).toBe(2);
+      expect(cliBadLegacy.stderr).toContain("invalid --legacy-root");
+
+      const cliBadSession = spawnCli(
+        wsDir,
+        ["--root", wsDir, "worktree", "gc", "--legacy-root", sessionSub, "--format=json"],
+        { VASCO_SESSION_WORKTREE_ROOT: sessionRoot },
+      );
+      expect(cliBadSession.code).toBe(2);
+      expect(cliBadSession.stderr).toContain("session root");
+
+      const cliBadStable = spawnCli(wsDir, [
+        "--root",
+        wsDir,
+        "worktree",
+        "gc",
+        "--legacy-root",
+        wsDir,
+        "--format=json",
+      ]);
+      expect(cliBadStable.code).toBe(2);
+      expect(cliBadStable.stderr).toContain("stable checkout");
+
+      const cliBadPrune = spawnCli(wsDir, [
+        "--root",
+        wsDir,
+        "worktree",
+        "gc",
+        "--prune-ignored-path",
+        "../escape",
+      ]);
+      expect(cliBadPrune.code).toBe(2);
+      expect(cliBadPrune.stderr).toContain("invalid --prune-ignored-path");
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

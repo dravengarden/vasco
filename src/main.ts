@@ -68,6 +68,7 @@ import {
   runGC,
   SESSION_ROOT_ENV,
   WORKTREE_ROOT_ENV,
+  WorktreeUsageError,
   type WorktreeRepo,
 } from "./core/worktree.ts";
 import * as spec from "./spec/index.ts";
@@ -718,9 +719,19 @@ async function handleWorktreeGc({
     pruneRegenerable: parsed.booleans["prune-regenerable"] === true,
     pruneIgnored: parsed.lists["prune-ignored-path"] ?? [],
     pruneIgnoredMinAgeMs: parseDurationMs(pruneIgnoredMinAge),
+    legacyRoots: parsed.lists["legacy-root"] ?? [],
   };
 
-  const actions = await planGC(wtRoot, repos, gcOpts);
+  let actions;
+  try {
+    actions = await planGC(wtRoot, repos, gcOpts);
+  } catch (err) {
+    if (err instanceof WorktreeUsageError) {
+      process.stderr.write(`error: ${err.message}\n`);
+      return 2;
+    }
+    throw err;
+  }
   if (!parsed.booleans.yes) {
     if (format === "json") {
       printJson(

@@ -512,6 +512,12 @@ export const COMMANDS = [
             description: "minimum idle age for declared ignored dirs",
           },
           {
+            name: "legacy-root",
+            type: "string-list",
+            description:
+              "absolute directory whose nested legacy worktrees may be evaluated (repeatable)",
+          },
+          {
             name: "delete-branch",
             type: "boolean",
             default: false,

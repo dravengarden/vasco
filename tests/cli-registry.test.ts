@@ -49,7 +49,7 @@ const EXPECTED = [
     true,
     "dry_run",
     "",
-    "min-age prune-regenerable prune-ignored-path prune-ignored-min-age delete-branch yes format",
+    "min-age prune-regenerable prune-ignored-path prune-ignored-min-age legacy-root delete-branch yes format",
   ],
   ["spec", true, "none", "", ""],
   ["spec init", true, "none", "", specOutput],
@@ -288,6 +288,11 @@ describe("typed CLI registry", () => {
         "prune-ignored-path"
       ],
     ).toEqual(["a,b", "c"]);
+    expect(
+      resolveLeaf("worktree gc", "--legacy-root=/a", "--legacy-root", "/b").parsed.lists[
+        "legacy-root"
+      ],
+    ).toEqual(["/a", "/b"]);
   });
 
   test("every leaf answers help and rejects trailing arguments through the registry", () => {
@@ -498,6 +503,7 @@ describe("vasco schema CLI", () => {
     expect(gc.confirmation).toBe("dry_run");
     expect(gc.flags.find((flag) => flag.name === "min-age")?.default).toBe("168h");
     expect(gc.flags.find((flag) => flag.name === "prune-ignored-path")?.type).toBe("string-list");
+    expect(gc.flags.find((flag) => flag.name === "legacy-root")?.type).toBe("string-list");
     const delta = target("spec", "delta-init");
     expect(delta.args[1]?.variadic).toBe(true);
     const approve = target("spec", "approve");

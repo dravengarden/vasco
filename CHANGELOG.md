@@ -58,6 +58,13 @@ change:
   upgrade installed hooks.
 
 ### Added
+- `vasco worktree gc` now accepts a repeatable opt-in `--legacy-root=<dir>` flag
+  to evaluate `legacy` worktrees strictly inside declared root directories (by
+  canonical path, at any depth) under the exact same safety checks and
+  pre-removal revalidation as canonical task worktrees. Invalid `--legacy-root`
+  and `--prune-ignored-path` values fail with usage exit 2 before planning, and
+  GC now skips any task or legacy worktree containing another registered
+  worktree of any project in the inventory.
 - Five CI-verified example repository layouts and self-contained engineering
   conventions, discoverable via `vasco version --format=json` in source and
   wrapped distributions.

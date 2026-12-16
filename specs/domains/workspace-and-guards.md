@@ -89,15 +89,28 @@ Delete a nondefault local branch only when requested.
 
 ### req-h2873f: GC eligibility is conservative
 
-GC plans by default. Consider only existing, unlocked canonical linked
-task worktrees with a known upstream default branch. Skip stable, session,
-legacy and missing registrations, dirty or uninspectable paths, sparse
-checkouts, index hints, submodules/gitlinks, in-progress Git operations and
-worktree-private refs. Skip detected live-process use and nested mounts
-using available host inspection (Linux proc data). Never run a repository-
-wide worktree prune as a side effect of individual cleanup.
+GC plans by default. Without `--legacy-root`, consider only existing,
+unlocked canonical linked task worktrees with a known upstream default
+branch; skip stable, session, legacy and missing registrations. With
+repeatable `--legacy-root=<dir>`, also evaluate `legacy` worktrees whose
+canonical path is strictly inside a declared root at any depth under the
+same safety checks, without changing `worktree list` classification or
+making stable or session worktrees eligible. Validate each declared root
+strictly before planning (absolute, normalized, existing directory; not
+`/`, not the home directory, not a stable checkout or inside one, and not
+equal to or inside a session root, comparing canonical paths) and reject
+bad values as usage errors. Skip any candidate (task or legacy) that
+contains another registered worktree of any project in the inventory, as
+well as dirty or uninspectable paths, sparse checkouts, index hints,
+submodules/gitlinks, in-progress Git operations and worktree-private refs.
+Skip detected live-process use and nested mounts using available host
+inspection (Linux proc data). Never run a repository-wide worktree prune
+as a side effect of individual cleanup.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::validates prune-ignored-path and handles ancestor, squash, conflict-free unmerged, index-hint, gitlink, and private refs`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::legacy-root opts in nested legacy trees under identical GC safety checks while keeping classification unchanged`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::legacy-root skips nested registered worktrees, symlink escapes, and symlink TOCTOU while accepting symlinked roots`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::validateLegacyRoots and CLI reject every invalid legacy-root as a usage error`
 
 ### req-qzynt2: Prove effective integration before GC
 
@@ -109,6 +122,7 @@ merge base and a successful merge-tree result identical to the target
 tree. A merely conflict-free merge does not prove integration.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::validates prune-ignored-path and handles ancestor, squash, conflict-free unmerged, index-hint, gitlink, and private refs`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::legacy-root opts in nested legacy trees under identical GC safety checks while keeping classification unchanged`
 
 ### req-m9cdf7: Explicit ignored-content deletion policy and idle age
 
@@ -119,20 +133,26 @@ paths outside .git and cache directories and must be real directories,
 not symlink endpoints. The normal idle threshold defaults to 168h;
 declared ignored directories require the greater of the normal threshold
 and the ignored-content threshold (default 336h). Keep deletion authority
-in invocation/host policy, not project manifests.
+(including `--legacy-root`) strictly in invocation flags, never in project
+manifests or environment variables.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::validates prune-ignored-path and handles ancestor, squash, conflict-free unmerged, index-hint, gitlink, and private refs`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::legacy-root opts in nested legacy trees under identical GC safety checks while keeping classification unchanged`
 - Verified-by: `test:tests/cli-registry.test.ts::targeted JSON exposes useful required flags, defaults, variadics, and legacy help`
 
 ### req-w3af4z: Revalidate GC plans before removal
 
 For each planned removal, retain proof of directory identity, common and
 worktree Git directories, HEAD, target ref/OID and required idle age.
-Reinspect identity, locks, operations, use/mounts, cleanliness, ignored
-content, age and merge proof immediately before deletion. Skip a candidate
-whose proof is no longer valid. Delete only the specific verified worktree;
-use forced removal for opted-in ignored-content cleanup only after these
-checks.
+Reinspect identity, locks, operations, use/mounts, nested registered
+worktrees, cleanliness, ignored content, age and merge proof immediately
+before deletion. For opted-in `legacy` removals, also re-verify after
+resolving symlinks that the tree remains strictly inside a declared
+`--legacy-root`. Skip a candidate whose proof is no longer valid. Delete
+only the specific verified worktree; use forced removal for opted-in
+ignored-content cleanup only after these checks.
+
+- Verified-by: `test:tests/workspace-and-cli.test.ts::legacy-root skips nested registered worktrees, symlink escapes, and symlink TOCTOU while accepting symlinked roots`
 
 ### req-e2y7nf: Optional harness mutation guardrails
 
