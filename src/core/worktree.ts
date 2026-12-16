@@ -226,10 +226,7 @@ function relWithin(base: string, target: string): string | null {
     [resolve(base), resolve(target)],
     [canonicalPath(base), canonicalPath(target)],
   ] as const) {
-    const rel = relative(b, t);
-    if (rel.length > 0 && !rel.startsWith("..") && !isAbsolute(rel)) {
-      return rel;
-    }
+    if (isStrictlyWithinPath(b, t)) return relative(b, t);
   }
   return null;
 }
@@ -485,8 +482,12 @@ interface RawWorktreeRow {
   readonly bare: boolean;
 }
 
-async function parseWorktreePorcelain(repo: string): Promise<readonly RawWorktreeRow[]> {
+/** `complete` is false when registrations may be missing from `rows`. */
+async function parseWorktreePorcelain(
+  repo: string,
+): Promise<{ readonly rows: readonly RawWorktreeRow[]; readonly complete: boolean }> {
   const rows: RawWorktreeRow[] = [];
+  let complete = true;
   let currentPath = "";
   let currentHead = "";
   let currentBranch = "";
@@ -517,7 +518,10 @@ async function parseWorktreePorcelain(repo: string): Promise<readonly RawWorktre
     ["worktree", "list", "--porcelain", "-z"],
     (rec) => {
       const line = decodeStrictUtf8(rec);
-      if (line === null) return true;
+      if (line === null) {
+        complete = false;
+        return true;
+      }
       if (line.length === 0) {
         flush();
         return true;
@@ -544,9 +548,9 @@ async function parseWorktreePorcelain(repo: string): Promise<readonly RawWorktre
 
   flush();
   if (res.exitCode !== 0 || res.timedOut || res.overflowed) {
-    return [];
+    return { rows: [], complete: false };
   }
-  return rows;
+  return { rows, complete };
 }
 
 function classifyWorktree(
@@ -870,12 +874,21 @@ function isNixOutLink(fullPath: string): boolean {
   }
 }
 
+/** Uninspectable paths count as regular files, so a cache name never excuses them. */
+function isRegularFile(fullPath: string): boolean {
+  try {
+    return lstatSync(fullPath).isFile();
+  } catch {
+    return true;
+  }
+}
+
 async function inspectIgnoredContent(
   wtPath: string,
   opts: GCOptions,
 ): Promise<{
   readonly allowed: boolean;
-  readonly usedDeclaredIgnored: boolean;
+  readonly usedDeclaredIgnored: readonly string[];
   readonly reason?: string;
 }> {
   const entries: string[] = [];
@@ -893,16 +906,16 @@ async function inspectIgnoredContent(
     },
     { cwd: wtPath },
   );
-  if (nonUtf8) return { allowed: false, usedDeclaredIgnored: false, reason: "non-utf8 path" };
+  if (nonUtf8) return { allowed: false, usedDeclaredIgnored: [], reason: "non-utf8 path" };
   if (res.exitCode !== 0 || res.timedOut || res.overflowed) {
-    return { allowed: false, usedDeclaredIgnored: false, reason: "ignored-content scan failed" };
+    return { allowed: false, usedDeclaredIgnored: [], reason: "ignored-content scan failed" };
   }
   if (entries.length === 0) {
-    return { allowed: true, usedDeclaredIgnored: false };
+    return { allowed: true, usedDeclaredIgnored: [] };
   }
 
   const declaredSet = new Set(opts.pruneIgnored);
-  let usedDeclared = false;
+  const usedDeclared = new Set<string>();
 
   for (const rawEntry of entries) {
     const isDir = rawEntry.endsWith("/");
@@ -913,7 +926,12 @@ async function inspectIgnoredContent(
       continue;
     }
     const parts = rel.split("/");
-    if (opts.pruneRegenerable && parts.some((p) => REGENERABLE_DIRS.has(p))) {
+    const cacheDepth = parts.findIndex((p) => REGENERABLE_DIRS.has(p));
+    if (
+      opts.pruneRegenerable &&
+      cacheDepth >= 0 &&
+      (isDir || cacheDepth < parts.length - 1 || !isRegularFile(full))
+    ) {
       continue;
     }
 
@@ -925,7 +943,7 @@ async function inspectIgnoredContent(
           const st = lstatSync(declFull);
           if (st.isDirectory() && !st.isSymbolicLink()) {
             matchedDeclared = true;
-            usedDeclared = true;
+            usedDeclared.add(decl);
             break;
           }
         } catch {
@@ -937,16 +955,17 @@ async function inspectIgnoredContent(
       continue;
     }
 
-    return { allowed: false, usedDeclaredIgnored: usedDeclared, reason: "ignored content" };
+    return { allowed: false, usedDeclaredIgnored: [...usedDeclared], reason: "ignored content" };
   }
 
-  return { allowed: true, usedDeclaredIgnored: usedDeclared };
+  return { allowed: true, usedDeclaredIgnored: [...usedDeclared] };
 }
 
 /**
  * Time of the last reflog entry. `git gc` rewrites every worktree's reflog, so
  * its mtime is not activity; unparsable content falls back to the mtime. An
- * empty reflog (all entries expired) carries no activity.
+ * absent or empty reflog (all entries expired) carries no activity, while an
+ * unreadable one counts as active now.
  */
 function lastReflogActivityMs(path: string): number {
   try {
@@ -954,12 +973,35 @@ function lastReflogActivityMs(path: string): number {
     if (last.length === 0) return 0;
     const seconds = /^[0-9a-f]+ [0-9a-f]+ [^\t]*> (\d+) [+-]\d{4}(?:\t|$)/.exec(last)?.[1];
     return seconds === undefined ? statSync(path).mtimeMs : Number(seconds) * 1000;
-  } catch {
-    return 0;
+  } catch (err) {
+    return isNotFound(err) ? 0 : Date.now();
   }
 }
 
-async function computeIdleAgeMs(wtPath: string, adminDir: string): Promise<number> {
+/** Newest file mtime below `dir`; directories are skipped because cleanup alone changes them. */
+function newestFileMtimeMs(dir: string): number {
+  let newest = 0;
+  try {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      const mtime = entry.isDirectory() ? newestFileMtimeMs(full) : lstatSync(full).mtimeMs;
+      if (mtime > newest) newest = mtime;
+    }
+  } catch (err) {
+    if (!isNotFound(err)) return Date.now();
+  }
+  return newest;
+}
+
+function isNotFound(err: unknown): boolean {
+  return typeof err === "object" && err !== null && "code" in err && err.code === "ENOENT";
+}
+
+async function computeIdleAgeMs(
+  wtPath: string,
+  adminDir: string,
+  declaredIgnored: readonly string[] = [],
+): Promise<number> {
   let newest = 0;
   const bump = (p: string): void => {
     try {
@@ -974,6 +1016,9 @@ async function computeIdleAgeMs(wtPath: string, adminDir: string): Promise<numbe
   bump(join(adminDir, "index"));
   bump(join(adminDir, "HEAD"));
   newest = Math.max(newest, lastReflogActivityMs(join(adminDir, "logs", "HEAD")));
+  for (const dir of declaredIgnored) {
+    newest = Math.max(newest, newestFileMtimeMs(join(wtPath, dir)));
+  }
 
   await streamGitNulRecords(
     ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
@@ -1057,7 +1102,7 @@ export async function listWorktrees(
     if (projectFilter !== undefined && projectFilter.length > 0 && repo.project !== projectFilter) {
       continue;
     }
-    const rows = await parseWorktreePorcelain(repo.repo);
+    const { rows } = await parseWorktreePorcelain(repo.repo);
     for (const row of rows) {
       const { kind, name } = classifyWorktree(row.path, repo, taskRoots, sessionRoots);
       const missing = row.prunable || !existsSync(row.path);
@@ -1180,8 +1225,10 @@ export async function planGC(
   }
 
   const candidates: Candidate[] = [];
+  let inventoryComplete = true;
   for (const repo of repos) {
-    const rows = await parseWorktreePorcelain(repo.repo);
+    const { rows, complete } = await parseWorktreePorcelain(repo.repo);
+    if (!complete) inventoryComplete = false;
     for (const row of rows) {
       const { kind, name } = classifyWorktree(row.path, repo, taskRoots, sessionRoots);
       candidates.push({ repo, row, kind, name });
@@ -1239,6 +1286,9 @@ export async function planGC(
     if (containsNestedWorktree(c.row.path, inventoryPaths)) {
       return { entry: baseEntry(), action: "skip", reason: "contains nested worktree" };
     }
+    if (!inventoryComplete) {
+      return { entry: baseEntry(), action: "skip", reason: "incomplete worktree inventory" };
+    }
 
     let rootStat;
     try {
@@ -1285,16 +1335,17 @@ export async function planGC(
       return { entry: baseEntry(), action: "skip", reason: ignored.reason ?? "ignored content" };
     }
 
-    const idleMs = await computeIdleAgeMs(c.row.path, admin.gitDir);
+    const idleMs = await computeIdleAgeMs(c.row.path, admin.gitDir, ignored.usedDeclaredIgnored);
     const ageDays = Math.floor(idleMs / (24 * 3600 * 1000));
-    const requiredMinAgeMs = ignored.usedDeclaredIgnored
-      ? Math.max(opts.minAgeMs, opts.pruneIgnoredMinAgeMs)
-      : opts.minAgeMs;
+    const requiredMinAgeMs =
+      ignored.usedDeclaredIgnored.length > 0
+        ? Math.max(opts.minAgeMs, opts.pruneIgnoredMinAgeMs)
+        : opts.minAgeMs;
     if (requiredMinAgeMs > 0 && idleMs < requiredMinAgeMs) {
       return {
         entry: baseEntry({ age_days: ageDays }),
         action: "skip",
-        reason: ignored.usedDeclaredIgnored ? "declared ignored too young" : "too young",
+        reason: ignored.usedDeclaredIgnored.length > 0 ? "declared ignored too young" : "too young",
       };
     }
 
@@ -1402,10 +1453,11 @@ async function revalidateBeforeRemove(
   const ignored = await inspectIgnoredContent(wtPath, opts);
   if (!ignored.allowed) return ignored.reason ?? "ignored content changed";
 
-  const idleMs = await computeIdleAgeMs(wtPath, admin.gitDir);
-  const minAge = ignored.usedDeclaredIgnored
-    ? Math.max(opts.minAgeMs, opts.pruneIgnoredMinAgeMs)
-    : proof.requiredMinAgeMs;
+  const idleMs = await computeIdleAgeMs(wtPath, admin.gitDir, ignored.usedDeclaredIgnored);
+  const minAge =
+    ignored.usedDeclaredIgnored.length > 0
+      ? Math.max(opts.minAgeMs, opts.pruneIgnoredMinAgeMs)
+      : proof.requiredMinAgeMs;
   if (minAge > 0 && idleMs < minAge) return "became too young";
 
   const mergeNow = await proveMerged(action.entry.repo, headNow, action.entry.default_branch);

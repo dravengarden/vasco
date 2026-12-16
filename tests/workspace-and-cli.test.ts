@@ -774,6 +774,88 @@ describe("Worktree GC safety invariants", () => {
     }
   });
 
+  test("gc keeps trees with unique ignored files, recent declared content, unreadable reflogs or an incomplete inventory", async () => {
+    const tmp = mkdtempSync(join(tmpdir(), "vasco-gc-keep-"));
+    const mutableEnv = process.env as Record<string, string | undefined>;
+    const prevSessionRoot = mutableEnv.VASCO_SESSION_WORKTREE_ROOT;
+    try {
+      const { clone } = await initOriginAndClone(tmp, "webapp");
+      writeFileSync(join(clone, ".git", "info", "exclude"), "target\ndist\n", "utf8");
+      const wtRoot = join(tmp, "worktrees");
+      const repo: WorktreeRepo = {
+        project: "webapp",
+        repo: clone,
+        stable: clone,
+        defaultBranch: "main",
+      };
+      const add = async (path: string): Promise<string> => {
+        await git(clone, ["worktree", "add", "-b", `task/${basename(path)}`, path, "origin/main"]);
+        return path;
+      };
+      const taskPath = (name: string) => join(wtRoot, "webapp", name);
+
+      const cacheDir = await add(taskPath("cache-dir"));
+      mkdirSync(join(cacheDir, "target"));
+      writeFileSync(join(cacheDir, "target", "out"), "x", "utf8");
+      const cacheNamedFile = await add(taskPath("cache-named-file"));
+      writeFileSync(join(cacheNamedFile, "target"), "unique", "utf8");
+      const recentDeclared = await add(taskPath("recent-declared"));
+      const oldDeclared = await add(taskPath("old-declared"));
+      for (const path of [recentDeclared, oldDeclared]) {
+        mkdirSync(join(path, "dist", "sub"), { recursive: true });
+        writeFileSync(join(path, "dist", "sub", "out"), "x", "utf8");
+      }
+      const unreadable = await add(taskPath("unreadable-reflog"));
+      for (const path of [cacheDir, cacheNamedFile, recentDeclared, unreadable]) {
+        await ageWorktree(path, 20);
+      }
+      await ageWorktree(oldDeclared, 20, [join("dist", "sub", "out")]);
+      const adminDir = await gitOut(unreadable, [
+        "rev-parse",
+        "--path-format=absolute",
+        "--git-dir",
+      ]);
+      const reflog = join(adminDir ?? "", "logs", "HEAD");
+      rmSync(reflog);
+      mkdirSync(reflog); // EISDIR stands in for an unreadable file, also when running as root.
+
+      const sessions = join(wtRoot, "sessions");
+      const dotted = await add(join(sessions, "..archive", "dotted"));
+      await ageWorktree(dotted, 20);
+      mutableEnv.VASCO_SESSION_WORKTREE_ROOT = sessions;
+
+      const opts = {
+        minAgeMs: 168 * 3600 * 1000,
+        deleteBranch: false,
+        pruneRegenerable: true,
+        pruneIgnored: ["dist"],
+        pruneIgnoredMinAgeMs: 336 * 3600 * 1000,
+        legacyRoots: [wtRoot],
+      };
+      const actions = await planGC(wtRoot, [repo], opts);
+      const reasonFor = (path: string) => actions.find((a) => a.entry.path === path)?.reason;
+      expect(reasonFor(cacheDir)).toBe("merged and clean");
+      expect(reasonFor(oldDeclared)).toBe("merged and clean");
+      expect(reasonFor(cacheNamedFile)).toBe("ignored content");
+      expect(reasonFor(recentDeclared)).toBe("declared ignored too young");
+      expect(reasonFor(unreadable)).toBe("too young");
+      expect(reasonFor(dotted)).toBe("kind: session");
+
+      const notARepo = join(tmp, "broken");
+      mkdirSync(notARepo);
+      const broken = { project: "broken", repo: notARepo, stable: "", defaultBranch: "main" };
+      const partial = await planGC(wtRoot, [repo, broken], opts);
+      expect(partial.filter((a) => a.action === "remove")).toEqual([]);
+      expect(partial.find((a) => a.entry.path === cacheDir)?.reason).toBe(
+        "incomplete worktree inventory",
+      );
+    } finally {
+      if (prevSessionRoot === undefined) delete mutableEnv.VASCO_SESSION_WORKTREE_ROOT;
+      else mutableEnv.VASCO_SESSION_WORKTREE_ROOT = prevSessionRoot;
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
   test("legacy-root opts in nested legacy trees under identical GC safety checks while keeping classification unchanged", async () => {
     const tmp = mkdtempSync(join(tmpdir(), "vasco-gc-legacy-"));
     const mutableEnv = process.env as Record<string, string | undefined>;

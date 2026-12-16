@@ -100,7 +100,8 @@ strictly before planning (absolute, normalized, existing directory; not
 `/`, not the home directory, not a stable checkout or inside one, and not
 equal to or inside a session root, comparing canonical paths) and reject
 bad values as usage errors. Skip any candidate (task or legacy) that
-contains another registered worktree of any project in the inventory, as
+contains another registered worktree of any project in the inventory, and
+every candidate when some registrations cannot be listed, as
 well as dirty or uninspectable paths, sparse checkouts, index hints,
 submodules/gitlinks, in-progress Git operations and worktree-private refs.
 Skip detected live-process use and nested mounts using available host
@@ -133,6 +134,9 @@ paths outside .git and cache directories and must be real directories,
 not symlink endpoints. Measure idle age from file, index and HEAD
 modification times and the time of the last HEAD reflog entry, not the
 reflog file's own mtime, which `git gc` refreshes for every worktree.
+Also count files inside declared ignored directories, and treat activity
+evidence that cannot be read as current. A regular file with a cache
+directory's name is not regenerable content.
 The normal idle threshold defaults to 168h;
 declared ignored directories require the greater of the normal threshold
 and the ignored-content threshold (default 336h). Keep deletion authority
@@ -143,6 +147,7 @@ manifests or environment variables.
 - Verified-by: `test:tests/workspace-and-cli.test.ts::legacy-root opts in nested legacy trees under identical GC safety checks while keeping classification unchanged`
 - Verified-by: `test:tests/cli-registry.test.ts::targeted JSON exposes useful required flags, defaults, variadics, and legacy help`
 - Verified-by: `test:tests/workspace-and-cli.test.ts::gc idle age ignores reflog rewrites by git gc but honours recent reflog entries`
+- Verified-by: `test:tests/workspace-and-cli.test.ts::gc keeps trees with unique ignored files, recent declared content, unreadable reflogs or an incomplete inventory`
 
 ### req-w3af4z: Revalidate GC plans before removal
 
