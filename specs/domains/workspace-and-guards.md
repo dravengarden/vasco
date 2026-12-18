@@ -2,42 +2,52 @@
 
 ### req-ytjcy4: Workspace discovery and retired selectors
 
-Resolve the workspace from explicit --root, then VASCO_ROOT, then an upward
+Resolve the workspace from explicit `--root`, then `VASCO_ROOT`, then an upward
 search that stops at the first directory with a current or retired workspace
-marker. The only workspace form is a `vasco.config.ts` root config with
-TypeScript project manifests under project-defs/, loaded statically.
-Retired selectors fail closed with a diagnostic naming the current form and
-are never read: a retired root, worktree-root or session-root environment
-variable when its current counterpart is unset, and a retired root config or
-TOML manifest in the selected root. A retired variable is ignored when its
-current counterpart is set. Retired selectors never retarget a command.
+marker. The only workspace form is a root `vasco.config.ts` with inline
+`projects`, loaded statically through the canonical `.vasco/dsl/` (or
+`"vasco/dsl"`) helper allowlist. Retired selectors fail closed with a
+diagnostic naming the current form and are never read: a retired root,
+worktree-root or session-root environment variable when its current counterpart
+is unset, a retired root config (`lattice.config.ts`, `lasso.config.ts`,
+`lasso.toml`), or any `project-defs/` directory or manifest in the selected
+root. A retired variable is ignored when its current counterpart is set.
+Retired selectors never retarget a command.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::retired root environment variables fail only when the current form is unset`
 - Verified-by: `test:tests/workspace-and-cli.test.ts::retired marker files fail closed without being read and stop the upward search`
 - Verified-by: `test:tests/workspace-and-cli.test.ts::retired worktree and session root variables fail only when the current form is unset`
 - Verified-by: `check:verify`
 
-### req-mvpbjw: Serialized project registry and generated index
+### req-mvpbjw: Serialized inline project registry
 
-The per-project files under project-defs/ are authoritative. Serialize
-add, rm and sync-index under the canonical workspace registry lock
-`.vasco.lock`. Generate the sorted literal PROJECTS map and ProjectId union
-in project-defs/index.ts; validate exact content parity without rewriting
-it. Validate the workspace and projects before dependent index checks;
---typecheck is an optional TS compiler check. Unregistering a project
-does not delete its checkout.
+`vasco.config.ts` is the sole authoritative declarative project registry.
+Serialize `project add` and `project rm` under the self-healing workspace
+registry lock `.vasco/state/workspace.lock`, rewriting `vasco.config.ts`
+deterministically with sorted project keys and reconciling the managed root
+`.gitignore` block atomically. Remove `project-defs/index.ts` generation and
+`vasco project sync-index`. `vasco validate` performs pure read-only validation
+of `vasco.config.ts`, path invariants, `.vasco/local.json` (when present),
+managed `.gitignore` parity, and optional `--typecheck`. Unregistering a
+project never deletes its checkout.
 
-- Verified-by: `test:tests/workspace-and-cli.test.ts::add/rm/sync-index in TS workspace, concurrent adds, and read-only drift check`
+- Verified-by: `check:verify`
 
 ### req-rkb8fx: Stable checkouts and setup
 
-Bootstrap missing external project checkouts under projects/ using their
-declared repository and default branch, with Git guards unless disabled.
-Keep setup idempotent for existing ordinary Git checkouts; reject a
-non-checkout at the destination rather than replace it. Subdir projects
-are workspace-owned directories, not clones. Resolve external project
-paths from the current workspace or its main worktree when operating
-inside a linked workspace worktree; subdirs stay in the current worktree.
+Resolve each project's canonical path from per-project `path` or
+`<layout.root>/<id>` (`<id>` when `layout.root` is `"."`). `vasco setup`
+operates only on locally selected `"clone"` projects (respecting
+`.vasco/local.json` selection and external `path` overrides), bootstrapping
+missing ordinary Git checkouts on their resolved default branch (`main` if
+omitted), installing Git guards unless `--no-guards` is passed, and reconciling
+the managed `.gitignore` block. For an external `path` override, `setup`
+verifies or clones at the external target and maintains a canonical workspace
+symlink when absent, rejecting any unrelated non-symlink occupant rather than
+replacing it. Keep setup idempotent for existing ordinary Git checkouts and
+reject non-checkouts or linked worktrees at clone destinations. `"inline"`
+projects are workspace-owned directories, never clones, and always resolve
+inside the current worktree.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::resolves external stable checkout from linked workspace worktree`
 - Verified-by: `check:verify`
@@ -56,17 +66,20 @@ overwrite ignored local files.
 
 ### req-78rkdd: Portable managed Git guards
 
-Install pre-commit, reference-transaction and pre-push as self-contained
+Install `pre-commit`, `reference-transaction` and `pre-push` as self-contained
 POSIX shell hooks in the common Git hooks directory. By default refuse
 stable-checkout commits, new shared stash writes, and deletion or
-non-fast-forward changes to the protected local or remote default branch.
+non-fast-forward changes to the protected local or remote default branch. In
+the workspace repository, `pre-commit` also refuses staged undeclared gitlinks
+(`mode 160000`) and staged `.vasco/local.json` or `.vasco/state/*` entries
+(unless explicitly overridden with `VASCO_ALLOW_GITLINK=1` for gitlinks).
 Compare a local update that carries no expected old value with the ref's
-current value. Linked worktree commits remain supported. Keep intentional maintenance
-overrides explicit, never implicit in the runtime adapter.
-Inspect guards without changing them; preserve custom hooks and custom
-hooksPath, upgrade older hooks carrying the current managed marker, and
-remove only managed ones. A hook with any other marker is a custom hook.
-Git hook execution must not require Bun or Vasco.
+current value. Linked worktree commits remain supported. Keep intentional
+maintenance overrides explicit, never implicit in the runtime adapter. Inspect
+guards without changing them; preserve custom hooks and custom `hooksPath`,
+upgrade older hooks carrying the current managed marker, and remove only
+managed ones. A hook with any other marker is a custom hook. Git hook
+execution must not require Bun or Vasco.
 
 - Verified-by: `test:tests/workspace-and-cli.test.ts::blocks primary commit, stash, and non-FF push while allowing linked worktree commits and preserving foreign hooks`
 - Verified-by: `test:tests/workspace-and-cli.test.ts::refuses non-fast-forward default branch updates with or without an old value`
@@ -166,12 +179,17 @@ ignored-content cleanup only after these checks.
 ### req-e2y7nf: Optional harness mutation guardrails
 
 Normalize supported Claude, Codex and Grok tool envelopes to shared
-PreToolUse policies. Allow provably read-only shell calls first; reject
-mutating calls targeting protected stable checkouts and recognized
-high-risk Git operations. Use host-configured or discovered registered
-primaries, not an assumed filesystem root; refuse mutation when registry
-discovery reports a conflict. Malformed JSON input is denied. This is a
-defense-in-depth guardrail, not an arbitrary shell sandbox.
+`PreToolUse` policies. Allow provably read-only shell calls first; reject
+mutating calls targeting protected stable checkouts, any project marked
+`access: "read-only"` in `.vasco/local.json`, and recognized high-risk Git
+operations. Discover registered primary checkouts exclusively from the single
+current contract (`vasco.config.ts` plus `.vasco/local.json`, resolving
+symlinks and external `path` overrides) and optional host-configured
+`protected_primaries`, not an assumed filesystem root or `projects/` layout.
+Fail closed when discovery encounters a retired marker (`project-defs/`), an
+invalid workspace or local overlay config, or a registry conflict. Malformed
+JSON input is denied. This is a defense-in-depth guardrail, not an arbitrary
+shell sandbox.
 
 - Verified-by: `test:tests/hooks.test.ts::normalizes Grok/Claude/Codex tool envelopes in combined hook`
 - Verified-by: `test:tests/hooks.test.ts::classifies read-only vs mutating shell commands accurately`
@@ -181,10 +199,15 @@ defense-in-depth guardrail, not an arbitrary shell sandbox.
 
 ### req-81mfp1: Informational startup context
 
-SessionStart reports local workspace, worktree and cached Git facts, not
-live task state or remote freshness; it performs no fetch. For repositories
-with specs, probe support for spec status with a bounded timeout and emit
-only an active change directory count. Omit the hint when the binary or
-required tools are missing or the probe fails.
+`SessionStart` reports local workspace, worktree, mutation-fence, and cached
+Git facts, not live task state or remote freshness; it performs no fetch. Detect
+retired markers (including `project-defs/`) without reading them. When inside a
+Vasco workspace, probe `vasco context --format=json` with a bounded timeout to
+identify protected primaries, read-only checkouts, and compact coverage counts
+(present vs unverifiable projects). For repositories with specs, probe support
+for `spec status` with a bounded timeout and emit only an active change
+directory count. Omit optional hints cleanly when the binary or tools are
+missing or a probe times out.
 
 - Verified-by: `test:tests/hooks.test.ts::reports active changes only for repositories with supported specs`
+- Verified-by: `check:verify`

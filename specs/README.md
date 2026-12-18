@@ -30,6 +30,7 @@ Area-level `requireSpec` is enforced for the five core code areas; `core-scope` 
 - [Portable plugins and ecosystem](domains/plugins-and-ecosystem.md)
 - [Deterministic monotonic ratchets](domains/ratchets.md)
 - [Workspace, worktrees and guards](domains/workspace-and-guards.md)
+- [Workspace layout, local overlay, and AI context](domains/workspace-layout-and-context.md)
 
 ## specs/domains/spec-engine
 

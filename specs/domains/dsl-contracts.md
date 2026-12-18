@@ -34,12 +34,15 @@ must give a complete canonical import repair.
 Only literal data may appear in the helper argument: objects with static
 keys, arrays, strings (including uninterpolated templates), finite numbers,
 booleans and null. Reject executable expressions, additional statements,
-spreads, computed or duplicate keys, `__proto__`, `toJSON` and template
-interpolation. Reject compiler suppression directives in authored contract
-comments, including ts-nocheck, ts-ignore and ts-expect-error.
+spreads, computed or duplicate keys, `__proto__`, `toJSON`, template
+interpolation, and unknown or malformed string/template escape sequences so
+static parsing matches JavaScript/TypeScript runtime string evaluation. Reject
+compiler suppression directives in authored contract comments, including
+ts-nocheck, ts-ignore and ts-expect-error.
 
 - Verified-by: `test:tests/dsl.test.ts::rejects @ts-nocheck, @ts-ignore, @ts-expect-error, spreads, duplicate keys, and runtime expressions`
 - Verified-by: `test:tests/dsl.test.ts::new shapes use exactly the same inert helper allowlist and pure literal rules`
+- Verified-by: `check:verify`
 
 ### req-4k34c8: Closed JSON-compatible values and immutable definitions
 
@@ -63,15 +66,25 @@ one readonly literal tuple through `defineEnum`.
 
 ### req-vvjwdd: Workspace and project schemas
 
-WorkspaceConfig version 1 contains name and runtimes: a lowercase kebab-case
-workspace name disjoint from registered project IDs and a unique list of
-supported runtime identifiers (antigravity, claude, codex, grok).
+WorkspaceConfig version 1 is the sole workspace contract. It contains `name`
+(lowercase kebab-case, disjoint from all keys in `projects`), `runtimes`
+(unique list of `antigravity`, `claude`, `codex`, `grok`), optional `layout`
+(`{ root?: string }`, clean repo-relative POSIX prefix or `"."`, defaulting to
+`"."`), and `projects` (closed map keyed by lowercase kebab-case project IDs).
+`defineWorkspace<const T extends WorkspaceConfig>(config: T): T` freezes and
+returns its exact literal type so consumers derive `keyof typeof config.projects`
+without generated index files. Remove `defineProject`, `ExternalProject`, and
+`SubdirProject`.
 
-Project is either external (repo and defaultBranch required) or subdir
-(neither field allowed). Require credential-free Git repository URLs and
-nonempty branch names without whitespace, a refs prefix or leading hyphen;
-local repository paths are allowed only when explicitly enabled by the
-validator caller. Keep the root workspace schema closed and separate
+Each project entry is discriminated by `source` (`"clone" | "inline"` via
+`defineEnum`), requires a trimmed single-line `description` (1–120 chars, no
+control characters), and optionally declares clean repo-relative `path`, unique
+clean `tags`, and flat primitive `meta` (`Record<string, string | number | boolean>`
+with finite numbers). `"clone"` projects require a credential-free Git `repo`
+URL (local paths only when enabled by the validator caller) and accept optional
+`defaultBranch` (clean branch name without whitespace, `refs/` prefix or leading
+`-`; defaults to `"main"`). `"inline"` projects forbid `repo` and
+`defaultBranch` with `?: never`. Keep the workspace schema closed and separate
 from SpecConfig.
 
 - Verified-by: `test:tests/dsl.test.ts::validateWorkspaceConfig rejects collision with registered project IDs`

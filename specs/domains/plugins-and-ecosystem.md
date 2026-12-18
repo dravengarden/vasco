@@ -70,13 +70,15 @@ with the consuming instance.
 
 Maintain small, generic, self-contained examples for single-repo
 TypeScript, single-repo Rust, single-Git monorepo, multi-repo workspace
-and spec lifecycle. Validate strict anchored specs in writable copies
-with real Git context; run offline TypeScript checks for the TS examples
-and locked offline Rust checks in the pinned Nix flake check. Keep
-example shell nixpkgs locks aligned with the product pin. Exercise
-selective area governance, cross-repo references and legacy aliases
-in the appropriate examples, including failure for broken anchors.
-Follow the [packaging contract](../architecture/packaging-and-isolation.md)
+and spec lifecycle. The `multi-repo-workspace` exemplar demonstrates the
+canonical top-level workspace layout (`vasco.config.ts` with inline `projects`,
+`.vasco/dsl/`, managed `.gitignore`, and top-level child repositories). Validate
+strict anchored specs in writable copies with real Git context; run offline
+TypeScript checks for the TS examples and locked offline Rust checks in the
+pinned Nix flake check. Keep example shell nixpkgs locks aligned with the
+product pin. Exercise selective area governance, cross-repo references and
+legacy aliases in the appropriate examples, including failure for broken
+anchors. Follow the packaging contract (`specs/architecture/packaging-and-isolation.md`)
 for discovery and integrity.
 
 - Verified-by: `test:tests/examples.test.ts::single-repo shell wrappers pin the nixpkgs revision checked by CI`

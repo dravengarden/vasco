@@ -224,3 +224,19 @@ unversioned `"ratchet"` feature in `vasco version --format=json` and root
 `vasco schema` (full ratchet semantics in `specs/domains/ratchets.md`).
 
 - Verified-by: `test:tests/cli-registry.test.ts::ratchet command group and check flags are registered in dispatch, help and schema`
+
+### req-c6x4p9: Workspace context and project CLI registration
+
+Register the read-only `vasco context` command (`[--format=table|json]`) in
+`src/cli/registry.ts` and advertise the unversioned `"context"` feature in
+`vasco version --format=json` and root `vasco schema`. Remove
+`vasco project sync-index`. Update `vasco project add` to accept
+`--source=clone|inline` (default `clone`), required `--description`, optional
+`--path`, repeatable `--tag`, `--repo-url`, and `--default-branch`. Update
+`vasco project list` to accept `--all` (default), `--selected`,
+`--state=present|not_cloned|not_selected|broken`,
+`--access=read-write|read-only`, and `--format=table|json|paths0` (rejecting
+conflicting `--all` with `--selected` as usage exit 2). Update
+`vasco project path <name>` to accept `--format=plain|json`.
+
+- Verified-by: `check:verify`

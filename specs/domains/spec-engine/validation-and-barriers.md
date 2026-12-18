@@ -80,15 +80,20 @@ and its reachable Git history, without fetching or writing peer files.
 | `closed` | Unique valid Git closure archive; report its closing commit SHA. |
 | `resolved_adr` | Existing ADR by name or prefix; no change lifecycle state. |
 | `missing` | Unregistered prefix or absent ID in an intact local checkout; error `MISSING_SPEC_REF`. |
-| `unavailable_locally` | Registered project with no local checkout; warning `CROSS_REPO_REF_UNAVAILABLE_LOCALLY`. |
+| `unavailable_locally` | Registered project with no local checkout (including locally unselected clones); warning `CROSS_REPO_REF_UNAVAILABLE_LOCALLY`. |
 | `unchecked` | No attached or explicit workspace; warning `CROSS_REPO_REF_UNCHECKED`. |
 
-- Distinguish registry membership (authoritative project manifests under the
-  workspace config) from checkout presence. An existing but broken checkout,
-  invalid archive or conflicting active/closed evidence is an error, not absence.
-- Discover implicitly only at the workspace root or a registered direct child
-  checkout; explicit workspace selection follows the CLI scope contract.
-  Never infer another workspace from ambient environment, cwd ancestry or Git remotes.
+- Distinguish registry membership (inline `projects` in `vasco.config.ts`) from
+  checkout presence. Resolve peer paths through `vasco.config.ts` (`layout.root`
+  and per-project `path`) and `.vasco/local.json` overlays rather than assuming
+  a `projects/` prefix. An existing but broken checkout, invalid archive,
+  retired `project-defs/` marker, or conflicting active/closed evidence is an
+  error, not absence.
+- Discover implicitly only at the workspace root or a registered child checkout
+  whose canonical or resolved path matches an entry in the enclosing
+  `vasco.config.ts`; explicit workspace selection follows the CLI scope
+  contract. Never infer another workspace from ambient environment, unrelated
+  cwd ancestry, or Git remotes.
 - Unavailable and unchecked warnings do not fail ordinary checks; preserve
   existing strict/allow-warning semantics. Missing local-only refs remain errors.
 - Resolve only declared refs, not transitive dependencies; status changes with

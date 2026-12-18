@@ -30,7 +30,10 @@ export default defineSpecConfig({
     },
     workspace: {
       paths: ["src/core/**", "plugins/vasco-hooks/hooks/**"],
-      specs: ["specs/domains/workspace-and-guards.md"],
+      specs: [
+        "specs/domains/workspace-and-guards.md",
+        "specs/domains/workspace-layout-and-context.md",
+      ],
       requireSpec: true,
     },
     "spec-engine": {
