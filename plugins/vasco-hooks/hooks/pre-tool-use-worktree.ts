@@ -1,22 +1,18 @@
-// Keep agent mutations out of Vasco stable integration checkouts.
+// Keep agent mutations out of Vasco stable integration checkouts and
+// machine-local read-only checkouts.
 // Narrow last-line guardrail for stable checkouts that headless tools must
-// retain; not a worktree manager or shell sandbox.
+// retain; self-contained for standalone plugin mirroring (no imports outside
+// `plugins/vasco-hooks/hooks/`).
 
-import {
-  existsSync,
-  lstatSync,
-  readdirSync,
-  readFileSync,
-  readlinkSync,
-  realpathSync,
-  statSync,
-} from "node:fs";
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import process from "node:process";
 import { shellReadOnly, shellWords } from "./shell-read-only.ts";
 
 const PATCH_FILE = /^\*\*\* (?:(?:Add|Delete|Update) File|Move to): (.+)$/gm;
 
+type JsonScalar = string | number | boolean | null;
+type JsonLike = JsonScalar | readonly JsonLike[] | { readonly [key: string]: JsonLike };
 type JsonMap = Readonly<Record<string, object | string | number | boolean | null | undefined>>;
 
 function isRecord(value: object | string | number | boolean | null | undefined): value is JsonMap {
@@ -86,8 +82,6 @@ function resolveLenient(inputPath: string, depth = 0): string {
       if (code !== "ENOENT" && code !== "ENOTDIR") {
         throw err;
       }
-      // Follow dangling symlinks (matching Python pathlib.Path.resolve(strict=False))
-      // so an external symlink targeting a not-yet-created file inside a stable checkout is caught.
       try {
         const lst = lstatSync(probe);
         if (lst.isSymbolicLink()) {
@@ -138,12 +132,12 @@ function readHostConfig(): JsonMap | null {
   }
 }
 
-/** Retired workspace marker files and the current form that replaces each. */
+/** Retired workspace marker files/directories and the current form that replaces each. */
 const RETIRED_ROOT_FILES: readonly (readonly [string, string])[] = [
   ["lattice.config.ts", "vasco.config.ts"],
   ["lasso.config.ts", "vasco.config.ts"],
   ["lasso.toml", "vasco.config.ts"],
-  ["project-defs/registry.toml", "project-defs/index.ts"],
+  ["project-defs", "vasco.config.ts"],
 ];
 
 function entryExistsSafe(path: string): boolean {
@@ -155,36 +149,254 @@ function entryExistsSafe(path: string): boolean {
   }
 }
 
-/** First retired marker in `dir` (existence only; the file is never read). */
+/** First retired marker in `dir` (existence only; never read). */
 function findRetiredMarker(
   dir: string,
 ): { readonly file: string; readonly current: string } | undefined {
   for (const [file, current] of RETIRED_ROOT_FILES) {
     if (entryExistsSafe(join(dir, file))) return { file, current };
   }
-  let entries;
-  try {
-    entries = readdirSync(join(dir, "project-defs"), { withFileTypes: true });
-  } catch {
-    return undefined;
-  }
-  for (const entry of entries.toSorted((a, b) =>
-    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-  )) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    const file = `project-defs/${entry.name}/project.toml`;
-    if (entryExistsSafe(join(dir, file))) {
-      return { file, current: `project-defs/${entry.name}/project.ts` };
-    }
-  }
   return undefined;
+}
+
+// Minimal self-contained zero-eval literal parser for `defineWorkspace({ ... })`.
+interface Tok {
+  readonly kind: "ident" | "string" | "number" | "punct" | "eof";
+  readonly value: string;
+}
+
+function tokenizeInert(src: string): readonly Tok[] | null {
+  const out: Tok[] = [];
+  let i = 0;
+  const n = src.length;
+  while (i < n) {
+    const ch = src[i] ?? "";
+    if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
+      i++;
+      continue;
+    }
+    if (ch === "/" && src[i + 1] === "/") {
+      while (i < n && src[i] !== "\n") i++;
+      continue;
+    }
+    if (ch === "/" && src[i + 1] === "*") {
+      i += 2;
+      let closed = false;
+      while (i < n) {
+        if (src[i] === "*" && src[i + 1] === "/") {
+          i += 2;
+          closed = true;
+          break;
+        }
+        i++;
+      }
+      if (!closed) return null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      const q = ch;
+      i++;
+      let val = "";
+      let closed = false;
+      while (i < n) {
+        const c = src[i++] ?? "";
+        if (c === q) {
+          closed = true;
+          break;
+        }
+        if (q === "`" && c === "$" && src[i] === "{") return null;
+        if (c === "\\") {
+          if (i >= n) return null;
+          const e = src[i++] ?? "";
+          if (e === "n") val += "\n";
+          else if (e === "r") val += "\r";
+          else if (e === "t") val += "\t";
+          else if (e === "b") val += "\b";
+          else if (e === "f") val += "\f";
+          else if (e === "v") val += "\v";
+          else if (e === "0") val += "\0";
+          else if (e === "x") {
+            const hex = src.slice(i, i + 2);
+            if (!/^[0-9a-fA-F]{2}$/.test(hex)) return null;
+            i += 2;
+            val += String.fromCharCode(Number.parseInt(hex, 16));
+          } else if (e === "u") {
+            if (src[i] === "{") {
+              i++;
+              let hex = "";
+              while (i < n && src[i] !== "}") hex += src[i++];
+              if (src[i] !== "}" || !/^[0-9a-fA-F]+$/.test(hex)) return null;
+              i++;
+              val += String.fromCodePoint(Number.parseInt(hex, 16));
+            } else {
+              const hex = src.slice(i, i + 4);
+              if (!/^[0-9a-fA-F]{4}$/.test(hex)) return null;
+              i += 4;
+              val += String.fromCharCode(Number.parseInt(hex, 16));
+            }
+          } else if (e === "\\" || e === '"' || e === "'" || e === "`" || e === "$") {
+            val += e;
+          } else {
+            return null;
+          }
+        } else {
+          val += c;
+        }
+      }
+      if (!closed) return null;
+      out.push({ kind: "string", value: val });
+      continue;
+    }
+    if (ch >= "0" && ch <= "9") {
+      let raw = "";
+      while (i < n && /[0-9._eE+-]/.test(src[i] ?? "")) {
+        const nextCh = src[i] ?? "";
+        if ((nextCh === "+" || nextCh === "-") && !raw.endsWith("e") && !raw.endsWith("E")) break;
+        raw += src[i++];
+      }
+      out.push({ kind: "number", value: raw });
+      continue;
+    }
+    if ((ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_" || ch === "$") {
+      let raw = "";
+      while (i < n && /[A-Za-z0-9_$]/.test(src[i] ?? "")) raw += src[i++];
+      out.push({ kind: "ident", value: raw });
+      continue;
+    }
+    if ("{}[](),:;=-".includes(ch)) {
+      i++;
+      out.push({ kind: "punct", value: ch });
+      continue;
+    }
+    return null;
+  }
+  out.push({ kind: "eof", value: "" });
+  return out;
+}
+
+function parseWorkspaceConfigInert(src: string): JsonMap | null {
+  const toks = tokenizeInert(src);
+  if (toks === null) return null;
+  let idx = 0;
+  const cur = (): Tok => toks[idx] ?? { kind: "eof", value: "" };
+  const next = (): Tok => {
+    const t = cur();
+    if (idx < toks.length - 1) idx++;
+    return t;
+  };
+  const at = (k: Tok["kind"], v?: string): boolean => {
+    const t = cur();
+    return t.kind === k && (v === undefined || t.value === v);
+  };
+
+  // Skip leading imports
+  while (at("ident", "import")) {
+    while (!at("punct", ";") && !at("ident", "export") && !at("eof")) next();
+    if (at("punct", ";")) next();
+  }
+  if (!at("ident", "export")) return null;
+  next();
+  if (at("ident", "default")) {
+    next();
+  } else if (at("ident", "const")) {
+    next();
+    if (!at("ident")) return null;
+    next();
+    if (!at("punct", "=")) return null;
+    next();
+  } else {
+    return null;
+  }
+  if (!at("ident", "defineWorkspace")) return null;
+  next();
+  if (!at("punct", "(")) return null;
+  next();
+
+  const parseVal = (): JsonLike | undefined => {
+    const t = cur();
+    if (t.kind === "string") {
+      next();
+      return t.value;
+    }
+    if (t.kind === "number") {
+      next();
+      const num = Number(t.value.replace(/_/g, ""));
+      return Number.isFinite(num) ? num : undefined;
+    }
+    if (t.kind === "punct" && t.value === "-") {
+      next();
+      const nt = cur();
+      if (nt.kind !== "number") return undefined;
+      next();
+      const num = -Number(nt.value.replace(/_/g, ""));
+      return Number.isFinite(num) ? num : undefined;
+    }
+    if (t.kind === "ident" && t.value === "true") {
+      next();
+      return true;
+    }
+    if (t.kind === "ident" && t.value === "false") {
+      next();
+      return false;
+    }
+    if (t.kind === "ident" && t.value === "null") {
+      next();
+      return null;
+    }
+    if (t.kind === "punct" && t.value === "[") {
+      next();
+      const arr: JsonLike[] = [];
+      while (!at("punct", "]") && !at("eof")) {
+        const el = parseVal();
+        if (el === undefined) return undefined;
+        arr.push(el);
+        if (at("punct", ",")) next();
+        else break;
+      }
+      if (!at("punct", "]")) return undefined;
+      next();
+      return arr;
+    }
+    if (t.kind === "punct" && t.value === "{") {
+      next();
+      const obj: Record<string, JsonLike> = Object.create(null) as Record<string, JsonLike>;
+      while (!at("punct", "}") && !at("eof")) {
+        const kt = cur();
+        if (kt.kind !== "ident" && kt.kind !== "string") return undefined;
+        next();
+        if (kt.value === "__proto__" || kt.value === "toJSON") return undefined;
+        if (!at("punct", ":")) return undefined;
+        next();
+        const val = parseVal();
+        if (val === undefined) return undefined;
+        obj[kt.value] = val;
+        if (at("punct", ",")) next();
+        else break;
+      }
+      if (!at("punct", "}")) return undefined;
+      next();
+      return obj;
+    }
+    return undefined;
+  };
+
+  const val = parseVal();
+  if (!at("punct", ")")) return null;
+  next();
+  if (at("punct", ";")) next();
+  if (!at("eof")) return null;
+  return val !== undefined && isRecord(val as object) ? (val as JsonMap) : null;
 }
 
 class WorktreeGuardContext {
   private cachedRoot: string | null | undefined;
   private retired: { readonly file: string; readonly current: string } | undefined;
   private cachedDiscovery:
-    | { readonly primaries: ReadonlySet<string>; readonly error: string | null }
+    | {
+        readonly primaries: ReadonlySet<string>;
+        readonly readOnlyPaths: ReadonlySet<string>;
+        readonly error: string | null;
+      }
     | undefined;
   private readonly linkedCache = new Map<string, ReadonlySet<string>>();
 
@@ -221,15 +433,10 @@ class WorktreeGuardContext {
     if (root.length > 0) {
       return resolveLenient(root);
     }
-    // Stop at the first current or retired marker; never skip a retired
-    // workspace to reach an outer one.
+    // Stop at the first current or retired marker; never skip a retired workspace.
     let dir = resolveLenient(process.cwd());
     while (true) {
-      if (
-        isFileSafe(join(dir, "vasco.config.ts")) ||
-        isFileSafe(join(dir, "project-defs", "index.ts")) ||
-        findRetiredMarker(dir) !== undefined
-      ) {
+      if (isFileSafe(join(dir, "vasco.config.ts")) || findRetiredMarker(dir) !== undefined) {
         return dir;
       }
       const parent = dirname(dir);
@@ -260,55 +467,133 @@ class WorktreeGuardContext {
     return out;
   }
 
-  registryDiscovery(): { readonly primaries: ReadonlySet<string>; readonly error: string | null } {
+  registryDiscovery(): {
+    readonly primaries: ReadonlySet<string>;
+    readonly readOnlyPaths: ReadonlySet<string>;
+    readonly error: string | null;
+  } {
     if (this.cachedDiscovery !== undefined) return this.cachedDiscovery;
 
     const central = this.vascoRoot();
     const primaries = new Set<string>(this.hostProtectedPrimaries());
+    const readOnlyPaths = new Set<string>();
     if (central === null) {
-      this.cachedDiscovery = { primaries, error: null };
+      this.cachedDiscovery = { primaries, readOnlyPaths, error: null };
       return this.cachedDiscovery;
     }
     primaries.add(central);
-    const defsDir = join(central, "project-defs");
-    const projectsDir = join(central, "projects");
 
-    if (!existsSync(defsDir)) {
-      this.cachedDiscovery = { primaries, error: null };
+    const wsFile = join(central, "vasco.config.ts");
+    if (!existsSync(wsFile)) {
+      this.cachedDiscovery = { primaries, readOnlyPaths, error: null };
       return this.cachedDiscovery;
     }
 
-    let entries;
+    let wsObj: JsonMap | null;
     try {
-      entries = readdirSync(defsDir, { withFileTypes: true });
+      wsObj = parseWorkspaceConfigInert(readFileSync(wsFile, "utf8"));
     } catch (err) {
       this.cachedDiscovery = {
         primaries,
-        error: `cannot inspect ${defsDir}: ${err instanceof Error ? err.message : String(err)}`,
+        readOnlyPaths,
+        error: `cannot read ${wsFile}: ${err instanceof Error ? err.message : String(err)}`,
+      };
+      return this.cachedDiscovery;
+    }
+    if (wsObj === null || !isRecord(wsObj["projects"])) {
+      this.cachedDiscovery = {
+        primaries,
+        readOnlyPaths,
+        error: `invalid vasco.config.ts at ${wsFile}`,
       };
       return this.cachedDiscovery;
     }
 
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      const entryDir = join(defsDir, entry.name);
-      if (!isFileSafe(join(entryDir, "project.ts"))) continue;
-      const checkout = join(projectsDir, entry.name);
+    // Optional untracked machine-local overlay `.vasco/local.json`.
+    let overlay: JsonMap | null = null;
+    const overlayFile = join(central, ".vasco", "local.json");
+    if (entryExistsSafe(overlayFile)) {
       try {
-        if (existsSync(checkout)) {
-          primaries.add(resolveLenient(checkout));
+        const parsed: object | string | number | boolean | null = JSON.parse(
+          readFileSync(overlayFile, "utf8"),
+        );
+        if (!isRecord(parsed)) {
+          this.cachedDiscovery = {
+            primaries,
+            readOnlyPaths,
+            error: `invalid .vasco/local.json at ${overlayFile}`,
+          };
+          return this.cachedDiscovery;
         }
-      } catch {
-        // ignore unresolvable checkout
+        overlay = parsed;
+      } catch (err) {
+        this.cachedDiscovery = {
+          primaries,
+          readOnlyPaths,
+          error: `cannot parse ${overlayFile}: ${err instanceof Error ? err.message : String(err)}`,
+        };
+        return this.cachedDiscovery;
       }
     }
 
-    this.cachedDiscovery = { primaries, error: null };
+    const layoutObj = isRecord(wsObj["layout"]) ? wsObj["layout"] : null;
+    const layoutRoot =
+      layoutObj !== null && typeof layoutObj["root"] === "string" && layoutObj["root"] !== "."
+        ? layoutObj["root"]
+        : "";
+    const overlayProjects =
+      overlay !== null && isRecord(overlay["projects"]) ? overlay["projects"] : null;
+    const projectsMap = wsObj["projects"];
+
+    for (const [id, rawProj] of Object.entries(projectsMap)) {
+      if (!isRecord(rawProj)) continue;
+      const source = rawProj["source"];
+      const explicitPath = typeof rawProj["path"] === "string" ? rawProj["path"] : undefined;
+      const canonicalRel = explicitPath ?? (layoutRoot.length > 0 ? `${layoutRoot}/${id}` : id);
+      const ov =
+        overlayProjects !== null && isRecord(overlayProjects[id]) ? overlayProjects[id] : null;
+      const localPath = ov !== null && typeof ov["path"] === "string" ? ov["path"] : undefined;
+      const isReadOnly = ov !== null && ov["access"] === "read-only";
+
+      if (source === "clone") {
+        const candidates: string[] = [join(central, canonicalRel)];
+        if (localPath !== undefined) {
+          candidates.push(isAbsolute(localPath) ? localPath : resolve(central, localPath));
+        }
+        for (const candidate of candidates) {
+          try {
+            if (existsSync(candidate)) {
+              const resolved = resolveLenient(candidate);
+              primaries.add(resolved);
+              if (isReadOnly) readOnlyPaths.add(resolved);
+            }
+          } catch {
+            // ignore unresolvable candidate
+          }
+        }
+      } else if (source === "inline" && isReadOnly) {
+        try {
+          readOnlyPaths.add(resolveLenient(join(central, canonicalRel)));
+          // Also protect this inline project's read-only path inside linked workspace worktrees.
+          for (const wt of this.linkedWorktreesFor(central)) {
+            readOnlyPaths.add(resolveLenient(join(wt, canonicalRel)));
+          }
+        } catch {
+          // ignore unresolvable inline path
+        }
+      }
+    }
+
+    this.cachedDiscovery = { primaries, readOnlyPaths, error: null };
     return this.cachedDiscovery;
   }
 
   registeredPrimaries(): ReadonlySet<string> {
     return this.registryDiscovery().primaries;
+  }
+
+  readOnlyTargets(): ReadonlySet<string> {
+    return this.registryDiscovery().readOnlyPaths;
   }
 
   protectedPrimary(cwd: string): string | null {
@@ -403,26 +688,21 @@ class WorktreeGuardContext {
       }
     }
 
-    const projectsDir = central !== null ? join(central, "projects") : null;
     const externalPrimaries = Array.from(this.registeredPrimaries()).filter((p) => p !== central);
-    const matchingPrimaries = externalPrimaries.filter((p) => isSameOrInside(p, candidate));
-    if (matchingPrimaries.length > 0) {
-      for (const owner of matchingPrimaries) {
+    for (const owner of externalPrimaries) {
+      if (isSameOrInside(owner, candidate)) {
         for (const root of this.linkedWorktreesFor(owner)) {
           if (isSameOrInside(root, candidate)) {
             if (isSameOrInside(join(root, ".git"), candidate)) return false;
             return true;
           }
         }
+        return false;
       }
-      return false;
     }
 
-    if (
-      projectsDir !== null &&
-      isSameOrInside(projectsDir, candidate) &&
-      candidate !== projectsDir
-    ) {
+    // Check if candidate resides in a linked worktree of a registered external primary.
+    if (externalPrimaries.length > 0) {
       let probe = isDirSafe(candidate) ? candidate : dirname(candidate);
       while (!existsSync(probe) && probe !== dirname(probe)) {
         probe = dirname(probe);
@@ -447,15 +727,24 @@ class WorktreeGuardContext {
     return false;
   }
 
-  private matchProtectedTarget(target: string): string | null {
+  private matchProtectedTarget(
+    target: string,
+  ): { readonly path: string; readonly readOnly: boolean } | null {
+    for (const ro of this.readOnlyTargets()) {
+      if (isSameOrInside(ro, target)) return { path: ro, readOnly: true };
+    }
     if (this.inLinkedWorktree(target)) return null;
     for (const root of this.registeredPrimaries()) {
-      if (isSameOrInside(root, target)) return root;
+      if (isSameOrInside(root, target)) return { path: root, readOnly: false };
     }
     return null;
   }
 
-  protectedPath(value: string, cwd: string, literal = true): string | null {
+  protectedPath(
+    value: string,
+    cwd: string,
+    literal = true,
+  ): { readonly path: string; readonly readOnly: boolean } | null {
     const raw = literal ? value : value.trim().replace(/^["']+|["']+$/g, "");
     const candidate = isAbsolute(raw) ? raw : join(cwd, raw);
     const targets: string[] = [];
@@ -466,13 +755,15 @@ class WorktreeGuardContext {
         targets.push(join(resolveLenient(dirname(candidate)), name));
       }
     } catch {
-      return this.vascoRoot();
+      const root = this.vascoRoot();
+      return root !== null ? { path: root, readOnly: false } : null;
     }
 
     try {
       targets.push(resolveLenient(candidate));
     } catch {
-      return this.vascoRoot();
+      const root = this.vascoRoot();
+      return root !== null ? { path: root, readOnly: false } : null;
     }
 
     for (const target of targets) {
@@ -482,13 +773,17 @@ class WorktreeGuardContext {
     return null;
   }
 
-  referencedProtectedPath(command: string, cwd: string): string | null {
+  referencedProtectedPath(
+    command: string,
+    cwd: string,
+  ): { readonly path: string; readonly readOnly: boolean } | null {
     const words = shellWords(command);
     if (words === null) {
       return this.protectedPath(command, cwd, false);
     }
 
-    for (const root of this.registeredPrimaries()) {
+    const allWatched = new Set<string>([...this.registeredPrimaries(), ...this.readOnlyTargets()]);
+    for (const root of allWatched) {
       const regex = new RegExp(`${escapeRegExp(root)}(?:/|(?=$|[\\s"';&|)]))`, "g");
       let match = regex.exec(command);
       while (match !== null) {
@@ -528,7 +823,7 @@ class WorktreeGuardContext {
   }
 }
 
-/** Inspect a PreToolUse hook payload for stable-checkout mutation violations. */
+/** Inspect a PreToolUse hook payload for stable-checkout or read-only mutation violations. */
 export function inspectWorktreePayload(
   payload: object | string | number | boolean | null | undefined,
 ): string | null {
@@ -561,6 +856,7 @@ export function inspectWorktreePayload(
   }
 
   const stable = ctx.protectedPrimary(cwd);
+  const cwdReadOnly = ctx.protectedPath(".", cwd);
 
   if (tool === "Edit" || tool === "Write" || tool === "NotebookEdit") {
     const filePath =
@@ -572,7 +868,10 @@ export function inspectWorktreePayload(
     }
     const target = ctx.protectedPath(filePath, cwd);
     if (target !== null) {
-      return `${tool} targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from the freshly fetched default branch, then edit there.`;
+      if (target.readOnly) {
+        return `${tool} targets read-only Vasco project ${target.path} (marked access: "read-only" in .vasco/local.json). Mutations are prohibited on this host.`;
+      }
+      return `${tool} targets Vasco stable integration checkout ${target.path}. Create or resume an isolated task worktree from the freshly fetched default branch, then edit there.`;
     }
     if (stable !== null) {
       return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from the freshly fetched default branch, then edit there.`;
@@ -590,7 +889,10 @@ export function inspectWorktreePayload(
       for (const p of paths) {
         const target = ctx.protectedPath(p, cwd);
         if (target !== null) {
-          return `Patch targets Vasco stable integration checkout ${target}. Create or resume an isolated task worktree from the freshly fetched default branch, then edit there.`;
+          if (target.readOnly) {
+            return `Patch targets read-only Vasco project ${target.path} (marked access: "read-only" in .vasco/local.json). Mutations are prohibited on this host.`;
+          }
+          return `Patch targets Vasco stable integration checkout ${target.path}. Create or resume an isolated task worktree from the freshly fetched default branch, then edit there.`;
         }
       }
       if (paths.length > 0) {
@@ -600,12 +902,22 @@ export function inspectWorktreePayload(
         return null;
       }
     }
+    if (cwdReadOnly?.readOnly) {
+      return `${cwdReadOnly.path} is a read-only Vasco project (marked access: "read-only" in .vasco/local.json). Mutations are prohibited on this host.`;
+    }
     if (stable === null) return null;
     return `${stable} is a Vasco stable integration checkout. Resume or create an isolated task worktree from the freshly fetched default branch, then edit there.`;
   }
 
   if (typeof command !== "string") return null;
-  const target = stable ?? ctx.referencedProtectedPath(command, cwd);
+  if (cwdReadOnly?.readOnly) {
+    return `Refusing a shell command that is not provably read-only in read-only Vasco project ${cwdReadOnly.path} (marked access: "read-only" in .vasco/local.json).`;
+  }
+  const refTarget = ctx.referencedProtectedPath(command, cwd);
+  if (refTarget?.readOnly) {
+    return `Refusing a shell command that is not provably read-only targeting read-only Vasco project ${refTarget.path} (marked access: "read-only" in .vasco/local.json).`;
+  }
+  const target = stable ?? refTarget?.path ?? null;
   if (target !== null) {
     return `Refusing a shell command that is not provably read-only in stable checkout ${target}. Use an isolated task worktree and follow the owning repository's verification and deployment policy.`;
   }

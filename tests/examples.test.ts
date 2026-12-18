@@ -201,8 +201,8 @@ test("single-git-monorepo: one spec tree, selective governance, and offline Type
 
 test("multi-repo-workspace: registry and actual child repositories resolve cross-repo refs", () => {
   withExample("multi-repo-workspace", (root) => {
-    const core = join(root, "projects/core");
-    const app = join(root, "projects/app");
+    const core = join(root, "core");
+    const app = join(root, "app");
     const metadata = "specs/changes/chg-m3n4p5-check-core-interface/spec.ts";
     const umbrella = "chg-w1s2t3";
     const coreId = "chg-c1d2e3";
@@ -216,7 +216,7 @@ test("multi-repo-workspace: registry and actual child repositories resolve cross
       expect(ok(child, "git", "rev-parse", "--show-toplevel").trim()).toBe(child);
     }
     commit(root);
-    expect(ok(root, "git", "ls-files", "--", "projects/")).toBe("");
+    expect(ok(root, "git", "ls-files", "--", "core", "app")).toBe("");
     const validation = cliJson<{ ok: boolean; projects: number; diagnostics: readonly object[] }>(
       root,
       "validate",
@@ -224,6 +224,15 @@ test("multi-repo-workspace: registry and actual child repositories resolve cross
     expect(validation.ok).toBe(true);
     expect(validation.projects).toBe(2);
     expect(validation.diagnostics).toEqual([]);
+    const ctx = cliJson<{
+      workspace: { name: string };
+      projects: readonly { id: string; state: string; source: string }[];
+    }>(root, "context");
+    expect(ctx.workspace.name).toBe("workspace");
+    expect(ctx.projects.map((p) => [p.id, p.source, p.state])).toEqual([
+      ["app", "clone", "present"],
+      ["core", "clone", "present"],
+    ]);
     checkSpecs(core);
     const checked = checkSpecs(app);
     expect(checked.index.changes.length).toBe(1);

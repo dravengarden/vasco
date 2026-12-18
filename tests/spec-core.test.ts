@@ -80,7 +80,7 @@ const META: SpecChange = {
 };
 
 function configText(config: SpecConfig): string {
-  return `import { defineSpecConfig } from "../schema/vasco-dsl/spec-contracts.ts";\nexport default defineSpecConfig(${JSON.stringify(config)});\n`;
+  return `import { defineSpecConfig } from "../.vasco/dsl/spec-contracts.ts";\nexport default defineSpecConfig(${JSON.stringify(config)});\n`;
 }
 
 function packageFiles(meta: SpecChange, text: string, slug = "example"): Record<string, string> {
@@ -185,14 +185,14 @@ describe("SDD canonical digest and inert contracts", () => {
   });
 
   test("rejects executable or noncanonical metadata imports and mismatched IDs", () => {
-    const text = renderSpecChange(META, "../../../vasco-dsl/index.ts", "change");
+    const text = renderSpecChange(META, "../../../.vasco/dsl/index.ts", "change");
     const parsed = parseChangeSpec(DIR, MODIFIED, text);
     noErrors(parsed);
     expect(parsed.change?.meta.id).toBe(ID);
     expect(parsed.change?.exportName).toBe("change");
     expect(
       codes(
-        parseChangeSpec(DIR, MODIFIED, text.replace("../../../vasco-dsl/index.ts", "./driver.ts")),
+        parseChangeSpec(DIR, MODIFIED, text.replace("../../../.vasco/dsl/index.ts", "./driver.ts")),
       ),
     ).toContain("UNTRUSTED_HELPER_IMPORT");
     expect(
@@ -243,7 +243,7 @@ describe("SDD canonical digest and inert contracts", () => {
     expect(parsed.change?.digest).toBe(canonicalSpecDigest(MODIFIED, meta));
 
     const withRefs = { ...meta, refs: ["adr-123456", "peer:chg-234567"] };
-    const withRefsText = renderSpecChange(withRefs, "../../../vasco-dsl/index.ts", "change");
+    const withRefsText = renderSpecChange(withRefs, "../../../.vasco/dsl/index.ts", "change");
     expect(withRefsText).toContain('refs: ["adr-123456", "peer:chg-234567"],');
     const parsedRefs = parseChangeSpec(DIR, MODIFIED, withRefsText);
     noErrors(parsedRefs);
@@ -1873,17 +1873,26 @@ describe("workspace reference resolution", () => {
       write(
         root,
         "vasco.config.ts",
-        'import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";\nexport default defineWorkspace({version:1,name:"workspace",runtimes:["codex"]});\n',
+        `import { defineWorkspace } from "vasco/dsl";
+export default defineWorkspace({
+  version: 1,
+  name: "workspace",
+  runtimes: ["codex"],
+  projects: {
+    peer: { source: "clone", repo: "https://example.invalid/org/peer.git", description: "Peer repo." },
+    absent: { source: "clone", repo: "https://example.invalid/org/absent.git", description: "Absent repo." },
+    broken: { source: "clone", repo: "https://example.invalid/org/broken.git", description: "Broken repo." },
+  },
+});
+`,
       );
-      for (const name of ["peer", "absent", "broken"])
-        write(
-          root,
-          `project-defs/${name}/project.ts`,
-          'import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({kind:"subdir"});\n',
-        );
-      write(root, ".gitignore", "projects/\n");
+      write(
+        root,
+        ".gitignore",
+        "# vasco:managed-clones:start\n/absent\n/broken\n/peer\n# vasco:managed-clones:end\n",
+      );
       seed(root);
-      const peer = join(root, "projects/peer");
+      const peer = join(root, "peer");
       mkdirSync(peer, { recursive: true });
       initRepo(peer);
       seed(peer);
@@ -1941,7 +1950,7 @@ describe("workspace reference resolution", () => {
       expect((await specStatus(root, { now: CREATED })).status[0]?.digest).toBe(umbrella.digest);
       // Override still checks independently missing or broken evidence.
       for (const ref of ["peer:chg-abcdef", "unknown:chg-abcdef", "broken:chg-abcdef"]) {
-        mkdirSync(join(root, "projects/broken"), { recursive: true });
+        mkdirSync(join(root, "broken"), { recursive: true });
         write(root, DIR + "/spec.ts", renderSpecChange({ ...META, refs: [ref] }));
         const checked = await checkSpecs(root, { now: CREATED });
         expect(checked.ok).toBe(false);
@@ -1964,16 +1973,24 @@ describe("workspace reference resolution", () => {
       write(
         root,
         "vasco.config.ts",
-        'import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";\nexport default defineWorkspace({version:1,name:"workspace",runtimes:["codex"]});\n',
+        `import { defineWorkspace } from "vasco/dsl";
+export default defineWorkspace({
+  version: 1,
+  name: "workspace",
+  runtimes: ["codex"],
+  projects: {
+    peer: { source: "clone", repo: "https://example.invalid/org/peer.git", description: "Peer repo." },
+  },
+});
+`,
       );
       write(
         root,
-        "project-defs/peer/project.ts",
-        'import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({kind:"subdir"});\n',
+        ".gitignore",
+        "# vasco:managed-clones:start\n/peer\n# vasco:managed-clones:end\n",
       );
-      write(root, ".gitignore", "projects/\n");
       seed(root);
-      const peer = join(root, "projects/peer");
+      const peer = join(root, "peer");
       mkdirSync(peer, { recursive: true });
       initRepo(peer);
       optionalKind(peer);
@@ -1993,8 +2010,11 @@ describe("workspace reference resolution", () => {
       expect(codes(pure)).not.toContain("MISSING_SPEC_REF");
       // Explicit lookup wins even when this checkout has an implicit workspace.
       await withRepo(async (alternate) => {
-        write(alternate, "vasco.config.ts", readFileSync(join(root, "vasco.config.ts"), "utf8"));
-        mkdirSync(join(alternate, "project-defs"));
+        write(
+          alternate,
+          "vasco.config.ts",
+          'import { defineWorkspace } from "vasco/dsl";\nexport default defineWorkspace({version:1,name:"workspace",runtimes:["codex"],projects:{}});\n',
+        );
         expect(codes(await checkSpecs(root, { workspace: alternate, now: CREATED }))).toContain(
           "MISSING_SPEC_REF",
         );

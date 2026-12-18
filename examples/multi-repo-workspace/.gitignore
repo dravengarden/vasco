@@ -1,2 +1,5 @@
 # Seed files ship in the example but belong to independent Git repos after copying.
-/projects/
+# vasco:managed-clones:start
+/app
+/core
+# vasco:managed-clones:end

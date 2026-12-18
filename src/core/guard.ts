@@ -66,21 +66,40 @@ function shellSingleQuote(value: string): string {
 export function renderPreCommitHook(): string {
   return `#!/bin/sh
 ${GUARD_MARKER} v1
-# Runtime-agnostic Git guard: refuse direct commits in the stable main worktree.
+# Runtime-agnostic Git guard: refuse direct commits in the stable main worktree,
+# staged untracked .vasco local/state files, and undeclared workspace gitlinks.
 set -eu
 ${HOOK_PATH_PRELUDE}
-if [ "\${VASCO_ALLOW_STABLE_COMMIT:-\${LATTICE_ALLOW_STABLE_COMMIT:-\${LASSO_ALLOW_STABLE_COMMIT:-0}}}" = "1" ]; then
-    exit 0
+if [ "\${VASCO_ALLOW_STABLE_COMMIT:-\${LATTICE_ALLOW_STABLE_COMMIT:-\${LASSO_ALLOW_STABLE_COMMIT:-0}}}" != "1" ]; then
+    git_dir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
+    common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+
+    if [ -n "$git_dir" ] && [ -n "$common_dir" ] && [ "$git_dir" = "$common_dir" ]; then
+        printf 'vasco git-guard: refusing direct commit in the stable checkout (%s).\\n' "\${PWD}" >&2
+        printf 'Create or use an isolated linked worktree (vasco worktree create <task> --project=<name>),\\n' >&2
+        printf 'or set VASCO_ALLOW_STABLE_COMMIT=1 for intentional operator maintenance.\\n' >&2
+        exit 1
+    fi
 fi
 
-git_dir=$(git rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
-common_dir=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
-
-if [ -n "$git_dir" ] && [ -n "$common_dir" ] && [ "$git_dir" = "$common_dir" ]; then
-    printf 'vasco git-guard: refusing direct commit in the stable checkout (%s).\\n' "\${PWD}" >&2
-    printf 'Create or use an isolated linked worktree (vasco worktree create <task> --project=<name>),\\n' >&2
-    printf 'or set VASCO_ALLOW_STABLE_COMMIT=1 for intentional operator maintenance.\\n' >&2
+# Never allow machine-local overlay or runtime lock state to be committed.
+staged_vasco=$(git diff --cached --name-only -- .vasco/local.json .vasco/state 2>/dev/null || true)
+if [ -n "$staged_vasco" ]; then
+    printf 'vasco git-guard: refusing commit containing untracked-only .vasco files:\\n%s\\n' "$staged_vasco" >&2
+    printf 'Unstage them with: git reset HEAD -- .vasco/local.json .vasco/state\\n' >&2
     exit 1
+fi
+
+# In a Vasco workspace repository, refuse staged undeclared gitlinks (mode 160000).
+toplevel=$(git rev-parse --show-toplevel 2>/dev/null || true)
+if [ -n "$toplevel" ] && [ -f "$toplevel/vasco.config.ts" ] && [ "\${VASCO_ALLOW_GITLINK:-0}" != "1" ]; then
+    staged_gitlinks=$(git diff --cached --raw --no-renames 2>/dev/null | awk '$2 == "160000" { print $6 }' || true)
+    if [ -n "$staged_gitlinks" ]; then
+        printf 'vasco git-guard: refusing staged gitlink (mode 160000) in Vasco workspace:\\n%s\\n' "$staged_gitlinks" >&2
+        printf 'Vasco manages clones via vasco.config.ts and .gitignore, not Git submodules.\\n' >&2
+        printf 'Unstage the gitlink or set VASCO_ALLOW_GITLINK=1 for intentional override.\\n' >&2
+        exit 1
+    fi
 fi
 `;
 }

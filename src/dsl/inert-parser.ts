@@ -202,6 +202,15 @@ function lex(source: string, file: string): LexResult {
             case "t":
               value += "\t";
               break;
+            case "b":
+              value += "\b";
+              break;
+            case "f":
+              value += "\f";
+              break;
+            case "v":
+              value += "\v";
+              break;
             case "\\":
               value += "\\";
               break;
@@ -211,19 +220,52 @@ function lex(source: string, file: string): LexResult {
             case "'":
               value += "'";
               break;
-            case "0":
-              value += "\0";
+            case "0": {
+              const nextCh = peek();
+              if (nextCh >= "0" && nextCh <= "9") {
+                diagnostics.push(
+                  createDiagnostic({
+                    code: "PARSE_INVALID_ESCAPE",
+                    file,
+                    field: `line ${startLine}:${startCol}`,
+                    message: "Octal escape sequences are forbidden in declarative contracts.",
+                    fix: "Use `\\u0000` or `\\x00` instead of octal escapes.",
+                  }),
+                );
+              } else {
+                value += "\0";
+              }
               break;
+            }
+            case "x": {
+              const hex = source.slice(pos, pos + 2);
+              for (let k = 0; k < 2 && hasMore(); k++) advance();
+              if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+                value += String.fromCharCode(Number.parseInt(hex, 16));
+              } else {
+                diagnostics.push(
+                  createDiagnostic({
+                    code: "PARSE_INVALID_ESCAPE",
+                    file,
+                    field: `line ${startLine}:${startCol}`,
+                    message: "Invalid `\\xXX` hex escape in string literal.",
+                    fix: "Use two hexadecimal digits after `\\x`.",
+                  }),
+                );
+              }
+              break;
+            }
             case "u": {
               if (peek() === "{") {
                 advance();
                 let hex = "";
-                while (hasMore() && peek() !== "}") {
+                while (hasMore() && peek() !== "}" && peek() !== "\n") {
                   hex += advance();
                 }
-                if (peek() === "}") advance();
-                const cp = Number.parseInt(hex, 16);
-                if (!Number.isNaN(cp) && cp >= 0 && cp <= 0x10ffff) {
+                const hasClose = peek() === "}";
+                if (hasClose) advance();
+                const cp = /^[0-9a-fA-F]+$/.test(hex) ? Number.parseInt(hex, 16) : Number.NaN;
+                if (hasClose && !Number.isNaN(cp) && cp >= 0 && cp <= 0x10ffff) {
                   value += String.fromCodePoint(cp);
                 } else {
                   diagnostics.push(
@@ -239,9 +281,8 @@ function lex(source: string, file: string): LexResult {
               } else {
                 const hex = source.slice(pos, pos + 4);
                 for (let k = 0; k < 4 && hasMore(); k++) advance();
-                const cp = Number.parseInt(hex, 16);
-                if (hex.length === 4 && !Number.isNaN(cp)) {
-                  value += String.fromCharCode(cp);
+                if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+                  value += String.fromCharCode(Number.parseInt(hex, 16));
                 } else {
                   diagnostics.push(
                     createDiagnostic({
@@ -257,7 +298,15 @@ function lex(source: string, file: string): LexResult {
               break;
             }
             default:
-              value += esc;
+              diagnostics.push(
+                createDiagnostic({
+                  code: "PARSE_INVALID_ESCAPE",
+                  file,
+                  field: `line ${startLine}:${startCol}`,
+                  message: `Unknown escape sequence \`\\${esc}\` in string literal.`,
+                  fix: "Use a standard JavaScript escape sequence or escape the backslash as `\\\\`.",
+                }),
+              );
               break;
           }
         } else {
@@ -299,10 +348,129 @@ function lex(source: string, file: string): LexResult {
         if (c === "\\") {
           if (pos >= len) break;
           const esc = advance();
-          if (esc === "n") value += "\n";
-          else if (esc === "r") value += "\r";
-          else if (esc === "t") value += "\t";
-          else value += esc;
+          switch (esc) {
+            case "n":
+              value += "\n";
+              break;
+            case "r":
+              value += "\r";
+              break;
+            case "t":
+              value += "\t";
+              break;
+            case "b":
+              value += "\b";
+              break;
+            case "f":
+              value += "\f";
+              break;
+            case "v":
+              value += "\v";
+              break;
+            case "\\":
+              value += "\\";
+              break;
+            case "`":
+              value += "`";
+              break;
+            case "$":
+              value += "$";
+              break;
+            case '"':
+              value += '"';
+              break;
+            case "'":
+              value += "'";
+              break;
+            case "0": {
+              const nextCh = peek();
+              if (nextCh >= "0" && nextCh <= "9") {
+                diagnostics.push(
+                  createDiagnostic({
+                    code: "PARSE_INVALID_ESCAPE",
+                    file,
+                    field: `line ${startLine}:${startCol}`,
+                    message: "Octal escape sequences are forbidden in template literals.",
+                    fix: "Use `\\u0000` or `\\x00` instead of octal escapes.",
+                  }),
+                );
+              } else {
+                value += "\0";
+              }
+              break;
+            }
+            case "x": {
+              const hex = source.slice(pos, pos + 2);
+              for (let k = 0; k < 2 && hasMore(); k++) advance();
+              if (/^[0-9a-fA-F]{2}$/.test(hex)) {
+                value += String.fromCharCode(Number.parseInt(hex, 16));
+              } else {
+                diagnostics.push(
+                  createDiagnostic({
+                    code: "PARSE_INVALID_ESCAPE",
+                    file,
+                    field: `line ${startLine}:${startCol}`,
+                    message: "Invalid `\\xXX` hex escape in template literal.",
+                    fix: "Use two hexadecimal digits after `\\x`.",
+                  }),
+                );
+              }
+              break;
+            }
+            case "u": {
+              if (peek() === "{") {
+                advance();
+                let hex = "";
+                while (hasMore() && peek() !== "}" && peek() !== "\n") {
+                  hex += advance();
+                }
+                const hasClose = peek() === "}";
+                if (hasClose) advance();
+                const cp = /^[0-9a-fA-F]+$/.test(hex) ? Number.parseInt(hex, 16) : Number.NaN;
+                if (hasClose && !Number.isNaN(cp) && cp >= 0 && cp <= 0x10ffff) {
+                  value += String.fromCodePoint(cp);
+                } else {
+                  diagnostics.push(
+                    createDiagnostic({
+                      code: "PARSE_INVALID_ESCAPE",
+                      file,
+                      field: `line ${startLine}:${startCol}`,
+                      message: "Invalid Unicode escape in template literal.",
+                      fix: "Use a valid `\\uXXXX` or `\\u{...}` escape sequence.",
+                    }),
+                  );
+                }
+              } else {
+                const hex = source.slice(pos, pos + 4);
+                for (let k = 0; k < 4 && hasMore(); k++) advance();
+                if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+                  value += String.fromCharCode(Number.parseInt(hex, 16));
+                } else {
+                  diagnostics.push(
+                    createDiagnostic({
+                      code: "PARSE_INVALID_ESCAPE",
+                      file,
+                      field: `line ${startLine}:${startCol}`,
+                      message: "Invalid `\\uXXXX` escape in template literal.",
+                      fix: "Use four hexadecimal digits after `\\u`.",
+                    }),
+                  );
+                }
+              }
+              break;
+            }
+            default:
+              diagnostics.push(
+                createDiagnostic({
+                  code: "PARSE_INVALID_ESCAPE",
+                  file,
+                  field: `line ${startLine}:${startCol}`,
+                  message: `Unknown escape sequence \`\\${esc}\` in template literal.`,
+                  fix: "Use a standard JavaScript escape sequence or escape the backslash as `\\\\`.",
+                }),
+              );
+              break;
+          }
         } else {
           value += c;
         }

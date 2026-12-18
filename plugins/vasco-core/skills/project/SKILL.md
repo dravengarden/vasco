@@ -1,6 +1,6 @@
 ---
 name: project
-description: Register, update, or remove a project in the Vasco registry (project-defs) and manage its stable checkout. Use when registering, syncing, or retiring a repository.
+description: Register, update, or remove a project in vasco.config.ts and manage its stable checkout. Use when registering, updating, or retiring a repository.
 disable-model-invocation: true
 ---
 
@@ -8,20 +8,27 @@ disable-model-invocation: true
 
 Use `vasco project --help` as the exact CLI contract.
 
-## Register an external repository
+## Register a project
 
-1. Confirm the lowercase slug and remote URL, and verify no collision:
-   `vasco project list --format=json` and `test ! -e "project-defs/$NAME"`.
-2. Run `vasco project add --project="$NAME" --repo-url="$URL"`.
-3. To clone the registered repository and install its Git guards, run
+1. Confirm the lowercase slug, concise single-line description, and (for clones)
+   remote URL; verify no collision with `vasco project list --all --format=json`.
+2. Run `vasco project add --project="$NAME" --source=clone --repo-url="$URL" --description="$DESC"`
+   (or `--source=inline` for a workspace-tracked directory, plus optional `--path` / `--tag`).
+3. To clone a registered repository, reconcile `.gitignore`, and install Git guards, run
    `vasco setup --only="$NAME"`; omit this for a registry-only add.
-4. Run the workspace's owning registry gate. Do not modify a third-party
-   repository merely to satisfy workspace conventions.
+4. Run `vasco validate` and the workspace's owning registry gate. Do not modify
+   a third-party repository merely to satisfy workspace conventions.
+
+## Inspect coverage and paths
+
+Run `vasco context --format=json` to inspect selection, external overlays,
+read-only boundaries, and unverifiable projects; use `vasco project path "$NAME"`
+for exact checkout resolution.
 
 ## Update stable checkouts
 
 Run `vasco project update --all-projects` (or `--project="$NAME"`). Dirty,
-detached, or wrong-branch checkouts are reported and left untouched.
+detached, read-only, or wrong-branch checkouts are reported and left untouched.
 
 ## Remove a project
 

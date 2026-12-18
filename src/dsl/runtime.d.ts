@@ -1,6 +1,6 @@
 // Minimal strict Node.js & Bun built-in declarations for zero-node_modules
 // TypeScript compilation (`tsgo --noEmit` with `"types": []`).
-// Mirrored alongside src/dsl/ into consuming workspaces (e.g. schema/vasco-dsl/).
+// Mirrored alongside src/dsl/ into consuming workspaces (`.vasco/dsl/`).
 
 interface ImportMeta {
   readonly url: string;

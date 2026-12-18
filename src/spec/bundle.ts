@@ -1,8 +1,10 @@
 // Live adapter: build a pre-read JSON bundle for the shared spec evaluator.
 // The pure evaluator never imports this module.
-import { readdirSync, realpathSync } from "node:fs";
-import { basename, dirname, join } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, resolve } from "node:path";
+import { evaluateProjectSelection } from "../core/context.ts";
 import { gitReadOut } from "../core/git.ts";
+import { resolveCanonicalProjectPath } from "../dsl/contracts.ts";
 import {
   createAdvisory,
   createDiagnostic,
@@ -175,29 +177,32 @@ async function readReferenceWorkspace(path: string): Promise<LoadedWorkspace> {
     throw new Error("Workspace must be a Git worktree root.");
   await headCommit(root);
   rejectRetiredMarkers(root);
-  if (
-    readRepoText(root, "vasco.config.ts") === undefined ||
-    !repoEntry(root, "project-defs")?.isDirectory()
-  )
-    throw new Error("Workspace requires a valid config and a readable project-defs registry.");
-  const manifest = "project.ts";
-  // Reject unreadable or nonregular registry entries instead of silently
-  // interpreting them as unregistered projects.
-  for (const entry of readdirSync(join(root, "project-defs"), { withFileTypes: true })) {
-    if (entry.name.startsWith(".")) continue;
-    if (entry.isSymbolicLink()) throw new Error("Symlink in project registry: " + entry.name);
-    if (
-      entry.isDirectory() &&
-      readRepoText(root, `project-defs/${entry.name}/${manifest}`) === undefined
-    )
-      throw new Error("Missing regular project manifest: " + entry.name);
-  }
+  if (readRepoText(root, "vasco.config.ts") === undefined)
+    throw new Error("Workspace requires a valid vasco.config.ts.");
   const workspace = loadWorkspace(root, { allowLocalRepoPaths: true });
   if (workspace.diagnostics.length)
     throw new Error(
       "Invalid workspace registry: " + workspace.diagnostics.map((d) => d.message).join("; "),
     );
   return workspace;
+}
+
+/** Resolve the local checkout path for a registered project inside a reference workspace. */
+function resolveReferenceProjectPath(
+  workspace: LoadedWorkspace,
+  id: string,
+): { readonly selected: boolean; readonly path: string } | undefined {
+  const proj = workspace.projects[id];
+  if (proj === undefined) return undefined;
+  const sel = evaluateProjectSelection(id, proj, workspace.localOverlay);
+  const canonical = resolveCanonicalProjectPath(id, proj, workspace.workspace.layout);
+  const resolvedPath =
+    proj.source === "clone" && sel.localPath !== undefined
+      ? isAbsolute(sel.localPath)
+        ? sel.localPath
+        : resolve(workspace.root, sel.localPath)
+      : join(workspace.root, canonical);
+  return { selected: sel.selected, path: resolvedPath };
 }
 
 /** A current or retired root marker; retired ones fail when the workspace is read. */
@@ -207,18 +212,25 @@ function workspaceMarker(root: string): boolean {
 
 async function referenceWorkspace(root: string): Promise<LoadedWorkspace | undefined> {
   if (workspaceMarker(root)) return readReferenceWorkspace(root);
-  const projects = dirname(root);
-  if (basename(projects) !== "projects") return undefined;
-  const workspace = dirname(projects);
-  if (
-    !workspaceMarker(workspace) ||
-    !["project.ts", "project.toml"].some(
-      (file) => repoEntry(workspace, `project-defs/${basename(root)}/${file}`) !== undefined,
-    )
-  )
-    return undefined;
-  const loaded = await readReferenceWorkspace(workspace);
-  return Object.hasOwn(loaded.projects, basename(root)) ? loaded : undefined;
+  const realChild = realpathSync(root);
+  let dir = dirname(root);
+  while (dir !== dirname(dir)) {
+    if (workspaceMarker(dir)) {
+      const loaded = await readReferenceWorkspace(dir);
+      for (const id of loaded.projectNames) {
+        const target = resolveReferenceProjectPath(loaded, id);
+        if (target === undefined || !existsSync(target.path)) continue;
+        try {
+          if (realpathSync(target.path) === realChild) return loaded;
+        } catch {
+          // ignore unresolvable target
+        }
+      }
+      return undefined;
+    }
+    dir = dirname(dir);
+  }
+  return undefined;
 }
 
 async function resolveWorkspaceRefs(
@@ -245,17 +257,23 @@ async function resolveWorkspaceRefs(
     }
     const [prefix = "", id = ""] = ref.split(":");
     const isWorkspace = prefix === workspace.workspace.name;
-    const label = isWorkspace ? prefix : `projects/${prefix}`;
+    const label = isWorkspace ? prefix : prefix;
     try {
-      if (!isWorkspace && !Object.hasOwn(workspace.projects, prefix)) {
-        observations.set(ref, { ref, state: "missing" });
-        continue;
+      let project: string;
+      if (isWorkspace) {
+        project = workspace.root;
+      } else {
+        const resolved = resolveReferenceProjectPath(workspace, prefix);
+        if (resolved === undefined) {
+          observations.set(ref, { ref, state: "missing" });
+          continue;
+        }
+        if (!resolved.selected || !existsSync(resolved.path)) {
+          observations.set(ref, { ref, state: "unavailable_locally" });
+          continue;
+        }
+        project = realpathSync(resolved.path);
       }
-      if (!isWorkspace && repoEntry(workspace.root, label) === undefined) {
-        observations.set(ref, { ref, state: "unavailable_locally" });
-        continue;
-      }
-      const project = isWorkspace ? workspace.root : join(workspace.root, label);
       let peer = peers.get(project);
       if (!peer) {
         if ((await resolveSpecRepoRoot(project)) !== project)

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { UnifiedCheckResult } from "../src/cli/check.ts";
-import { renderProjectIndexTs } from "../src/core/projects.ts";
+import { renderManagedGitignoreBlock } from "../src/core/context.ts";
 import type { Diagnostic } from "../src/dsl/diagnostics.ts";
 import type { CheckSpecResult } from "../src/spec/check.ts";
 import { sourceRoot, withSandbox, type Sandbox } from "./cli-sandbox.ts";
@@ -708,7 +708,7 @@ describe("changed-file scope after full evaluation", () => {
         files: {
           [CONFIG]: config(["specs/"]).replace('"version":1', '"version":2'),
           "vasco.config.ts":
-            'import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";\nexport default defineWorkspace({version:2,name:"sample",runtimes:[]});\n',
+            'import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({version:2,name:"sample",runtimes:[],projects:{}});\n',
         },
       },
       (sandbox) => {
@@ -733,25 +733,35 @@ describe("changed-file scope after full evaluation", () => {
   });
 
   test("valid workspace parity is checked without mutating stale generated files", () => {
+    const ws = {
+      version: 1 as const,
+      name: "sample",
+      runtimes: ["codex" as const],
+      projects: {
+        app: {
+          source: "clone" as const,
+          repo: "https://example.invalid/org/app.git",
+          description: "Sample clone.",
+        },
+      },
+    };
     withSandbox(
       {
         setup: "repo",
         files: {
           [INDEX]: index(),
           "vasco.config.ts":
-            'import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";\nexport default defineWorkspace({version:1,name:"sample",runtimes:["codex"]});\n',
-          "project-defs/index.ts": renderProjectIndexTs({}),
+            'import { defineWorkspace } from "vasco/dsl";\nexport default defineWorkspace({version:1,name:"sample",runtimes:["codex"],projects:{app:{source:"clone",repo:"https://example.invalid/org/app.git",description:"Sample clone."}}});\n',
+          ".gitignore": `${renderManagedGitignoreBlock(ws)}\n`,
         },
       },
       (sandbox) => {
         expect(check(sandbox, 0, "--strict").diagnostics).toEqual([]);
-        sandbox.write({ "project-defs/index.ts": "// stale\n" });
-        commit(sandbox, "Stale generated index");
+        sandbox.write({ ".gitignore": "# stale\n" });
+        commit(sandbox, "Stale managed gitignore");
         const result = check(sandbox, 1, "--changed", "--only=spec");
-        expect(result.diagnostics.some((d) => d.file === "project-defs/index.ts")).toBe(true);
-        expect(readFileSync(join(sandbox.root, "project-defs/index.ts"), "utf8")).toBe(
-          "// stale\n",
-        );
+        expect(result.diagnostics.some((d) => d.file === ".gitignore")).toBe(true);
+        expect(readFileSync(join(sandbox.root, ".gitignore"), "utf8")).toBe("# stale\n");
       },
     );
   });

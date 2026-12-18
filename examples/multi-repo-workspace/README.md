@@ -1,11 +1,11 @@
 # Cross-repository delivery
 
 The [umbrella change](specs/changes/chg-w1s2t3-verify-greeting-boundary/spec.ts)
-references the [core change](projects/core/specs/changes/chg-c1d2e3-verify-normalization/spec.ts)
-and [app change](projects/app/specs/changes/chg-m3n4p5-check-core-interface/spec.ts).
+references the [core change](core/specs/changes/chg-c1d2e3-verify-normalization/spec.ts)
+and [app change](app/specs/changes/chg-m3n4p5-check-core-interface/spec.ts).
 Both children reference `workspace:chg-w1s2t3`, using the name declared in
 [vasco.config.ts](vasco.config.ts). The app also references a core
-[ADR](projects/core/specs/decisions/adr-a1b2c3-core-interface.md).
+[ADR](core/specs/decisions/adr-a1b2c3-core-interface.md).
 
 ## Seed independent checkouts
 
@@ -14,7 +14,7 @@ timestamps to current UTC before committing. Use your configured Git identity.
 
 ```sh
 git init -b main
-for child in projects/core projects/app; do
+for child in core app; do
   git -C "$child" init -b main
   git -C "$child" add .
   git -C "$child" commit -m "Seed example"
@@ -22,9 +22,10 @@ done
 git add .
 git commit -m "Register example projects"
 vasco validate --root . --format=json
+vasco context --root . --format=json
 vasco spec check --root . --strict
-vasco spec check --root projects/core --strict
-vasco spec check --root projects/app --strict
+vasco spec check --root core --strict
+vasco spec check --root app --strict
 ```
 
 Registry URLs are placeholders; replace them before using `vasco setup`.
@@ -51,20 +52,20 @@ linked worktree:
 
 ```sh
 workspace="$(pwd)"
-(cd projects/core
+(cd core
  bun test tests
  vasco spec close chg-c1d2e3
  git commit -m "Verify core" -m "Vasco-Closed: chg-c1d2e3")
 isolated="$(mktemp -d)"
-git -C projects/app worktree add -b verify-app "$isolated"
+git -C app worktree add -b verify-app "$isolated"
 (cd "$isolated"
  vasco spec status --workspace "$workspace" --format=json
  vasco spec check --strict --workspace "$workspace"
  bun test tests
  vasco spec close chg-m3n4p5 --workspace "$workspace"
  git commit -m "Verify app" -m "Vasco-Closed: chg-m3n4p5")
-git -C projects/app merge --ff-only verify-app
-git -C projects/app worktree remove "$isolated"
+git -C app merge --ff-only verify-app
+git -C app worktree remove "$isolated"
 vasco spec status --format=json
 vasco spec close chg-w1s2t3
 git commit -m "Verify greeting boundary" -m "Vasco-Closed: chg-w1s2t3"

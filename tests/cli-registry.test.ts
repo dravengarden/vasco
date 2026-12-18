@@ -27,6 +27,7 @@ const guardFlags = "only include-workspace format yes";
 const EXPECTED = [
   ["version", false, "none", "", "format"],
   ["doctor", false, "none", "", "format"],
+  ["context", false, "none", "", "format"],
   ["validate", false, "none", "", "format typecheck"],
   ["setup", true, "none", "", "only no-guards"],
   ["guard", true, "none", "", ""],
@@ -34,12 +35,11 @@ const EXPECTED = [
   ["guard status", false, "none", "", guardFlags],
   ["guard remove", true, "yes_required", "", guardFlags],
   ["project", true, "none", "", ""],
-  ["project list", false, "none", "", "format"],
-  ["project path", false, "none", "name", ""],
-  ["project add", true, "none", "", "project kind repo-url default-branch"],
+  ["project list", false, "none", "", "all selected state access format"],
+  ["project path", false, "none", "name", "format"],
+  ["project add", true, "none", "", "project source description repo-url default-branch path tag"],
   ["project update", true, "none", "", "project all-projects no-fetch pull-ff-only check format"],
   ["project rm", true, "yes_required", "", "project yes"],
-  ["project sync-index", true, "none", "", ""],
   ["worktree", true, "none", "", ""],
   ["worktree create", true, "none", "name", "project branch from no-fetch print-path format"],
   ["worktree list", false, "none", "", "format project"],
@@ -310,9 +310,9 @@ describe("typed CLI registry", () => {
       ]);
       expect(extra.diagnostics[0]?.got).toBe("extra");
     }
-    const sync = resolveInvocation(["project", "sync-index", "--unknown"], "test");
-    if (sync.kind !== "diagnostics") throw new Error("sync-index accepted an unknown flag.");
-    expect(sync.diagnostics[0]?.code).toBe("UNKNOWN_FLAG");
+    const ctxUnknown = resolveInvocation(["context", "--unknown"], "test");
+    if (ctxUnknown.kind !== "diagnostics") throw new Error("context accepted an unknown flag.");
+    expect(ctxUnknown.diagnostics[0]?.code).toBe("UNKNOWN_FLAG");
   });
 
   test("format flags accept only declared choices and reject empty values", () => {
@@ -554,12 +554,12 @@ describe("vasco schema CLI", () => {
         [
           ["versoin"],
           "version",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix | ratchet",
+          "version | doctor | context | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix | ratchet",
         ],
         [
           ["schmea"],
           "schema",
-          "version | doctor | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix | ratchet",
+          "version | doctor | context | validate | setup | guard | project | worktree | spec | hook | schema | doc | check | fix | ratchet",
         ],
         [
           ["spec", "indx"],

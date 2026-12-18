@@ -1,16 +1,17 @@
 // Canonical workspace root discovery, retired-selector rejection, the
-// TypeScript workspace loader, linked-worktree main-root lookup, and single
-// workspace-owned lock serialization.
+// TypeScript workspace loader, linked-worktree instance-root lookup, local
+// overlay loading, and self-healing workspace lock serialization.
 
 import {
   closeSync,
   constants,
   existsSync,
   lstatSync,
+  mkdirSync,
   openSync,
-  readdirSync,
   readFileSync,
   realpathSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -22,37 +23,45 @@ import {
   isPlainObject,
   isProjectName,
   parseInertTsContract,
-  validateProject,
+  validateLocalOverlay,
   validateWorkspaceConfig,
   type AllowedHelperImport,
+  type CloneProject,
   type Diagnostic,
+  type InlineProject,
   type JsonValue,
+  type LocalProjectOverride,
   type Project,
+  type ProjectAccessMode,
+  type ProjectMetaValue,
   type WorkspaceConfig,
+  type WorkspaceLayout,
+  type WorkspaceLocalOverlay,
   type WorkspaceRuntime,
 } from "../dsl/index.ts";
 import { gitOut } from "./git.ts";
 
-export const PROJECT_DEFS_DIR = "project-defs";
-export const PROJECTS_DIR = "projects";
 export const ROOT_ENV = "VASCO_ROOT";
+export const INSTANCE_ROOT_ENV = "VASCO_INSTANCE_ROOT";
 
 export const TS_WORKSPACE_FILE = "vasco.config.ts";
-export const TS_INDEX_FILE = "index.ts";
-export const TS_PROJECT_FILE = "project.ts";
-export const WORKSPACE_LOCK_FILE = ".vasco.lock";
+export const VASCO_DIR = ".vasco";
+export const VASCO_DSL_DIR = ".vasco/dsl";
+export const VASCO_GITIGNORE_FILE = ".vasco/.gitignore";
+export const VASCO_LOCAL_FILE = ".vasco/local.json";
+export const VASCO_STATE_DIR = ".vasco/state";
+export const WORKSPACE_LOCK_FILE = ".vasco/state/workspace.lock";
 
 /** Retired workspace-root variables; each maps to {@link ROOT_ENV}. */
 export const RETIRED_ROOT_ENVS = ["LATTICE_ROOT", "LASSO_ROOT", "COLUMBUS_ROOT"] as const;
 
-/** Retired root-level marker files and the current form that replaces each. */
-const RETIRED_ROOT_FILES: readonly (readonly [string, string])[] = [
+/** Retired root-level marker files/directories and the current form that replaces each. */
+const RETIRED_ROOT_MARKERS: readonly (readonly [string, string])[] = [
   ["lattice.config.ts", TS_WORKSPACE_FILE],
   ["lasso.config.ts", TS_WORKSPACE_FILE],
   ["lasso.toml", TS_WORKSPACE_FILE],
-  [`${PROJECT_DEFS_DIR}/registry.toml`, `${PROJECT_DEFS_DIR}/${TS_INDEX_FILE}`],
+  ["project-defs", TS_WORKSPACE_FILE],
 ];
-const RETIRED_PROJECT_FILE = "project.toml";
 
 /**
  * A retired selector (environment variable or workspace marker file) was
@@ -101,35 +110,55 @@ export interface LoadedWorkspace {
   readonly workspace: WorkspaceConfig;
   readonly projects: Readonly<Record<string, Project>>;
   readonly projectNames: readonly string[];
+  readonly localOverlay?: WorkspaceLocalOverlay;
+  readonly localOverlayPath?: string;
   readonly diagnostics: readonly Diagnostic[];
 }
 
 export const WORKSPACE_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
-  { modulePath: "./schema/vasco-dsl/contracts.ts", helperName: "defineWorkspace" },
-  { modulePath: "./schema/vasco-dsl/index.ts", helperName: "defineWorkspace" },
-  { modulePath: "./vasco-dsl/contracts.ts", helperName: "defineWorkspace" },
-  { modulePath: "./vasco-dsl/index.ts", helperName: "defineWorkspace" },
-];
-
-export const PROJECT_ALLOWED_HELPERS: readonly AllowedHelperImport[] = [
-  { modulePath: "../../schema/vasco-dsl/contracts.ts", helperName: "defineProject" },
-  { modulePath: "../../schema/vasco-dsl/index.ts", helperName: "defineProject" },
-  { modulePath: "../../vasco-dsl/contracts.ts", helperName: "defineProject" },
-  { modulePath: "../../vasco-dsl/index.ts", helperName: "defineProject" },
+  { modulePath: "./.vasco/dsl/index.ts", helperName: "defineWorkspace" },
+  { modulePath: "./.vasco/dsl/contracts.ts", helperName: "defineWorkspace" },
+  { modulePath: "vasco/dsl", helperName: "defineWorkspace" },
+  { modulePath: "./src/dsl/index.ts", helperName: "defineWorkspace" },
+  { modulePath: "./src/dsl/contracts.ts", helperName: "defineWorkspace" },
 ];
 
 function toProject(raw: JsonValue): Project {
   if (!isPlainObject(raw)) {
     throw new Error("validated project must be a plain object");
   }
-  if (raw.kind === "subdir") {
-    return { kind: "subdir" };
+  const description = typeof raw.description === "string" ? raw.description : "";
+  const path = typeof raw.path === "string" ? raw.path : undefined;
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.filter((t): t is string => typeof t === "string")
+    : undefined;
+  let meta: Record<string, ProjectMetaValue> | undefined;
+  if (isPlainObject(raw.meta)) {
+    meta = Object.create(null) as Record<string, ProjectMetaValue>;
+    for (const [k, v] of Object.entries(raw.meta)) {
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+        meta[k] = v;
+      }
+    }
   }
-  return {
-    kind: "external",
-    repo: typeof raw.repo === "string" ? raw.repo : "",
-    defaultBranch: typeof raw.defaultBranch === "string" ? raw.defaultBranch : "",
+  const common = {
+    description,
+    ...(path !== undefined ? { path } : {}),
+    ...(tags !== undefined ? { tags } : {}),
+    ...(meta !== undefined ? { meta } : {}),
   };
+  if (raw.source === "inline") {
+    const inlineProj: InlineProject = { source: "inline", ...common };
+    return inlineProj;
+  }
+  const defaultBranch = typeof raw.defaultBranch === "string" ? raw.defaultBranch : undefined;
+  const cloneProj: CloneProject = {
+    source: "clone",
+    repo: typeof raw.repo === "string" ? raw.repo : "",
+    ...(defaultBranch !== undefined ? { defaultBranch } : {}),
+    ...common,
+  };
+  return cloneProj;
 }
 
 function toWorkspaceConfig(raw: JsonValue): WorkspaceConfig {
@@ -142,10 +171,60 @@ function toWorkspaceConfig(raw: JsonValue): WorkspaceConfig {
           r === "antigravity" || r === "claude" || r === "codex" || r === "grok",
       )
     : [];
+  let layout: WorkspaceLayout | undefined;
+  if (isPlainObject(raw.layout)) {
+    layout = typeof raw.layout.root === "string" ? { root: raw.layout.root } : {};
+  }
+  const projects: Record<string, Project> = Object.create(null) as Record<string, Project>;
+  if (isPlainObject(raw.projects)) {
+    for (const id of Object.keys(raw.projects).toSorted()) {
+      const entry = raw.projects[id];
+      if (entry !== undefined && isPlainObject(entry)) {
+        projects[id] = toProject(entry);
+      }
+    }
+  }
   return {
     version: 1,
     name: typeof raw.name === "string" ? raw.name : "",
     runtimes,
+    ...(layout !== undefined ? { layout } : {}),
+    projects,
+  };
+}
+
+function toLocalOverlay(raw: JsonValue): WorkspaceLocalOverlay {
+  if (!isPlainObject(raw)) {
+    throw new Error("validated local overlay must be a plain object");
+  }
+  const managedBy = typeof raw.managedBy === "string" ? raw.managedBy : undefined;
+  const include = Array.isArray(raw.include)
+    ? raw.include.filter((s): s is string => typeof s === "string")
+    : undefined;
+  const exclude = Array.isArray(raw.exclude)
+    ? raw.exclude.filter((s): s is string => typeof s === "string")
+    : undefined;
+  let projects: Record<string, LocalProjectOverride> | undefined;
+  if (isPlainObject(raw.projects)) {
+    projects = Object.create(null) as Record<string, LocalProjectOverride>;
+    for (const id of Object.keys(raw.projects).toSorted()) {
+      const entry = raw.projects[id];
+      if (!isPlainObject(entry)) continue;
+      const access: ProjectAccessMode | undefined =
+        entry.access === "read-only" || entry.access === "read-write" ? entry.access : undefined;
+      projects[id] = {
+        ...(typeof entry.selected === "boolean" ? { selected: entry.selected } : {}),
+        ...(typeof entry.path === "string" ? { path: entry.path } : {}),
+        ...(access !== undefined ? { access } : {}),
+      };
+    }
+  }
+  return {
+    version: 1,
+    ...(managedBy !== undefined ? { managedBy } : {}),
+    ...(include !== undefined ? { include } : {}),
+    ...(exclude !== undefined ? { exclude } : {}),
+    ...(projects !== undefined ? { projects } : {}),
   };
 }
 
@@ -167,33 +246,18 @@ function entryExists(p: string): boolean {
 }
 
 function hasWorkspaceMarkers(dir: string): boolean {
-  return isFile(join(dir, TS_WORKSPACE_FILE)) || isFile(join(dir, PROJECT_DEFS_DIR, TS_INDEX_FILE));
+  return isFile(join(dir, TS_WORKSPACE_FILE));
 }
 
 /**
  * Return the first retired workspace marker in `dir` with its current form.
- * Detection checks existence only and never reads the file.
+ * Detection checks existence only and never reads the file or directory.
  */
 export function findRetiredMarker(
   dir: string,
 ): { readonly file: string; readonly current: string } | undefined {
-  for (const [file, current] of RETIRED_ROOT_FILES) {
+  for (const [file, current] of RETIRED_ROOT_MARKERS) {
     if (entryExists(join(dir, file))) return { file, current };
-  }
-  let entries: readonly import("node:fs").Dirent[];
-  try {
-    entries = readdirSync(join(dir, PROJECT_DEFS_DIR), { withFileTypes: true });
-  } catch {
-    return undefined;
-  }
-  for (const entry of entries.toSorted((a, b) =>
-    a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-  )) {
-    if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-    const file = `${PROJECT_DEFS_DIR}/${entry.name}/${RETIRED_PROJECT_FILE}`;
-    if (entryExists(join(dir, file))) {
-      return { file, current: `${PROJECT_DEFS_DIR}/${entry.name}/${TS_PROJECT_FILE}` };
-    }
   }
   return undefined;
 }
@@ -222,7 +286,7 @@ export function resolveWorkspaceRoot(explicitRoot?: string): {
     rejectRetiredMarkers(abs);
     if (!hasWorkspaceMarkers(abs)) {
       throw new Error(
-        `project registry not found at ${abs} from ${source} (expected ${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${TS_INDEX_FILE})`,
+        `workspace config not found at ${abs} from ${source} (expected ${TS_WORKSPACE_FILE})`,
       );
     }
     return { root: abs, source };
@@ -246,16 +310,114 @@ export function resolveWorkspaceRoot(explicitRoot?: string): {
     const parent = dirname(dir);
     if (parent === dir) {
       throw new Error(
-        `project registry not found above ${process.cwd()} (expected ${TS_WORKSPACE_FILE} or ${PROJECT_DEFS_DIR}/${TS_INDEX_FILE})`,
+        `workspace config not found above ${process.cwd()} (expected ${TS_WORKSPACE_FILE})`,
       );
     }
     dir = parent;
   }
 }
 
+/** Load and validate `.vasco/local.json` from `overlayPath` (regular file or symlink). */
+export function loadLocalOverlayFromPath(
+  overlayPath: string,
+  projects: Readonly<Record<string, Project>>,
+): {
+  readonly overlay?: WorkspaceLocalOverlay;
+  readonly diagnostics: readonly Diagnostic[];
+} {
+  if (!entryExists(overlayPath)) {
+    return { diagnostics: [] };
+  }
+  let rawText: string;
+  try {
+    rawText = readFileSync(overlayPath, "utf8");
+  } catch (err) {
+    return {
+      diagnostics: [
+        createDiagnostic({
+          code: "UNREADABLE_LOCAL_OVERLAY",
+          file: VASCO_LOCAL_FILE,
+          message: `Could not read ${VASCO_LOCAL_FILE}: ${err instanceof Error ? err.message : String(err)}`,
+          fix: `Ensure ${VASCO_LOCAL_FILE} is a readable JSON file or valid symlink.`,
+        }),
+      ],
+    };
+  }
+  let parsed: JsonValue;
+  try {
+    parsed = JSON.parse(rawText) as JsonValue;
+  } catch (err) {
+    return {
+      diagnostics: [
+        createDiagnostic({
+          code: "INVALID_LOCAL_OVERLAY_JSON",
+          file: VASCO_LOCAL_FILE,
+          message: `Invalid JSON in ${VASCO_LOCAL_FILE}: ${err instanceof Error ? err.message : String(err)}`,
+          fix: `Fix the JSON syntax in ${VASCO_LOCAL_FILE}.`,
+        }),
+      ],
+    };
+  }
+  const diags = validateLocalOverlay(parsed, VASCO_LOCAL_FILE, projects);
+  if (diags.length > 0) {
+    return { diagnostics: diags };
+  }
+  return { overlay: deepFreeze(toLocalOverlay(parsed)), diagnostics: [] };
+}
+
+/** Check `.vasco/.gitignore` covers `local.json` and `state/` when `.vasco/` exists. */
+export function checkVascoInternalGitignore(root: string): readonly Diagnostic[] {
+  const vascoDir = join(root, VASCO_DIR);
+  if (!existsSync(vascoDir)) return [];
+  const giPath = join(root, VASCO_GITIGNORE_FILE);
+  if (!existsSync(giPath)) {
+    return [
+      createDiagnostic({
+        code: "MISSING_VASCO_GITIGNORE",
+        file: VASCO_GITIGNORE_FILE,
+        message: "Missing `.vasco/.gitignore` protecting untracked `local.json` and `state/`.",
+        fix: "Create `.vasco/.gitignore` containing `local.json` and `state/`.",
+      }),
+    ];
+  }
+  if (lstatSync(giPath).isSymbolicLink()) {
+    return [
+      createDiagnostic({
+        code: "SYMLINK_FORBIDDEN",
+        file: VASCO_GITIGNORE_FILE,
+        message: "`.vasco/.gitignore` must be a regular tracked file, not a symlink.",
+        fix: "Replace `.vasco/.gitignore` with a regular file ignoring `local.json` and `state/`.",
+      }),
+    ];
+  }
+  const lines = readFileSync(giPath, "utf8")
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0 && !l.startsWith("#"));
+  const coversLocal = lines.some((l) => l === "local.json" || l === "/local.json");
+  const coversState = lines.some(
+    (l) => l === "state/" || l === "/state/" || l === "state" || l === "/state",
+  );
+  const diags: Diagnostic[] = [];
+  if (!coversLocal || !coversState) {
+    const missing: string[] = [];
+    if (!coversLocal) missing.push("local.json");
+    if (!coversState) missing.push("state/");
+    diags.push(
+      createDiagnostic({
+        code: "INCOMPLETE_VASCO_GITIGNORE",
+        file: VASCO_GITIGNORE_FILE,
+        message: `\`.vasco/.gitignore\` must ignore ${missing.join(" and ")}.`,
+        fix: `Add ${missing.join(" and ")} entries to \`.vasco/.gitignore\`.`,
+      }),
+    );
+  }
+  return diags;
+}
+
 /**
- * Load a TypeScript workspace, parsing every project manifest independently
- * for collect-all diagnostics.
+ * Load a TypeScript workspace statically from `vasco.config.ts`, plus optional
+ * `.vasco/local.json` and `.vasco/.gitignore` checks.
  */
 export function loadWorkspace(
   explicitRoot?: string,
@@ -263,83 +425,17 @@ export function loadWorkspace(
 ): LoadedWorkspace {
   const { root, source: rootSource } = resolveWorkspaceRoot(explicitRoot);
   const diagnostics: Diagnostic[] = [];
-  const projects: Record<string, Project> = Object.create(null) as Record<string, Project>;
-  const defsDir = join(root, PROJECT_DEFS_DIR);
-
-  // Parse project-defs/<name>/project.ts independently
-  if (existsSync(defsDir)) {
-    const entries = readdirSync(defsDir, { withFileTypes: true }).toSorted((a, b) =>
-      a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
-    );
-    for (const entry of entries) {
-      if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
-      const relFile = `${PROJECT_DEFS_DIR}/${entry.name}/${TS_PROJECT_FILE}`;
-      if (!isProjectName(entry.name)) {
-        diagnostics.push(
-          createDiagnostic({
-            code: "INVALID_PROJECT_NAME",
-            file: relFile,
-            message: "Project directory name is not a valid lowercase kebab-case identifier.",
-            got: entry.name,
-            expected: "/^[a-z0-9](?:[a-z0-9-]{0,62}[a-z0-9])?$/",
-            fix: "Rename the directory under `project-defs/` to lowercase kebab-case.",
-          }),
-        );
-        continue;
-      }
-      const fullFile = join(defsDir, entry.name, TS_PROJECT_FILE);
-      if (!existsSync(fullFile)) {
-        diagnostics.push(
-          createDiagnostic({
-            code: "MISSING_PROJECT_MANIFEST",
-            file: relFile,
-            message: `Project directory \`${PROJECT_DEFS_DIR}/${entry.name}/\` is missing \`${TS_PROJECT_FILE}\`.`,
-            fix: `Create ${relFile} using \`defineProject(...)\` or remove the empty directory.`,
-          }),
-        );
-        continue;
-      }
-      if (lstatSync(fullFile).isSymbolicLink()) {
-        diagnostics.push(
-          createDiagnostic({
-            code: "SYMLINK_FORBIDDEN",
-            file: relFile,
-            message: "Project manifest must be a regular file, not a symlink.",
-            fix: `Replace the symlink at ${relFile} with a regular file.`,
-          }),
-        );
-        continue;
-      }
-      const raw = readFileSync(fullFile, "utf8");
-      const parsed = parseInertTsContract(raw, {
-        file: relFile,
-        allowedHelpers: PROJECT_ALLOWED_HELPERS,
-        expectedExportName: "project",
-      });
-      if (!parsed.ok) {
-        diagnostics.push(...parsed.diagnostics);
-        continue;
-      }
-      const valErrs = validateProject(parsed.value, relFile, options);
-      if (valErrs.length > 0) {
-        diagnostics.push(...valErrs);
-        continue;
-      }
-      projects[entry.name] = toProject(parsed.value);
-    }
-  }
-
-  const projectNames = Object.keys(projects).toSorted();
   const wsFile = TS_WORKSPACE_FILE;
   const wsFull = join(root, wsFile);
-  let workspace: WorkspaceConfig = { version: 1, name: "", runtimes: [] };
+  let workspace: WorkspaceConfig = { version: 1, name: "", runtimes: [], projects: {} };
+
   if (!existsSync(wsFull)) {
     diagnostics.push(
       createDiagnostic({
         code: "MISSING_WORKSPACE_CONFIG",
         file: TS_WORKSPACE_FILE,
         message: `Missing required \`${TS_WORKSPACE_FILE}\` at workspace root.`,
-        fix: `Create ${TS_WORKSPACE_FILE} exporting \`defineWorkspace({ version: 1, name: "...", runtimes: [...] })\`.`,
+        fix: `Create ${TS_WORKSPACE_FILE} exporting \`defineWorkspace({ version: 1, name: "...", runtimes: [...], projects: { ... } })\`.`,
       }),
     );
   } else if (lstatSync(wsFull).isSymbolicLink()) {
@@ -359,7 +455,7 @@ export function loadWorkspace(
     if (!parsed.ok) {
       diagnostics.push(...parsed.diagnostics);
     } else {
-      const wsErrs = validateWorkspaceConfig(parsed.value, wsFile, projectNames);
+      const wsErrs = validateWorkspaceConfig(parsed.value, wsFile, options);
       diagnostics.push(...wsErrs);
       if (wsErrs.length === 0) {
         workspace = toWorkspaceConfig(parsed.value);
@@ -367,26 +463,138 @@ export function loadWorkspace(
     }
   }
 
+  diagnostics.push(...checkVascoInternalGitignore(root));
+
+  let localOverlay: WorkspaceLocalOverlay | undefined;
+  let localOverlayPath: string | undefined;
+  const directOverlay = join(root, VASCO_LOCAL_FILE);
+  if (entryExists(directOverlay)) {
+    const loadedOverlay = loadLocalOverlayFromPath(directOverlay, workspace.projects);
+    diagnostics.push(...loadedOverlay.diagnostics);
+    if (loadedOverlay.overlay !== undefined) {
+      localOverlay = loadedOverlay.overlay;
+      localOverlayPath = directOverlay;
+    }
+  }
+
+  const projectNames = Object.keys(workspace.projects).toSorted();
+
   return {
     root,
     rootSource,
     workspace: deepFreeze(workspace),
-    projects: deepFreeze(projects),
+    projects: deepFreeze(workspace.projects),
     projectNames,
+    ...(localOverlay !== undefined ? { localOverlay } : {}),
+    ...(localOverlayPath !== undefined ? { localOverlayPath } : {}),
     diagnostics,
+  };
+}
+
+export interface ResolvedInstanceRoot {
+  readonly ok: true;
+  readonly instanceRoot: string | null;
+  readonly inLinkedWorktree: boolean;
+  readonly source: "primary" | "env" | "git-common-dir" | "unavailable";
+}
+
+export interface InvalidInstanceRoot {
+  readonly ok: false;
+  readonly error: string;
+}
+
+/**
+ * Strictly resolve the workspace instance root when operating inside a linked
+ * workspace worktree:
+ * 1. `$VASCO_INSTANCE_ROOT` if set (must be an existing directory with `vasco.config.ts`).
+ * 2. Parent of `git-common-dir` ONLY when it ends with `/.git` and contains `vasco.config.ts`.
+ * 3. Otherwise `null` (`unavailable`) — never guesses from bare/snapshot common dirs.
+ */
+export async function resolveWorkspaceInstanceRoot(
+  root: string,
+): Promise<ResolvedInstanceRoot | InvalidInstanceRoot> {
+  const realRoot = existsSync(root) ? realpathSync(root) : resolve(root);
+
+  const envInst = envValue(INSTANCE_ROOT_ENV);
+  if (envInst !== undefined) {
+    const abs = resolve(envInst);
+    let isDir = false;
+    try {
+      isDir = statSync(abs).isDirectory();
+    } catch {
+      isDir = false;
+    }
+    if (!isDir) {
+      return {
+        ok: false,
+        error: `${INSTANCE_ROOT_ENV}=${JSON.stringify(envInst)} does not point to an existing directory`,
+      };
+    }
+    const retired = findRetiredMarker(abs);
+    if (retired !== undefined) {
+      return {
+        ok: false,
+        error: `${INSTANCE_ROOT_ENV}=${JSON.stringify(abs)} contains retired marker ${retired.file}`,
+      };
+    }
+    if (!isFile(join(abs, TS_WORKSPACE_FILE))) {
+      return {
+        ok: false,
+        error: `${INSTANCE_ROOT_ENV}=${JSON.stringify(abs)} is missing ${TS_WORKSPACE_FILE}`,
+      };
+    }
+    const realInst = realpathSync(abs);
+    return {
+      ok: true,
+      instanceRoot: abs,
+      inLinkedWorktree: realInst !== realRoot,
+      source: "env",
+    };
+  }
+
+  const gitDir = await gitOut(root, ["rev-parse", "--path-format=absolute", "--git-dir"]);
+  const commonDir = await gitOut(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+
+  if (gitDir === null || commonDir === null) {
+    return { ok: true, instanceRoot: root, inLinkedWorktree: false, source: "primary" };
+  }
+
+  if (gitDir === commonDir) {
+    return { ok: true, instanceRoot: root, inLinkedWorktree: false, source: "primary" };
+  }
+
+  // Inside a linked worktree: only derive instanceRoot when commonDir ends with `/.git`
+  // AND its parent holds a valid current workspace marker without retired markers.
+  if (commonDir.endsWith("/.git")) {
+    const candidate = commonDir.slice(0, -5);
+    if (findRetiredMarker(candidate) === undefined && isFile(join(candidate, TS_WORKSPACE_FILE))) {
+      return {
+        ok: true,
+        instanceRoot: candidate,
+        inLinkedWorktree: true,
+        source: "git-common-dir",
+      };
+    }
+  }
+
+  return {
+    ok: true,
+    instanceRoot: null,
+    inLinkedWorktree: true,
+    source: "unavailable",
   };
 }
 
 /**
  * Resolve the main worktree of a repository (even when `root` is a linked worktree).
- * Falls back to `root` if `root` is not a Git repository.
+ * Returns `null` when inside a linked worktree whose instance root cannot be verified.
  */
 export async function resolveWorkspaceMainRoot(root: string): Promise<string> {
-  const common = await gitOut(root, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  if (common !== null && common.endsWith("/.git")) {
-    return common.slice(0, -5);
+  const res = await resolveWorkspaceInstanceRoot(root);
+  if (!res.ok) {
+    throw new Error(res.error);
   }
-  return root;
+  return res.instanceRoot ?? root;
 }
 
 /**
@@ -403,7 +611,7 @@ export function resolveWorkspaceName(loaded: LoadedWorkspace, mainRoot: string):
   }
   if (Object.prototype.hasOwnProperty.call(loaded.projects, name)) {
     throw new Error(
-      `workspace name ${JSON.stringify(name)} collides with registered project project-defs/${name}`,
+      `workspace name ${JSON.stringify(name)} collides with registered project ${name} in ${TS_WORKSPACE_FILE}`,
     );
   }
   return name;
@@ -432,16 +640,40 @@ export async function resolveWorkspaceDefaultBranch(repo: string): Promise<strin
   return exists !== null ? branch : "";
 }
 
+function readHostBootId(): string | null {
+  try {
+    const id = readFileSync("/proc/sys/kernel/random/boot_id", "utf8").trim();
+    return id.length > 0 ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function isPidAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    const code = (err as { readonly code?: string } | null)?.code;
+    // EPERM means the process exists under another UID; ESRCH means dead.
+    return code === "EPERM";
+  }
+}
+
 /**
- * Serialize workspace registry mutations (`project add`/`rm`/`sync-index`) using
- * one canonical lock path (`<canonicalRoot>/.vasco.lock`) that works identically
- * across interactive shells, timers, and gitless roots.
+ * Serialize workspace registry mutations (`project add`/`rm`) using the
+ * self-healing lock at `<canonicalRoot>/.vasco/state/workspace.lock` recording
+ * `{ pid, bootId, created }`.
  */
 export async function withWorkspaceLock<T>(root: string, fn: () => Promise<T> | T): Promise<T> {
   const canonicalRoot = existsSync(root) ? realpathSync(root) : resolve(root);
+  const stateDir = join(canonicalRoot, VASCO_STATE_DIR);
+  mkdirSync(stateDir, { recursive: true, mode: 0o755 });
   const lockPath = join(canonicalRoot, WORKSPACE_LOCK_FILE);
   const maxAttempts = 50;
-  const payload = JSON.stringify({ pid: process.pid, created: new Date().toISOString() }) + "\n";
+  const bootId = readHostBootId();
+  const payload =
+    JSON.stringify({ pid: process.pid, bootId, created: new Date().toISOString() }) + "\n";
 
   let acquired = false;
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
@@ -459,25 +691,31 @@ export async function withWorkspaceLock<T>(root: string, fn: () => Promise<T> | 
       acquired = true;
       break;
     } catch {
-      // Check if lock holder PID is dead (stale lock cleanup)
+      // Self-heal stale lock if bootId changed or same-boot PID is dead.
       try {
         const raw = readFileSync(lockPath, "utf8");
-        const parsed = JSON.parse(raw) as { readonly pid?: number };
-        if (typeof parsed.pid === "number" && parsed.pid > 0 && parsed.pid !== process.pid) {
-          let alive = true;
+        const parsed = JSON.parse(raw) as {
+          readonly pid?: number;
+          readonly bootId?: string | null;
+        };
+        const staleBoot =
+          typeof parsed.bootId === "string" &&
+          parsed.bootId.length > 0 &&
+          bootId !== null &&
+          parsed.bootId !== bootId;
+        const stalePid =
+          !staleBoot &&
+          typeof parsed.pid === "number" &&
+          parsed.pid > 0 &&
+          parsed.pid !== process.pid &&
+          !isPidAlive(parsed.pid);
+        if (staleBoot || stalePid) {
           try {
-            process.kill(parsed.pid, 0);
+            unlinkSync(lockPath);
           } catch {
-            alive = false;
+            // another waiter raced us
           }
-          if (!alive) {
-            try {
-              unlinkSync(lockPath);
-            } catch {
-              // another waiter raced us
-            }
-            continue;
-          }
+          continue;
         }
       } catch {
         // lock disappeared or unreadable; retry

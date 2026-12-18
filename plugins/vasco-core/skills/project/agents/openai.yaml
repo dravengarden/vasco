@@ -1,4 +1,4 @@
 interface:
   display_name: "Project Registry"
-  short_description: "Register, sync, or retire repositories in project-defs/"
+  short_description: "Register, update, or retire projects in vasco.config.ts"
   default_prompt: "Use $project to register, update, or remove a project in this workspace."

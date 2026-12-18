@@ -21,6 +21,7 @@
                 "dsl",
                 "validate",
                 "doctor",
+                "context",
                 "worktree-print-path",
                 "spec",
                 "cli-schema",

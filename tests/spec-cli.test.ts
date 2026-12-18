@@ -740,15 +740,23 @@ test("explicit workspace selection from isolated worktrees, flags and invalid ro
     write(
       workspace,
       "vasco.config.ts",
-      'import { defineWorkspace } from "./schema/vasco-dsl/contracts.ts";\nexport default defineWorkspace({version:1,name:"workspace",runtimes:["codex"]});\n',
+      `import { defineWorkspace } from "vasco/dsl";
+export default defineWorkspace({
+  version: 1,
+  name: "workspace",
+  runtimes: ["codex"],
+  projects: {
+    peer: { source: "clone", repo: "https://example.invalid/org/peer.git", description: "Peer repo." },
+  },
+});
+`,
     );
     write(
       workspace,
-      "project-defs/peer/project.ts",
-      'import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({kind:"subdir"});\n',
+      ".gitignore",
+      "# vasco:managed-clones:start\n/peer\n# vasco:managed-clones:end\n",
     );
-    write(workspace, ".gitignore", "projects/\n");
-    const peer = join(workspace, "projects/peer");
+    const peer = join(workspace, "peer");
     mkdirSync(peer, { recursive: true });
     initRepo(peer);
     write(peer, "specs/decisions/adr-abc123-choice.md", "# Decision\n");
@@ -835,14 +843,13 @@ test("explicit workspace selection from isolated worktrees, flags and invalid ro
       ["spec", "close", change.meta.id],
       ["check", "--only=fmt"],
     ]) {
-      for (const value of ["../missing", "../workspace/project-defs", "."])
+      for (const value of ["../missing", "../workspace/peer", "."])
         expect(invokeHere(...args, "--workspace=" + value).code).toBe(1);
       for (const extra of [["--workspace="], ["--workspace"], ["--workspace", "--help-invalid"]])
         expect(invokeHere(...args, ...extra).code).toBe(2);
     }
-    write(workspace, "project-defs/peer/project.ts", "invalid");
-    expect(invokeHere("check", "--only=fmt", "--workspace=../workspace").code).toBe(1);
     write(workspace, "vasco.config.ts", "invalid");
+    expect(invokeHere("check", "--only=fmt", "--workspace=../workspace").code).toBe(1);
     expect(invokeHere("spec", "status", "--workspace=../workspace").code).toBe(1);
     expect(invokeHere("spec", "history", change.meta.id, "--workspace=../workspace").code).toBe(2);
     expect(invokeHere("spec", "check", "--allow-open-refs").code).toBe(2);

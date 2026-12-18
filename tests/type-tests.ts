@@ -1,23 +1,45 @@
 // Compile-time negative tests verified by `tsgo --noEmit`.
 // Every `@ts-expect-error` proves invalid contract shapes fail at typecheck time.
 
-import { defineProject, defineWorkspace, type Project } from "../src/dsl/contracts.ts";
-
+import { defineWorkspace, type Project } from "../src/dsl/contracts.ts";
 import { defineSpecConfig, defineSpecChange, type SpecChange } from "../src/dsl/index.ts";
 
-// Valid workspace
+// Valid workspace with literal project keys preserved by generic `defineWorkspace<const T>`
 export const validWorkspace = defineWorkspace({
   version: 1,
   name: "acme",
   runtimes: ["antigravity", "claude", "codex", "grok"],
+  layout: { root: "." },
+  projects: {
+    app: {
+      source: "clone",
+      repo: "git@github.com:org/app.git",
+      defaultBranch: "main",
+      description: "Primary web application.",
+      tags: ["domain:web"],
+      meta: { tier: 1, public: false },
+    },
+    infra: {
+      source: "inline",
+      description: "Workspace-owned infrastructure definitions.",
+      tags: ["domain:infra"],
+    },
+  },
 });
 
-// Invalid workspace version
+// Verify literal key preservation (not widened to `string`)
+type DerivedProjectId = keyof typeof validWorkspace.projects;
+export const validDerivedId: DerivedProjectId = "app";
+// @ts-expect-error unknown project ID must fail compile-time keyof check
+export const invalidDerivedId: DerivedProjectId = "nonexistent";
+
+// Invalid workspace version (single current contract: version must be 1)
 export const badWorkspaceVersion = defineWorkspace({
   // @ts-expect-error version must be literal 1
   version: 2,
   name: "acme",
   runtimes: ["codex"],
+  projects: {},
 });
 
 // Invalid workspace runtime
@@ -26,31 +48,34 @@ export const badWorkspaceRuntime = defineWorkspace({
   name: "acme",
   // @ts-expect-error unknown runtime identifier
   runtimes: ["vscode"],
+  projects: {},
 });
 
-// Valid external and subdir projects
-export const validExternal: Project = defineProject({
-  kind: "external",
-  repo: "git@github.com:dravengarden/vasco.git",
-  defaultBranch: "main",
-});
+// Valid clone and inline projects
+export const validClone: Project = {
+  source: "clone",
+  repo: "git@github.com:org/vasco.git",
+  description: "Workspace CLI repository.",
+};
 
-export const validSubdir: Project = defineProject({
-  kind: "subdir",
-});
+export const validInline: Project = {
+  source: "inline",
+  description: "In-repo infrastructure directory.",
+};
 
-// Subdir project forbids `repo`
-// @ts-expect-error subdir project cannot declare repo
-export const badSubdirWithRepo = defineProject({
-  kind: "subdir",
-  repo: "git@github.com:dravengarden/vasco.git",
-});
+// Inline project forbids `repo`
+// @ts-expect-error inline project cannot declare repo
+export const badInlineWithRepo: Project = {
+  source: "inline",
+  description: "Invalid inline with repo.",
+  repo: "git@github.com:org/vasco.git",
+};
 
-// External project requires `repo` and `defaultBranch`
-// @ts-expect-error external project requires repo and defaultBranch
-export const badExternalMissingFields = defineProject({
-  kind: "external",
-});
+// Clone project requires `repo` and `description`
+// @ts-expect-error clone project requires repo and description
+export const badCloneMissingFields: Project = {
+  source: "clone",
+};
 
 // Spec contracts are separate from the root workspace manifest.
 
@@ -117,6 +142,7 @@ export const invalidWorkspaceSpecField = defineWorkspace({
   version: 1,
   name: "acme",
   runtimes: ["codex"],
+  projects: {},
   // @ts-expect-error WorkspaceConfig stays closed and has no spec field
   spec: validSpecConfig,
 });

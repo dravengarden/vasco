@@ -1,5 +1,5 @@
 // Public zero-dependency barrel for `vasco/dsl`.
-// Mirrored byte-for-byte into consuming workspaces (e.g. `schema/vasco-dsl/`).
+// Mirrored byte-for-byte into consuming workspaces (`.vasco/dsl/`).
 
 export {
   createDiagnostic,
@@ -60,17 +60,28 @@ export {
 export { lintContractJsdoc } from "./jsdoc-lint.ts";
 
 export {
-  PROJECT_KINDS,
+  DEFAULT_PROJECT_BRANCH,
+  PROJECT_ACCESS_MODES,
+  PROJECT_SOURCES,
+  RESERVED_WORKSPACE_ROOT_PATHS,
   WORKSPACE_RUNTIMES,
-  defineProject,
   defineWorkspace,
+  isReservedWorkspacePath,
+  resolveCanonicalProjectPath,
+  validateLocalOverlay,
   validateProject,
   validateWorkspaceConfig,
-  type ExternalProject,
+  type CloneProject,
+  type InlineProject,
+  type LocalProjectOverride,
   type Project,
-  type ProjectKind,
-  type SubdirProject,
+  type ProjectAccessMode,
+  type ProjectMeta,
+  type ProjectMetaValue,
+  type ProjectSource,
   type WorkspaceConfig,
+  type WorkspaceLayout,
+  type WorkspaceLocalOverlay,
   type WorkspaceRuntime,
 } from "./contracts.ts";
 

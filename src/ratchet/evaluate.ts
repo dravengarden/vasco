@@ -84,7 +84,7 @@ export interface LoadedRatchetState {
 
 export const RATCHET_HELPER_IMPORTS: readonly AllowedHelperImport[] = [
   { modulePath: "vasco/dsl", helperName: "defineRatchets" },
-  ...["schema/vasco-dsl", "vasco-dsl", "src/dsl"].flatMap((dir) =>
+  ...[".vasco/dsl", "src/dsl"].flatMap((dir) =>
     ["ratchet-contracts.ts", "index.ts"].map((file) => ({
       modulePath: `./${dir}/${file}`,
       helperName: "defineRatchets",

@@ -1,7 +1,14 @@
 // CLI adapters for explicit document writes. Read-only doc and check commands
 // continue to use their own adapters and never invoke these handlers.
-import { resolve } from "node:path";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import process from "node:process";
+import {
+  reconcileManagedGitignoreContent,
+  renderManagedGitignoreBlock,
+  syncManagedGitignore,
+} from "../core/context.ts";
+import { loadWorkspace, TS_WORKSPACE_FILE } from "../core/root.ts";
 import { fixDocuments, type DocWriteResult, type FixKind } from "../doc/fix.ts";
 import type { DocStatus } from "../doc/graph.ts";
 import { moveDocument, type DocMoveResult } from "../doc/move.ts";
@@ -73,15 +80,69 @@ export async function runFix(invocation: CommandInvocation): Promise<number> {
     return invalid(invocation, "--only must be a comma-separated subset of index,fmt.");
   try {
     const root = await resolveSpecRepoRoot(resolve(invocation.root ?? process.cwd()));
-    return report(
-      await fixDocuments(root, {
-        only: selected as FixKind[],
-        includeProtected: booleans["include-protected"] === true,
-        paths: positionals,
-        dryRun: booleans["dry-run"] === true,
-      }),
-      strings.format === "json",
-    );
+    const dryRun = booleans["dry-run"] === true;
+    const docRes = await fixDocuments(root, {
+      only: selected as FixKind[],
+      includeProtected: booleans["include-protected"] === true,
+      paths: positionals,
+      dryRun,
+    });
+
+    // When invoked in a Vasco workspace root without path filters excluding `.gitignore`,
+    // also reconcile the Vasco-managed root `.gitignore` clone block.
+    const includeGitignore =
+      selected.includes("index") &&
+      (positionals.length === 0 || positionals.includes(".gitignore")) &&
+      existsSync(join(root, TS_WORKSPACE_FILE));
+    if (includeGitignore) {
+      const loaded = loadWorkspace(root);
+      if (loaded.diagnostics.length === 0) {
+        const hasClones = Object.values(loaded.projects).some((p) => p.source === "clone");
+        const giPath = join(root, ".gitignore");
+        const existing =
+          existsSync(giPath) && !lstatSync(giPath).isSymbolicLink()
+            ? readFileSync(giPath, "utf8")
+            : "";
+        if (hasClones || existing.includes("# vasco:managed-clones:")) {
+          if (dryRun) {
+            const block = renderManagedGitignoreBlock(loaded.workspace);
+            const rec = reconcileManagedGitignoreContent(existing, block);
+            if (rec.ok && rec.content !== existing) {
+              return report(
+                {
+                  ...docRes,
+                  edits: [...docRes.edits, { path: ".gitignore", actions: ["index"] }],
+                },
+                strings.format === "json",
+              );
+            }
+          } else {
+            const giRes = syncManagedGitignore(root, loaded.workspace);
+            if (!giRes.ok) {
+              return report(
+                {
+                  ...docRes,
+                  ok: false,
+                  skipped: [...docRes.skipped, ...giRes.diagnostics],
+                },
+                strings.format === "json",
+              );
+            }
+            if (giRes.written) {
+              return report(
+                {
+                  ...docRes,
+                  edits: [...docRes.edits, { path: ".gitignore", actions: ["index"] }],
+                },
+                strings.format === "json",
+              );
+            }
+          }
+        }
+      }
+    }
+
+    return report(docRes, strings.format === "json");
   } catch (error) {
     return failed(error, strings.format === "json");
   }

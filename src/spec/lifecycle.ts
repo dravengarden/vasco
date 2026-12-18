@@ -132,7 +132,7 @@ function timestamp(now?: string): string {
 }
 
 function helperImport(root: string): string {
-  for (const dir of ["schema/vasco-dsl", "vasco-dsl", "src/dsl"]) {
+  for (const dir of [".vasco/dsl", "src/dsl"]) {
     if (repoEntry(root, dir + "/spec-contracts.ts")?.isFile() === true)
       return `../../../${dir}/spec-contracts.ts`;
   }

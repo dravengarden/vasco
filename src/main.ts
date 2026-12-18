@@ -37,19 +37,17 @@ import {
   printJson,
   printTable,
 } from "./cli/output.ts";
+import { buildWorkspaceContext, resolveProjectPathStructured } from "./core/context.ts";
 import { inspectGuards, installGuards, removeGuards, type GuardStatus } from "./core/guard.ts";
 import {
   addProject,
   isNormalCheckout,
   removeProject,
-  resolveProjectCheckoutPath,
   setupProjects,
-  syncProjectIndex,
   updateOneProject,
 } from "./core/projects.ts";
 import {
   loadWorkspace,
-  PROJECTS_DIR,
   resolveWorkspaceDefaultBranch,
   resolveWorkspaceMainRoot,
   resolveWorkspaceName,
@@ -57,6 +55,7 @@ import {
   ROOT_ENV,
   type LoadedWorkspace,
 } from "./core/root.ts";
+import { DEFAULT_PROJECT_BRANCH } from "./dsl/index.ts";
 import {
   createWorktree,
   listWorktrees,
@@ -85,6 +84,7 @@ const FEATURES = [
   "dsl",
   "validate",
   "doctor",
+  "context",
   "worktree-print-path",
   "spec",
   "cli-schema",
@@ -123,23 +123,13 @@ function filterProjectNames(all: readonly string[], only: readonly string[]): re
   return all.filter((n) => want.has(n));
 }
 
-async function resolveStableDir(
-  loaded: LoadedWorkspace,
-  mainRoot: string,
-  name: string,
-): Promise<string> {
-  const local = join(loaded.root, PROJECTS_DIR, name);
-  if (isNormalCheckout(local)) return local;
-  const main = join(mainRoot, PROJECTS_DIR, name);
-  if (isNormalCheckout(main)) return main;
-  return local;
-}
-
 async function resolveWorktreeRepo(
   loaded: LoadedWorkspace,
   projectName: string,
+  options?: { readonly forCreate?: boolean },
 ): Promise<WorktreeRepo> {
-  const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
+  const ctx = await buildWorkspaceContext(loaded);
+  const mainRoot = ctx.workspace.instanceRoot ?? loaded.root;
   const wsName = resolveWorkspaceName(loaded, mainRoot);
   if (projectName === wsName) {
     return {
@@ -157,14 +147,29 @@ async function resolveWorktreeRepo(
       `unknown project ${JSON.stringify(projectName)}${suggestion !== undefined ? ` (did you mean ${JSON.stringify(suggestion)}?)` : ""}`,
     );
   }
-  if (p.kind === "external") {
-    const stable = await resolveStableDir(loaded, mainRoot, projectName);
+  const entry = ctx.projects.find((e) => e.id === projectName);
+  if (options?.forCreate && entry?.access === "read-only") {
+    throw new Error(
+      `project ${JSON.stringify(projectName)} is read-only in .vasco/local.json; cannot create worktree`,
+    );
+  }
+  if (p.source === "clone") {
+    const pathRes = resolveProjectPathStructured(ctx, projectName);
+    if (!pathRes.ok) {
+      throw new Error(`${pathRes.code}: ${pathRes.message}`);
+    }
+    const stable = pathRes.path;
     if (!isNormalCheckout(stable)) {
       throw new Error(
         `${projectName} has no stable checkout; run \`vasco setup --only=${projectName}\``,
       );
     }
-    return { project: projectName, repo: stable, stable, defaultBranch: p.defaultBranch };
+    return {
+      project: projectName,
+      repo: stable,
+      stable,
+      defaultBranch: p.defaultBranch ?? DEFAULT_PROJECT_BRANCH,
+    };
   }
   return {
     project: projectName,
@@ -175,7 +180,8 @@ async function resolveWorktreeRepo(
 }
 
 async function allWorktreeRepos(loaded: LoadedWorkspace): Promise<readonly WorktreeRepo[]> {
-  const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
+  const ctx = await buildWorkspaceContext(loaded);
+  const mainRoot = ctx.workspace.instanceRoot ?? loaded.root;
   const wsName = resolveWorkspaceName(loaded, mainRoot);
   const repos: WorktreeRepo[] = [
     {
@@ -185,16 +191,16 @@ async function allWorktreeRepos(loaded: LoadedWorkspace): Promise<readonly Workt
       defaultBranch: await resolveWorkspaceDefaultBranch(loaded.root),
     },
   ];
-  for (const name of loaded.projectNames) {
-    const p = loaded.projects[name];
-    if (p === undefined || p.kind !== "external") continue;
-    const stable = await resolveStableDir(loaded, mainRoot, name);
-    if (!isNormalCheckout(stable)) continue;
+  for (const entry of ctx.projects) {
+    if (entry.source !== "clone" || entry.state !== "present" || entry.resolvedPath === null) {
+      continue;
+    }
+    if (!isNormalCheckout(entry.resolvedPath)) continue;
     repos.push({
-      project: name,
-      repo: stable,
-      stable,
-      defaultBranch: p.defaultBranch,
+      project: entry.id,
+      repo: entry.resolvedPath,
+      stable: entry.resolvedPath,
+      defaultBranch: entry.defaultBranch ?? DEFAULT_PROJECT_BRANCH,
     });
   }
   return repos;
@@ -300,6 +306,60 @@ async function handleDoctor({ root: explicitRoot, parsed }: CommandInvocation): 
   return loaded.diagnostics.length > 0 ? 1 : 0;
 }
 
+async function handleContext({ root: explicitRoot, parsed }: CommandInvocation): Promise<number> {
+  const format = parseOutputFormat(parsed.strings.format);
+  const loaded = loadWorkspace(explicitRoot);
+  const ctx = await buildWorkspaceContext(loaded);
+
+  if (format === "json") {
+    printJson(ctx);
+  } else {
+    printTable(
+      "Workspace context",
+      ["field", "value"],
+      [
+        ["workspace", ctx.workspace.name || "(invalid)"],
+        ["root", ctx.workspace.root],
+        [
+          "instance_root",
+          ctx.workspace.instanceRoot !== null
+            ? `${ctx.workspace.instanceRoot} (${ctx.workspace.instanceRootSource})`
+            : "(unavailable)",
+        ],
+        ["linked_worktree", ctx.workspace.inLinkedWorktree ? "yes" : "no"],
+        [
+          "local_overlay",
+          ctx.localOverlay.present
+            ? `${ctx.localOverlay.path}${ctx.localOverlay.managedBy ? ` (managedBy: ${ctx.localOverlay.managedBy})` : ""}`
+            : "(none)",
+        ],
+        [
+          "coverage",
+          `cwd=${ctx.coverage.inCwdTree.length}, instance=${ctx.coverage.atInstanceRoot.length}, external=${ctx.coverage.external.length}, unverifiable=${ctx.coverage.unverifiable.length}`,
+        ],
+      ],
+    );
+    printTable(
+      "Projects",
+      ["id", "source", "state", "location", "access", "edit", "path", "description"],
+      ctx.projects.map((p) => [
+        p.id,
+        p.source,
+        p.state,
+        p.location ?? "-",
+        p.access,
+        p.edit,
+        p.resolvedPath ?? p.canonicalPath,
+        p.description,
+      ]),
+    );
+    if (ctx.diagnostics.length > 0) {
+      printDiagnostics(ctx.diagnostics, "table");
+    }
+  }
+  return hasDiagnosticErrors(ctx.diagnostics) ? 1 : 0;
+}
+
 async function handleValidate({ root: explicitRoot, parsed }: CommandInvocation): Promise<number> {
   const format = parseOutputFormat(parsed.strings.format);
   const { loaded, diagnostics } = await validateWorkspace(explicitRoot, parsed.booleans.typecheck);
@@ -347,9 +407,10 @@ async function handleGuard(
 
   const format = parseOutputFormat(parsed.strings.format);
   const loaded = requireValidWorkspace(explicitRoot);
+  const ctx = await buildWorkspaceContext(loaded);
   const only = parsed.lists.only ?? [];
   const names = filterProjectNames(loaded.projectNames, only);
-  const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
+  const mainRoot = ctx.workspace.instanceRoot ?? loaded.root;
   const wsName = resolveWorkspaceName(loaded, mainRoot);
 
   interface Target {
@@ -363,12 +424,23 @@ async function handleGuard(
       targets.push({ name: wsName, repo: mainRoot, defaultBranch: "" });
     }
   }
+  const entryById = new Map(ctx.projects.map((e) => [e.id, e]));
   for (const name of names) {
-    const p = loaded.projects[name];
-    if (p === undefined || p.kind !== "external") continue;
-    const dir = await resolveStableDir(loaded, mainRoot, name);
-    if (!existsSync(join(dir, ".git"))) continue;
-    targets.push({ name, repo: dir, defaultBranch: p.defaultBranch });
+    const entry = entryById.get(name);
+    if (
+      entry === undefined ||
+      entry.source !== "clone" ||
+      entry.state !== "present" ||
+      entry.resolvedPath === null
+    ) {
+      continue;
+    }
+    if (!existsSync(join(entry.resolvedPath, ".git"))) continue;
+    targets.push({
+      name,
+      repo: entry.resolvedPath,
+      defaultBranch: entry.defaultBranch ?? DEFAULT_PROJECT_BRANCH,
+    });
   }
 
   const rows: (GuardStatus & { readonly name: string })[] = [];
@@ -395,27 +467,69 @@ async function handleProjectList({
   root: explicitRoot,
   parsed,
 }: CommandInvocation): Promise<number> {
-  const format = parseOutputFormat(parsed.strings.format);
+  if (parsed.booleans.all === true && parsed.booleans.selected === true) {
+    process.stderr.write("error: --all and --selected are mutually exclusive\n");
+    return 2;
+  }
+  const rawFormat = parsed.strings.format ?? "table";
+  const format = rawFormat === "json" || rawFormat === "paths0" ? rawFormat : "table";
   const loaded = requireValidWorkspace(explicitRoot);
-  const mainRoot = await resolveWorkspaceMainRoot(loaded.root);
-  const entries = loaded.projectNames.map((name) => {
-    const p = loaded.projects[name];
-    const localPresent = existsSync(join(loaded.root, PROJECTS_DIR, name));
-    const mainPresent = existsSync(join(mainRoot, PROJECTS_DIR, name));
-    return {
-      name,
-      kind: p?.kind ?? "",
-      default_branch: p?.kind === "external" ? p.defaultBranch : "",
-      present: localPresent || (p?.kind === "external" && mainPresent),
-    };
+  const ctx = await buildWorkspaceContext(loaded);
+
+  const stateFilter = parsed.strings.state;
+  const accessFilter = parsed.strings.access;
+  const onlySelected = parsed.booleans.selected === true;
+
+  const filtered = ctx.projects.filter((e) => {
+    if (onlySelected && !e.selected) return false;
+    if (stateFilter !== undefined && e.state !== stateFilter) return false;
+    if (accessFilter !== undefined && e.access !== accessFilter) return false;
+    return true;
   });
+
+  if (format === "paths0") {
+    for (const e of filtered) {
+      if (e.state === "present" && e.resolvedPath !== null) {
+        process.stdout.write(`${e.resolvedPath}\0`);
+      }
+    }
+    return 0;
+  }
+
   if (format === "json") {
-    printJson(entries);
+    printJson(
+      filtered.map((e) => ({
+        name: e.id,
+        id: e.id,
+        source: e.source,
+        description: e.description,
+        tags: e.tags,
+        ...(e.repo !== undefined ? { repo: e.repo } : {}),
+        default_branch: e.defaultBranch ?? "",
+        canonical_path: e.canonicalPath,
+        resolved_path: e.resolvedPath,
+        selected: e.selected,
+        state: e.state,
+        location: e.location,
+        access: e.access,
+        edit: e.edit,
+        present: e.state === "present",
+        ...(e.reason !== undefined ? { reason: e.reason } : {}),
+      })),
+    );
   } else {
     printTable(
       "Projects",
-      ["name", "kind", "default branch", "present"],
-      entries.map((e) => [e.name, e.kind, e.default_branch, e.present ? "✓" : "·"]),
+      ["name", "source", "state", "location", "access", "path", "description"],
+      filtered.map((e) => [
+        e.id,
+        e.source,
+        e.state,
+        e.location ?? "-",
+        e.access,
+        e.resolvedPath ?? e.canonicalPath,
+        e.description,
+      ]),
     );
   }
   return 0;
@@ -430,9 +544,32 @@ async function handleProjectPath({
     process.stderr.write("error: `vasco project path <name>` requires exactly 1 project name\n");
     return 2;
   }
+  const format = parsed.strings.format === "json" ? "json" : "plain";
   const loaded = requireValidWorkspace(explicitRoot);
-  const p = await resolveProjectCheckoutPath(loaded, parsed.positionals[0] ?? "");
-  process.stdout.write(`${p}\n`);
+  const ctx = await buildWorkspaceContext(loaded);
+  const name = parsed.positionals[0] ?? "";
+  const res = resolveProjectPathStructured(ctx, name);
+  if (!res.ok) {
+    if (format === "json") {
+      printJson(res);
+    } else {
+      process.stderr.write(`error [${res.code}]: ${res.message}\n  fix: ${res.fix}\n`);
+    }
+    return 1;
+  }
+  if (format === "json") {
+    printJson({
+      ok: true,
+      id: res.id,
+      path: res.path,
+      source: res.project.source,
+      location: res.project.location,
+      access: res.project.access,
+      edit: res.project.edit,
+    });
+  } else {
+    process.stdout.write(`${res.path}\n`);
+  }
   return 0;
 }
 
@@ -445,17 +582,27 @@ async function handleProjectAdd({
     process.stderr.write("error: --project is required\n");
     return 2;
   }
+  const description = parsed.strings.description ?? "";
+  if (description.trim().length === 0) {
+    process.stderr.write("error: --description is required\n");
+    return 2;
+  }
   const loaded = requireValidWorkspace(explicitRoot);
-  const kind = parsed.strings.kind === "subdir" ? "subdir" : "external";
+  const source = parsed.strings.source === "inline" ? "inline" : "clone";
   const res = await addProject(loaded.root, {
     name,
-    kind,
+    source,
+    description,
     ...(parsed.strings["repo-url"] !== undefined ? { repo: parsed.strings["repo-url"] } : {}),
     ...(parsed.strings["default-branch"] !== undefined
       ? { defaultBranch: parsed.strings["default-branch"] }
       : {}),
+    ...(parsed.strings.path !== undefined ? { path: parsed.strings.path } : {}),
+    ...(parsed.lists.tag !== undefined && parsed.lists.tag.length > 0
+      ? { tags: parsed.lists.tag }
+      : {}),
   });
-  process.stderr.write(`project ${JSON.stringify(name)} added (${res.defPath})\n`);
+  process.stderr.write(`project ${JSON.stringify(name)} added (${res.configPath})\n`);
   return 0;
 }
 
@@ -472,21 +619,6 @@ async function handleProjectRm({ root: explicitRoot, parsed }: CommandInvocation
   const loaded = requireValidWorkspace(explicitRoot);
   await removeProject(loaded.root, name);
   process.stderr.write(`project ${JSON.stringify(name)} removed\n`);
-  return 0;
-}
-
-async function handleProjectSyncIndex({ root: explicitRoot }: CommandInvocation): Promise<number> {
-  const loaded = requireValidWorkspace(explicitRoot);
-  const res = await syncProjectIndex(loaded.root);
-  if (res.diagnostics.length > 0) {
-    printDiagnostics(res.diagnostics, "table");
-    return 1;
-  }
-  process.stderr.write(
-    res.written.length > 0
-      ? `updated ${res.written.join(", ")}\n`
-      : "project-defs/index.ts already up to date\n",
-  );
   return 0;
 }
 
@@ -601,7 +733,7 @@ async function handleWorktreeCreate({
     return 2;
   }
 
-  const repo = await resolveWorktreeRepo(loaded, projectName);
+  const repo = await resolveWorktreeRepo(loaded, projectName, { forCreate: true });
   const wtRoot = resolveWorktreeRoot();
   const from =
     parsed.strings.from !== undefined && parsed.strings.from.length > 0
@@ -1268,6 +1400,7 @@ type CliHandler = (invocation: CommandInvocation) => number | Promise<number>;
 const COMMAND_HANDLERS = {
   version: handleVersion,
   doctor: handleDoctor,
+  context: handleContext,
   validate: handleValidate,
   setup: handleSetup,
   "guard install": (invocation) => handleGuard(invocation, installGuards),
@@ -1278,7 +1411,6 @@ const COMMAND_HANDLERS = {
   "project add": handleProjectAdd,
   "project update": handleProjectUpdate,
   "project rm": handleProjectRm,
-  "project sync-index": handleProjectSyncIndex,
   "worktree create": handleWorktreeCreate,
   "worktree list": handleWorktreeList,
   "worktree remove": handleWorktreeRemove,

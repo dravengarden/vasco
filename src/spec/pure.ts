@@ -51,7 +51,7 @@ function helperImports(helperName: string, depth: number): readonly AllowedHelpe
   const relative = "../".repeat(depth);
   return [
     { modulePath: "vasco/dsl", helperName },
-    ...["schema/vasco-dsl", "vasco-dsl", "src/dsl"].flatMap((dir) =>
+    ...[".vasco/dsl", "src/dsl"].flatMap((dir) =>
       ["spec-contracts.ts", "index.ts"].map((file) => ({
         modulePath: relative + dir + "/" + file,
         helperName,

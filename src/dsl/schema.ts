@@ -31,8 +31,8 @@ export interface EnumDef<T extends string> {
  *
  * @example
  * ```ts
- * export const PROJECT_KIND = defineEnum(["external", "subdir"] as const);
- * export type ProjectKind = (typeof PROJECT_KIND.values)[number];
+ * export const PROJECT_SOURCE = defineEnum(["clone", "inline"] as const);
+ * export type ProjectSource = (typeof PROJECT_SOURCE.values)[number];
  * ```
  */
 export function defineEnum<const T extends readonly [string, ...string[]]>(

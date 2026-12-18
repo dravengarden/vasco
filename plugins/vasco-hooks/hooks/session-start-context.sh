@@ -87,19 +87,10 @@ fi
 
 # Print the first retired workspace marker in $1 (existence only, never read).
 retired_marker() {
-    local dir=$1 file project_dir
-    for file in lattice.config.ts lasso.config.ts lasso.toml project-defs/registry.toml; do
+    local dir=$1 file
+    for file in lattice.config.ts lasso.config.ts lasso.toml project-defs; do
         if [[ -e $dir/$file || -L $dir/$file ]]; then
             printf '%s\n' "$file"
-            return 0
-        fi
-    done
-    for project_dir in "$dir"/project-defs/*/; do
-        [[ -d $project_dir ]] || continue
-        project_dir=${project_dir%/}
-        [[ ${project_dir##*/} == .* ]] && continue
-        if [[ -e $project_dir/project.toml || -L $project_dir/project.toml ]]; then
-            printf 'project-defs/%s/project.toml\n' "${project_dir##*/}"
             return 0
         fi
     done
@@ -123,7 +114,7 @@ resolve_workspace_root() {
     # Walk up from the current repo; stop at the first current or retired marker.
     dir=$repo
     while [[ -n $dir && $dir != / ]]; do
-        if [[ -f $dir/vasco.config.ts || -f $dir/project-defs/index.ts ]] || retired_marker "$dir" >/dev/null; then
+        if [[ -f $dir/vasco.config.ts ]] || retired_marker "$dir" >/dev/null; then
             printf '%s\n' "$dir"
             return
         fi
@@ -138,20 +129,47 @@ if [[ -n ${workspace_root:-} ]] && retired=$(retired_marker "$workspace_root"); 
     workspace_root=
 fi
 
-if [[ $worktree_kind == primary ]]; then
-    protected=false
-    if [[ -n ${workspace_root:-} ]]; then
-        if [[ $repo == "$workspace_root" ]]; then
-            protected=true
-        elif [[ $repo == "$workspace_root"/projects/* ]]; then
-            relative=${repo#"$workspace_root"/projects/}
-            project=${relative%%/*}
-            [[ -f $workspace_root/project-defs/$project/project.ts ]] && protected=true
+protected=false
+read_only=false
+if [[ -n ${workspace_root:-} ]]; then
+    if [[ $worktree_kind == primary && $repo == "$workspace_root" ]]; then
+        protected=true
+    fi
+    # Optional bounded context probe (no fetch): report compact coverage & edit policy.
+    if command -v vasco >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1 && command -v jq >/dev/null 2>&1; then
+        if ctx_json=$(timeout -k 1s 2s vasco --root "$workspace_root" context --format=json 2>/dev/null); then
+            present_count=$(jq -r '([.projects[] | select(.state == "present")] | length)' <<<"$ctx_json" 2>/dev/null || true)
+            unverifiable_count=$(jq -r '(.coverage.unverifiable | length)' <<<"$ctx_json" 2>/dev/null || true)
+            if [[ -n $present_count && -n $unverifiable_count ]]; then
+                printf -- '- workspace coverage: %s present, %s unverifiable (inspect with vasco context --format=json)\n' \
+                    "$present_count" "$unverifiable_count"
+            fi
+            repo_real=$(readlink -f "$repo" 2>/dev/null || printf '%s' "$repo")
+            matched_access=$(jq -r --arg r "$repo_real" '
+                .projects[]
+                | select(.resolvedPath != null and (.resolvedPath == $r))
+                | .access
+            ' <<<"$ctx_json" 2>/dev/null | head -n 1 || true)
+            if [[ $matched_access == "read-only" ]]; then
+                read_only=true
+            elif [[ $worktree_kind == primary ]]; then
+                matched_edit=$(jq -r --arg r "$repo_real" '
+                    .projects[]
+                    | select(.resolvedPath != null and (.resolvedPath == $r))
+                    | .edit
+                ' <<<"$ctx_json" 2>/dev/null | head -n 1 || true)
+                if [[ $matched_edit == "worktree-required" ]]; then
+                    protected=true
+                fi
+            fi
         fi
     fi
-    if [[ $protected == true ]]; then
-        printf -- '- MUTATION FENCE: this is a stable integration checkout. Keep it available to headless tools; create or resume an isolated task worktree from the freshly fetched default branch before editing, committing, or deploying.\n'
-    fi
+fi
+
+if [[ $read_only == true ]]; then
+    printf -- '- READ-ONLY PROJECT: marked access: "read-only" in .vasco/local.json. Do not edit, build, or create worktrees here.\n'
+elif [[ $protected == true ]]; then
+    printf -- '- MUTATION FENCE: this is a stable integration checkout. Keep it available to headless tools; create or resume an isolated task worktree from the freshly fetched default branch before editing, committing, or deploying.\n'
 fi
 
 # Optional spec hint: bound the probe, suppress failures on older binaries,

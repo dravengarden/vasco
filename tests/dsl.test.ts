@@ -31,6 +31,7 @@ import {
   parseInertTsContract,
   resolveInRepoNoBounce,
   validateClosedObject,
+  validateLocalOverlay,
   validateProject,
   validateWorkspaceConfig,
   verifyRegistryParity,
@@ -129,42 +130,46 @@ describe("vasco/dsl closed-schema, plain-JSON, deepFreeze & JSDoc", () => {
 });
 
 describe("vasco/dsl inert TS parser (zero execution)", () => {
-  const allowed = [
-    { modulePath: "../../schema/vasco-dsl/contracts.ts", helperName: "defineProject" },
-  ];
+  const allowed = [{ modulePath: "./.vasco/dsl/contracts.ts", helperName: "defineWorkspace" }];
 
   test("parses valid declarative TS contract and freezes result", () => {
     const src = `
-import type { Project } from "../../schema/vasco-dsl/contracts.ts";
-import { defineProject } from "../../schema/vasco-dsl/contracts.ts";
+import type { WorkspaceConfig } from "./.vasco/dsl/contracts.ts";
+import { defineWorkspace } from "./.vasco/dsl/contracts.ts";
 
-export const project = defineProject({
-    kind: "external",
-    repo: "git@github.com:dravengarden/vasco.git",
-    defaultBranch: "main",
+export default defineWorkspace({
+  version: 1,
+  name: "sample-ws",
+  runtimes: ["codex"],
+  projects: {
+    vasco: {
+      source: "clone",
+      repo: "git@github.com:dravengarden/vasco.git",
+      defaultBranch: "main",
+      description: "Vasco workspace CLI.",
+    },
+  },
 });
 `;
     const res = parseInertTsContract(src, {
-      file: "project-defs/vasco/project.ts",
+      file: "vasco.config.ts",
       allowedHelpers: allowed,
-      expectedExportName: "project",
     });
     expect(res.ok).toBe(true);
     if (res.ok) {
-      expect(validateProject(res.value, "project-defs/vasco/project.ts")).toEqual([]);
+      expect(validateWorkspaceConfig(res.value, "vasco.config.ts")).toEqual([]);
       expect(Object.isFrozen(res.value)).toBe(true);
     }
   });
 
   test("rejects untrusted helper module path even with matching helper name", () => {
     const src = `
-import { defineProject } from "./evil-helper.ts";
-export const project = defineProject({ kind: "subdir" });
+import { defineWorkspace } from "./evil-helper.ts";
+export default defineWorkspace({ version: 1, name: "x", runtimes: ["codex"], projects: {} });
 `;
     const res = parseInertTsContract(src, {
-      file: "project-defs/x/project.ts",
+      file: "vasco.config.ts",
       allowedHelpers: allowed,
-      expectedExportName: "project",
     });
     expect(res.ok).toBe(false);
     if (!res.ok) {
@@ -179,7 +184,7 @@ export const project = defineProject({ kind: "subdir" });
     ] as const) {
       const allowedHelpers = [
         { helperName, modulePath: "vasco/dsl" },
-        ...["schema/vasco-dsl", "vasco-dsl", "src/dsl"].flatMap((dir) =>
+        ...[".vasco/dsl", "src/dsl"].flatMap((dir) =>
           ["spec-contracts.ts", "index.ts"].map((file) => ({
             helperName,
             modulePath: relative + dir + "/" + file,
@@ -210,32 +215,37 @@ export const project = defineProject({ kind: "subdir" });
         ).toBe(true);
     }
     const single = parseInertTsContract(
-      "export const project = defineProject({ kind: 'subdir' });",
+      "export default defineWorkspace({ version: 1, name: 'x', runtimes: ['codex'], projects: {} });",
       {
-        file: "project.ts",
+        file: "vasco.config.ts",
         allowedHelpers: allowed,
       },
     );
     if (single.ok) throw new Error("Expected missing single-helper diagnostic.");
     expect(single.diagnostics[0]?.fix).toBe(
-      'Add: import { defineProject } from "../../schema/vasco-dsl/contracts.ts";',
+      'Add: import { defineWorkspace } from "./.vasco/dsl/contracts.ts";',
     );
   });
 
   test("rejects @ts-nocheck, @ts-ignore, @ts-expect-error, spreads, duplicate keys, and runtime expressions", () => {
     const cases = [
-      `// @ts-nocheck\nimport { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
-      `/* @ts-ignore */\nimport { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
-      `// @ts-expect-error\nimport { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir" });`,
-      `import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir", ...evil });`,
-      `import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: "subdir", kind: "subdir" });`,
-      `import { defineProject } from "../../schema/vasco-dsl/contracts.ts";\nexport const project = defineProject({ kind: process.env.X });`,
+      `// @ts-nocheck\nimport { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: "x", runtimes: [], projects: {} });`,
+      `/* @ts-ignore */\nimport { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: "x", runtimes: [], projects: {} });`,
+      `// @ts-expect-error\nimport { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: "x", runtimes: [], projects: {} });`,
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, ...evil });`,
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, version: 1 });`,
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ name: process.env.X });`,
+      // Strict escape sequence parity (unknown/octal/malformed hex/unicode escapes)
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: "bad\\a", runtimes: [], projects: {} });`,
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: "bad\\01", runtimes: [], projects: {} });`,
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: "bad\\xZZ", runtimes: [], projects: {} });`,
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: \`bad\\q\`, runtimes: [], projects: {} });`,
+      `import { defineWorkspace } from "./.vasco/dsl/contracts.ts";\nexport default defineWorkspace({ version: 1, name: "bad\\u{123", runtimes: [], projects: {} });`,
     ];
     for (const c of cases) {
       const res = parseInertTsContract(c, {
-        file: "project-defs/bad/project.ts",
+        file: "vasco.config.ts",
         allowedHelpers: allowed,
-        expectedExportName: "project",
       });
       expect(res.ok).toBe(false);
     }
@@ -243,11 +253,111 @@ export const project = defineProject({ kind: "subdir" });
 
   test("validateWorkspaceConfig rejects collision with registered project IDs", () => {
     const errs = validateWorkspaceConfig(
-      { version: 1, name: "vasco", runtimes: ["codex"] },
+      {
+        version: 1,
+        name: "vasco",
+        runtimes: ["codex"],
+        projects: {
+          vasco: { source: "inline", description: "Collides with workspace name." },
+        },
+      },
       "vasco.config.ts",
-      ["matrix", "vasco"],
     );
     expect(errs.some((e) => e.code === "WORKSPACE_NAME_COLLISION")).toBe(true);
+  });
+
+  test("validateWorkspaceConfig enforces reserved paths, case-fold collisions, nesting, and descriptions", () => {
+    const errs = validateWorkspaceConfig(
+      {
+        version: 1,
+        name: "acme",
+        runtimes: ["codex"],
+        projects: {
+          docs: { source: "inline", description: "Reserved governance name." },
+          "app-a": { source: "inline", path: "Apps/Web", description: "Mixed case path." },
+          "app-b": { source: "inline", path: "apps/web", description: "Case-fold collision." },
+          "app-c": { source: "inline", path: "apps/web/sub", description: "Nested path." },
+          empty: { source: "inline", description: "   " },
+        },
+      },
+      "vasco.config.ts",
+    );
+    const codes = new Set(errs.map((e) => e.code));
+    expect(codes.has("RESERVED_PROJECT_PATH")).toBe(true);
+    expect(codes.has("PROJECT_PATH_CASE_COLLISION")).toBe(true);
+    expect(codes.has("PROJECT_PATH_NESTED")).toBe(true);
+    expect(codes.has("INVALID_DESCRIPTION")).toBe(true);
+
+    // Valid inline & clone projects with optional defaultBranch, tags, meta
+    const ok = validateWorkspaceConfig(
+      {
+        version: 1,
+        name: "acme",
+        runtimes: ["codex", "claude"],
+        projects: {
+          app: {
+            source: "clone",
+            repo: "git@github.com:org/app.git",
+            description: "Main application.",
+            tags: ["domain:web"],
+            meta: { tier: 1, public: true },
+          },
+          infra: {
+            source: "inline",
+            description: "Workspace-owned infra.",
+          },
+        },
+      },
+      "vasco.config.ts",
+    );
+    expect(ok).toEqual([]);
+  });
+
+  test("validateLocalOverlay enforces closed schema, selectors, inline path ban, and access enum", () => {
+    const projects = {
+      app: { source: "clone" as const, repo: "git@github.com:org/app.git", description: "App." },
+      infra: { source: "inline" as const, description: "Infra." },
+    };
+    expect(
+      validateLocalOverlay(
+        {
+          version: 1,
+          managedBy: "nix",
+          include: ["app", "tag:domain:web"],
+          exclude: ["tag:role:secondary"],
+          projects: {
+            app: { selected: true, path: "/mnt/pool/app", access: "read-only" },
+          },
+        },
+        ".vasco/local.json",
+        projects,
+      ),
+    ).toEqual([]);
+
+    const bad = validateLocalOverlay(
+      {
+        version: 1,
+        include: ["unknown-proj"],
+        projects: {
+          infra: { path: "/mnt/pool/infra", access: "admin" },
+          ghost: { selected: false },
+        },
+      },
+      ".vasco/local.json",
+      projects,
+    );
+    const codes = new Set(bad.map((d) => d.code));
+    expect(codes.has("UNKNOWN_PROJECT")).toBe(true);
+    expect(codes.has("INLINE_PATH_OVERRIDE_FORBIDDEN")).toBe(true);
+    expect(codes.has("INVALID_ENUM")).toBe(true);
+
+    // Validate project helper directly for inline vs clone
+    expect(
+      validateProject(
+        { source: "inline", description: "Bad inline.", repo: "https://example.invalid/a.git" },
+        "vasco.config.ts",
+      ).some((d) => d.code === "UNKNOWN_KEY"),
+    ).toBe(true);
   });
 });
 
@@ -487,8 +597,8 @@ describe("static SDD contracts (separate from WorkspaceConfig)", () => {
 
   test("new shapes use exactly the same inert helper allowlist and pure literal rules", () => {
     for (const [helperName, modulePath, value] of [
-      ["defineSpecConfig", "../schema/vasco-dsl/spec-contracts.ts", config],
-      ["defineSpecChange", "../../../schema/vasco-dsl/spec-contracts.ts", meta],
+      ["defineSpecConfig", "../.vasco/dsl/spec-contracts.ts", config],
+      ["defineSpecChange", "../../../.vasco/dsl/spec-contracts.ts", meta],
     ] as const) {
       const prefix = `import { ${helperName} } from "${modulePath}";\nexport default ${helperName}(`;
       const allowedHelpers = [{ helperName, modulePath }];

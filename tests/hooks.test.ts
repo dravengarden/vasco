@@ -67,19 +67,42 @@ describe("Vasco PreToolUse TypeScript hooks", () => {
   test("protects registered checkouts using the public workspace config or root", () => {
     const root = mkdtempSync(join(tmpdir(), "vasco-hook-workspace-"));
     const workspace = join(root, "workspace");
-    const project = join(workspace, "projects", "core");
-    const defs = join(workspace, "project-defs", "core");
+    const project = join(workspace, "core");
+    const externalPool = join(root, "pool", "ext-ro");
     const config = join(root, "config.json");
     const env = process.env as Record<string, string | undefined>;
     const previousConfig = env["VASCO_CONFIG"];
     const previousRoot = env["VASCO_ROOT"];
     try {
       mkdirSync(project, { recursive: true });
-      mkdirSync(defs, { recursive: true });
-      writeFileSync(join(workspace, "vasco.config.ts"), "// workspace marker\n");
-      writeFileSync(join(defs, "project.ts"), "// registration marker\n");
+      mkdirSync(externalPool, { recursive: true });
+      mkdirSync(join(workspace, ".vasco"), { recursive: true });
+      writeFileSync(
+        join(workspace, "vasco.config.ts"),
+        `import { defineWorkspace } from "vasco/dsl";
+export default defineWorkspace({
+  version: 1,
+  name: "sample-ws",
+  runtimes: ["codex"],
+  projects: {
+    core: { source: "clone", repo: "https://example.invalid/org/core.git", description: "Core repo." },
+    readonly: { source: "clone", repo: "https://example.invalid/org/ro.git", description: "Read-only repo." },
+  },
+});
+`,
+      );
+      writeFileSync(
+        join(workspace, ".vasco", "local.json"),
+        JSON.stringify({
+          version: 1,
+          projects: {
+            readonly: { path: externalPool, access: "read-only" },
+          },
+        }),
+      );
       writeFileSync(config, JSON.stringify({ paths: { root: workspace } }));
       expect(Bun.spawnSync(["git", "init", project]).exitCode).toBe(0);
+      expect(Bun.spawnSync(["git", "init", externalPool]).exitCode).toBe(0);
 
       const edit = (path: string) =>
         evaluatePreToolUsePayload({
@@ -90,10 +113,12 @@ describe("Vasco PreToolUse TypeScript hooks", () => {
       env["VASCO_CONFIG"] = config;
       delete env["VASCO_ROOT"];
       expect(edit(join(project, "src.ts")) ?? "").toContain("stable integration checkout");
+      expect(edit(join(externalPool, "doc.md")) ?? "").toContain("read-only");
       expect(edit(join(root, "outside.txt"))).toBe(null);
       env["VASCO_CONFIG"] = join(root, "missing-config.json");
       env["VASCO_ROOT"] = workspace;
       expect(edit(join(project, "src.ts")) ?? "").toContain("stable integration checkout");
+      expect(edit(join(externalPool, "doc.md")) ?? "").toContain("read-only");
       expect(edit(join(root, "outside.txt"))).toBe(null);
       expect(
         evaluatePreToolUsePayload({
@@ -102,6 +127,10 @@ describe("Vasco PreToolUse TypeScript hooks", () => {
           tool_input: { command: "git status" },
         }),
       ).toBe(null);
+
+      // Retired project-defs/ fails closed immediately.
+      mkdirSync(join(workspace, "project-defs"), { recursive: true });
+      expect(edit(join(project, "src.ts")) ?? "").toContain("RETIRED_SELECTOR");
     } finally {
       if (previousConfig === undefined) delete env["VASCO_CONFIG"];
       else env["VASCO_CONFIG"] = previousConfig;
