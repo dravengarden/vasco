@@ -356,6 +356,42 @@ export async function inspectSpecRange(
   };
 }
 
+/**
+ * Collect verified closure area metadata from explicit Vasco-Closed trailers in
+ * a range without enforcing the legacy per-commit write barrier. Invalid or
+ * squashed trailers simply contribute no closure evidence rather than failing
+ * Squash & Merge branches.
+ */
+export async function collectRangeClosedChanges(
+  root: string,
+  baseRef: string,
+  tipRef: string,
+): Promise<readonly Pick<ChangePackage["meta"], "areas" | "targets">[]> {
+  try {
+    const [base, tip] = await Promise.all([
+      resolveCommit(root, baseRef),
+      resolveCommit(root, tipRef),
+    ]);
+    const list = await gitText(root, ["rev-list", `${base}..${tip}`, "--"]);
+    const closedChanges: Pick<ChangePackage["meta"], "areas" | "targets">[] = [];
+    for (const commit of list.trim().split("\n").filter(Boolean)) {
+      const trailers = await readSpecTrailers(root, commit);
+      for (const id of trailers["Vasco-Closed"]) {
+        const result = await verifyClosedArchive(root, commit, id);
+        if (result.archive !== undefined && !hasDiagnosticErrors(result.diagnostics)) {
+          closedChanges.push({
+            areas: result.archive.change.meta.areas,
+            targets: result.archive.change.meta.targets,
+          });
+        }
+      }
+    }
+    return closedChanges;
+  } catch {
+    return [];
+  }
+}
+
 /** Keep the historical barrier's public result independent of area coverage. */
 export async function checkDiff(root: string, range: string): Promise<CheckDiffResult> {
   return (await inspectSpecRange(root, range)).writeBarrier;

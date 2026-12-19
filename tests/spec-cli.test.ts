@@ -18,6 +18,8 @@ import {
   type SpecBundle,
   type CloseSpecResult,
   type ClosePreview,
+  type DropSpecResult,
+  type SpecDiffResult,
 } from "../src/spec/index.ts";
 
 const entry = resolve("src/main.ts");
@@ -1217,6 +1219,141 @@ test("close dry run separates destination links renamed anchors and bloat from b
     ).toBe(true);
     expect(preview.resulting.some((d) => d.file === "README.md")).toBe(true);
     expect(preview.resulting.some((d) => d.code === "MISSING_TEST_ANCHOR")).toBe(false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("spec drop CLI removes active packages without approval, emits Vasco-Dropped, and reports inbound refs", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-drop-cli-"));
+  try {
+    initRepo(root);
+    write(root, "specs/domains/core.md", "# Core\n\n### req-a1b2c3: Base rule\nRule.\n");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Seed specs");
+
+    const a = JSON.parse(
+      ok(root, "new", "abandon-me", "--kind=feature", "--target=specs/domains/core.md", "--json"),
+    ) as ChangePackage;
+    const b = JSON.parse(
+      ok(
+        root,
+        "new",
+        "referencing-change",
+        "--kind=feature",
+        "--target=specs/domains/core.md",
+        `--ref=${a.meta.id}`,
+        "--json",
+      ),
+    ) as ChangePackage;
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Commit drafts");
+
+    expect(invoke(root, ["spec", "drop"]).code).toBe(2);
+    expect(invoke(root, ["spec", "drop", "chg-zzzzzz", "--json"]).code).toBe(1);
+
+    const dropped = JSON.parse(
+      ok(root, "drop", a.meta.id, "--reason=No longer needed", "--json"),
+    ) as DropSpecResult;
+    expect(dropped.id).toBe(a.meta.id);
+    expect(dropped.trailer).toBe(`Vasco-Dropped: ${a.meta.id}`);
+    expect(dropped.reason).toBe("No longer needed");
+    expect(dropped.inboundRefs).toEqual([b.meta.id]);
+    expect(dropped.removedPaths).toEqual([a.markdownPath, a.metadataPath]);
+
+    git(root, "commit", "-m", "Drop proposal", "-m", dropped.trailer);
+    const checked = invoke(root, ["spec", "check", "--json"]);
+    expect(checked.code).toBe(1);
+    const payload = JSON.parse(checked.out) as { diagnostics: { code: string }[] };
+    expect(payload.diagnostics.map((d) => d.code)).toContain("DROPPED_SPEC_REF");
+
+    // Table output works for untracked draft drop too.
+    const human = ok(root, "drop", b.meta.id);
+    expect(human).toContain(`Vasco-Dropped: ${b.meta.id}`);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("spec diff and range-native spec check CLI report requirement deltas, co-mutation flags, and pass on Squash & Merge", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-diff-cli-"));
+  try {
+    initRepo(root);
+    writeConfig(root, {
+      version: 1,
+      areas: {
+        core: { paths: ["src/**"], specs: ["specs/domains/core.md"], requireSpec: true },
+      },
+    });
+    write(root, "src/a.ts", "export const a = 1;\n");
+    write(root, "src/b.ts", "export const b = 2;\n");
+    write(root, "tests/core.test.ts", `test("core behavior", () => {});\n`);
+    write(
+      root,
+      "specs/domains/core.md",
+      [
+        "# Core",
+        "",
+        "### req-a1b2c3: Core behavior",
+        "Initial rule.",
+        "",
+        "- Verified-by: `test:tests/core.test.ts::core behavior`",
+        "",
+      ].join("\n"),
+    );
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Initial baseline");
+    const base = git(root, "rev-parse", "HEAD");
+
+    // Missing required --base is usage exit 2.
+    expect(invoke(root, ["spec", "diff"]).code).toBe(2);
+
+    // Feature branch edits code + Living Spec directly without any chg-* or trailer, then squash merges.
+    git(root, "checkout", "-b", "feat/direct-contract");
+    write(root, "src/a.ts", "export const a = 10;\n");
+    write(root, "src/b.ts", "export const b = 20;\n");
+    write(
+      root,
+      "specs/domains/core.md",
+      [
+        "# Core",
+        "",
+        "### req-a1b2c3: Core behavior",
+        "Updated rule.",
+        "",
+        "- Verified-by: `test:tests/core.test.ts::core behavior`",
+        "",
+      ].join("\n"),
+    );
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Update behavior and Living Spec");
+    git(root, "checkout", "main");
+    git(root, "merge", "--squash", "feat/direct-contract");
+    git(root, "commit", "-m", "Squash merge direct contract update");
+
+    const diffJson = JSON.parse(ok(root, "diff", `--base=${base}`, "--json")) as SpecDiffResult;
+    expect(diffJson.ok).toBe(true);
+    expect(diffJson.contractDigest).toMatch(/^sha256:[0-9a-f]{64}$/);
+    expect(diffJson.summary).toEqual({
+      added: 0,
+      modified: 1,
+      removed: 0,
+      anchorOnly: 0,
+      moved: 0,
+      reviewFlags: 1,
+    });
+    expect(diffJson.reviewFlags.map((f) => f.code)).toEqual([
+      "CONTRACT_CHANGED_WITHOUT_TEST_CHANGE",
+    ]);
+
+    const diffTable = ok(root, "diff", `--base=${base}`);
+    expect(diffTable).toContain("CONTRACT_CHANGED_WITHOUT_TEST_CHANGE");
+    expect(diffTable).toContain("req-a1b2c3");
+
+    // Range-native spec check --base passes strictly on the squashed commit!
+    const checked = invoke(root, ["spec", "check", `--base=${base}`, "--strict", "--json"]);
+    expect(checked.code).toBe(0);
+    expect((JSON.parse(checked.out) as { diagnostics: unknown[] }).diagnostics).toEqual([]);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

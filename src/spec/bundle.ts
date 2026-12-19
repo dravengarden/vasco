@@ -25,6 +25,7 @@ import { anchorFileHint, isAnchorSource } from "./anchors.ts";
 import { fileIssue, readRepoText, readSpecFiles, repoEntry, type SpecFiles } from "./filesystem.ts";
 import {
   closedChangeTrailers,
+  droppedChangeTrailers,
   gitMarkdownBlob,
   gitSourcePaths,
   headCommit,
@@ -248,7 +249,11 @@ async function resolveWorkspaceRefs(
   const workspace = explicit ?? (refs.length ? await referenceWorkspace(root) : undefined);
   const peers = new Map<
     string,
-    { index: SpecIndex; history: Awaited<ReturnType<typeof closedChangeTrailers>> }
+    {
+      index: SpecIndex;
+      history: Awaited<ReturnType<typeof closedChangeTrailers>>;
+      dropped: Awaited<ReturnType<typeof droppedChangeTrailers>>;
+    }
   >();
   for (const ref of refs) {
     if (!workspace) {
@@ -287,14 +292,16 @@ async function resolveWorkspaceRefs(
         peer = {
           index: parsed.index,
           history: head === undefined ? [] : await closedChangeTrailers(project, head),
+          dropped: head === undefined ? [] : await droppedChangeTrailers(project, head),
         };
         peers.set(project, peer);
       }
       if (id.startsWith("chg-")) {
         const active = peer.index.changes.filter((change) => change.meta.id === id);
         const closed = peer.history.filter((entry) => entry.id === id);
-        if (active.length + closed.length > 1)
-          throw new Error(`Conflicting active or closed evidence for ${ref}.`);
+        const dropped = peer.dropped.filter((entry) => entry.id === id);
+        if (active.length + closed.length + dropped.length > 1)
+          throw new Error(`Conflicting active, closed, or dropped evidence for ${ref}.`);
         if (active[0])
           observations.set(ref, { ref, state: "active", changeState: active[0].state });
         else if (closed[0]) {
@@ -307,6 +314,12 @@ async function resolveWorkspaceRefs(
             ref,
             state: "closed",
             closingCommit: result.archive.closingCommit,
+          });
+        } else if (dropped[0]) {
+          observations.set(ref, {
+            ref,
+            state: "dropped",
+            droppingCommit: dropped[0].commit,
           });
         } else observations.set(ref, { ref, state: "missing" });
       } else {
@@ -351,6 +364,7 @@ export async function loadSpecBundle(
   let tree: GitTree = new Map();
   let headFiles: Record<string, string> | undefined;
   let closed: readonly string[] = [];
+  let dropped: readonly string[] = [];
   let touchedPaths: readonly string[] | undefined;
   let blobOids: Record<string, string> | undefined;
   const workspaceRefs = options.workspaceRefs;
@@ -362,6 +376,7 @@ export async function loadSpecBundle(
     if (head !== undefined) {
       tree = await readTree(realRoot, head);
       closed = (await closedChangeTrailers(realRoot, head)).map((entry) => entry.id);
+      dropped = (await droppedChangeTrailers(realRoot, head)).map((entry) => entry.id);
     }
     headFiles = await loadHeadFiles(realRoot, tree, source, diagnostics);
     await loadAnchorSources(
@@ -394,6 +409,7 @@ export async function loadSpecBundle(
     files: source.files,
     ...(headFiles !== undefined ? { headFiles } : {}),
     closedChanges: closed,
+    ...(dropped.length > 0 ? { droppedChanges: dropped } : {}),
     ...(workspaceRefs !== undefined ? { workspaceRefs } : {}),
     ...(options.checkTargets !== undefined ? { checkTargets: options.checkTargets } : {}),
     ...(blobOids !== undefined ? { blobOids } : {}),

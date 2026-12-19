@@ -13,6 +13,7 @@ import type {
 } from "./model.ts";
 import { normalizeSpecMarkdown } from "./digest.ts";
 import { validateAnchors } from "./anchors.ts";
+import { markdownLines } from "./markdown.ts";
 import { isLivingSpecPath, matchSpecGlob, pathWithin, SPEC_CONFIG_PATH } from "./paths.ts";
 
 export type RequirementsById = ReadonlyMap<string, readonly Requirement[]>;
@@ -160,12 +161,27 @@ function validateRefs(
   index: SpecIndex,
   bundle: SpecBundle,
   closed: ReadonlySet<string>,
+  dropped: ReadonlySet<string>,
   refs?: ReferenceEvidence,
 ): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   for (const [i, ref] of (change.meta.refs ?? []).entries()) {
     const parts = ref.split(":");
-    if (parts.length === 1 && localRefExists(ref, index, closed)) continue;
+    if (parts.length === 1) {
+      if (localRefExists(ref, index, closed)) continue;
+      if (dropped.has(ref)) {
+        diagnostics.push(
+          createDiagnostic({
+            code: "DROPPED_SPEC_REF",
+            file: change.metadataPath,
+            field: `refs[${i}]`,
+            message: `Reference ${ref} points to a dropped change package (not delivered).`,
+            fix: "Remove the dropped reference or replace it with a superseding change or ADR.",
+          }),
+        );
+        continue;
+      }
+    }
     const project = parts[0] ?? "";
     const observation = refs?.observations.get(ref);
     if (observation !== undefined) {
@@ -175,6 +191,18 @@ function validateRefs(
         observation.state === "resolved_adr"
       )
         continue;
+      if (observation.state === "dropped") {
+        diagnostics.push(
+          createDiagnostic({
+            code: "DROPPED_SPEC_REF",
+            file: change.metadataPath,
+            field: `refs[${i}]`,
+            message: `Cross-repo reference ${ref} was dropped at ${observation.droppingCommit} (not delivered).`,
+            fix: "Remove the dropped reference or replace it with a superseding change or ADR.",
+          }),
+        );
+        continue;
+      }
       if (observation.state === "unavailable_locally") {
         diagnostics.push(
           createDiagnostic({
@@ -315,25 +343,78 @@ function overlapWarnings(changes: readonly ChangePackage[]): Diagnostic[] {
   return diagnostics;
 }
 
+/** Canonical normative text of a requirement block excluding Verified-by anchor lines. */
+export function normativeRequirementText(requirement: Requirement): string {
+  const anchorLines = new Set(requirement.anchors.map((anchor) => anchor.line));
+  const kept = markdownLines(requirement.markdown).filter(
+    (_, offset) => !anchorLines.has(requirement.line + offset),
+  );
+  return normalizeSpecMarkdown(kept.join("\n"));
+}
+
+function normativelyChangedLivingSpecPaths(
+  livingSpecs: readonly LivingSpec[],
+  headSpecs: readonly LivingSpec[],
+): ReadonlySet<string> {
+  const headByPath = new Map(headSpecs.map((spec) => [spec.path, spec]));
+  const changed = new Set<string>();
+  for (const spec of livingSpecs) {
+    const prior = headByPath.get(spec.path);
+    if (prior === undefined) {
+      if (spec.requirements.length > 0) changed.add(spec.path);
+      continue;
+    }
+    const priorMap = new Map(
+      prior.requirements.map((req) => [req.id, normativeRequirementText(req)]),
+    );
+    const currMap = new Map(
+      spec.requirements.map((req) => [req.id, normativeRequirementText(req)]),
+    );
+    if (priorMap.size !== currMap.size) {
+      changed.add(spec.path);
+      continue;
+    }
+    for (const [id, text] of currMap) {
+      if (priorMap.get(id) !== text) {
+        changed.add(spec.path);
+        break;
+      }
+    }
+  }
+  return changed;
+}
+
 function requiredAreaWarnings(
   index: SpecIndex,
+  headSpecs: readonly LivingSpec[],
+  hasHead: boolean,
   touched: readonly string[],
   rangeEvidence?: RangeAreaEvidence,
 ): readonly Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
+  const localNormativeChanges = hasHead
+    ? normativelyChangedLivingSpecPaths(index.livingSpecs, headSpecs)
+    : new Set<string>();
   for (const [name, area] of Object.entries(index.config.areas ?? {})) {
     if (area.requireSpec !== true) continue;
     const sources = new Set(
       touched.filter((path) => area.paths.some((glob) => matchSpecGlob(path, glob))),
     );
+    if (sources.size < 2) continue;
     const matchesSpec = (path: string) => area.specs.some((prefix) => pathWithin(path, prefix));
-    const contracts = touched.filter((path) => path !== "specs/README.md" && matchesSpec(path));
-    if (sources.size < 2 && contracts.length === 0) continue;
-    const paths = [...new Set([...sources, ...contracts])].toSorted();
+    const paths = [...sources].toSorted();
     const matchesChange = (meta: RangeAreaEvidence["closedChanges"][number]) =>
       meta.areas.includes(name) || meta.targets.some(matchesSpec);
+    const touchedMatchingChange = index.changes.some(
+      (change) =>
+        matchesChange(change.meta) && touched.some((path) => pathWithin(path, change.dir)),
+    );
+    const changedLivingSpec =
+      (rangeEvidence?.changedSpecPaths?.some(matchesSpec) ?? false) ||
+      [...localNormativeChanges].some(matchesSpec);
     if (
-      index.changes.some((change) => matchesChange(change.meta)) ||
+      changedLivingSpec ||
+      touchedMatchingChange ||
       rangeEvidence?.closedChanges.some(matchesChange) ||
       rangeEvidence?.syncedSpecPaths.some(matchesSpec)
     )
@@ -345,7 +426,7 @@ function requiredAreaWarnings(
         file: "specs/vasco-spec.ts",
         field: `areas.${name}.requireSpec`,
         message: `Area ${name} has no matching spec change for ${paths.join(", ")}.`,
-        fix: "Create a matching change package or use Tier 1 Vasco-Sync: req-ab12cd with an ID in the area spec changed in that commit. Anchor-only Vasco-Editorial: refresh anchors clears only the barrier. check-diff reads trailers. spec check inspects the working tree. Add --base=<ref> for range evidence.",
+        fix: "Update the area's Living Spec directly on this branch (or touch a matching change package), then verify with vasco spec diff --base=<ref> and vasco spec check --base=<ref>.",
       }),
     );
   }
@@ -394,14 +475,15 @@ export function validateSpecIndex(
   const additions = new Map<string, DeltaClaim>();
   const edits = new Map<string, DeltaClaim>();
   const closed = new Set(bundle.closedChanges ?? []);
+  const dropped = new Set(bundle.droppedChanges ?? []);
   for (const change of index.changes) {
-    if (changes.has(change.meta.id) || closed.has(change.meta.id)) {
+    if (changes.has(change.meta.id) || closed.has(change.meta.id) || dropped.has(change.meta.id)) {
       diagnostics.push(
         createDiagnostic({
           code: "DUPLICATE_CHANGE_ID",
           file: change.metadataPath,
-          message: `Change ID ${change.meta.id} is already used in the active tree or closed history.`,
-          fix: "Mint a unique change ID; do not reuse archived IDs.",
+          message: `Change ID ${change.meta.id} is already used in the active tree, closed history, or dropped history.`,
+          fix: "Mint a unique change ID; do not reuse archived or dropped IDs.",
         }),
       );
     }
@@ -418,7 +500,7 @@ export function validateSpecIndex(
           }),
         );
     }
-    diagnostics.push(...validateRefs(change, index, bundle, closed, refs));
+    diagnostics.push(...validateRefs(change, index, bundle, closed, dropped, refs));
     if (
       bundle.now !== undefined &&
       Date.parse(bundle.now) - Date.parse(change.meta.created) > 30 * 86_400_000
@@ -463,7 +545,13 @@ export function validateSpecIndex(
   diagnostics.push(
     ...overlapWarnings(index.changes),
     ...missingAreaSpecWarnings(index),
-    ...requiredAreaWarnings(index, bundle.touchedPaths ?? [], rangeEvidence),
+    ...requiredAreaWarnings(
+      index,
+      headSpecs,
+      bundle.headFiles !== undefined,
+      bundle.touchedPaths ?? [],
+      rangeEvidence,
+    ),
   );
   const anchors = validateAnchors(
     [

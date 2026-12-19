@@ -16,41 +16,41 @@ Follow `paths.conventions` / `exemplars.md`; if paths are absent, never scan arb
 
 ## Triage before editing
 
-- **Tier 1 — trivial or existing-contract fix:** fix directly, add regression
-  verification and update affected living requirements with a
-  `Vasco-Sync: req-<id>` commit trailer. For anchor-only additions
-  (`Verified-by:`), use `Vasco-Editorial: <reason>`.
-- **Tier 2 — scoped change:** create a package under
-  `specs/changes/chg-<id>-<slug>/` with English `spec.md` and static
-  `spec.ts`. Obtain user approval, commit the approval checkpoint,
-  implement and verify, then run `vasco spec close`.
-- **Tier 3 — cross-module architecture:** use an architecture change package
-  covering boundaries, alternatives, invariants, migration and compatibility;
-  request design review before approval and implementation.
+- **Default (Living-Spec-First / Branch-Native):** for routine changes, fixes,
+  and single-PR features, edit the owning Living Spec directly on your branch
+  alongside code and tests. Inspect the net contract delta and co-mutation
+  flags with `vasco spec diff --base=<ref>` and validate with
+  `vasco spec check --base=<ref> --strict` (fully compatible with Squash & Merge;
+  no `chg-*` package or per-commit trailers required).
+- **Optional proposal package (multi-PR / cross-repo architecture):** when
+  pre-code design alignment or multi-repo umbrella coordination is genuinely
+  needed, create a package under `specs/changes/chg-<id>-<slug>/`. Drop
+  abandoned or superseded packages cleanly with `vasco spec drop <chg-id>`.
 
 No blocking edit hooks: triage is a workflow decision, not an edit lock.
-Use living specs for durable requirements and change packages only for
-in-flight changes.
+Use living specs as the single current contract; avoid letting open change
+packages accumulate on the default branch.
 
 ## Choose the workflow
 
-| Work | Action and commit evidence |
+| Work | Action and verification |
 |---|---|
-| Existing-contract fix | Tier 1. Add a regression test. When syncing wording, commit the changed Living Spec with `Vasco-Sync: req-ab12cd` using the actual ID. |
-| Anchor-only edit | Verify the test and use `Vasco-Editorial: refresh anchors`. |
-| Migration of existing behavior | Follow spec-migrate. For reviewed, unchanged meaning use `Vasco-Editorial: Initial Living Spec adoption`. Separate any behavior change. |
-| New behavior | Tier 2. Draft, obtain digest approval, commit the checkpoint, verify, close and commit the emitted trailer. |
-| Architecture change | Tier 3. Review the design and migration in an architecture package before approval and implementation. |
+| Routine feature / contract update / bug fix | Update code, tests, and the owning Living Spec directly on the branch. Run `vasco spec diff --base=origin/main` and `vasco spec check --base=origin/main --strict`. |
+| Anchor-only edit | Verify the test, update `Verified-by:`, and check `vasco spec diff --base=origin/main` (contract digest stays unchanged). |
+| Migration of existing behavior | Follow `spec-migrate`. Separate behavior changes from initial Living Spec adoption. |
+| Cross-repo umbrella / heavy pre-code RFC | Optionally create `specs/changes/chg-<id>-<slug>/`; close with `vasco spec close` when delivered or exit cleanly with `vasco spec drop <chg-id> --reason=...` if abandoned. |
 
-Put all trailers together in the final paragraph after a blank line.
-`vasco spec check` inspects the working tree. Two touched source paths or a
-registered contract edit in a required area can warn without a matching
-active package. `vasco spec check-diff origin/main..HEAD` checks committed
-trailers and archives. `vasco spec check --base=origin/main` also considers
-area coverage from verified closures or a Sync ID in a surviving area spec
-changed in that same commit. Editorial satisfies the write barrier only.
-A source-only Sync cannot cover an area. Review each warning before enabling
-`--strict` and use the actual branch base.
+`vasco spec diff --base=origin/main` computes `ADDED`/`MODIFIED`/`REMOVED`
+requirement deltas from `merge-base(base, HEAD)` to the working tree, an
+anchor-invariant `contractDigest`, and bidirectional co-mutation review flags
+(`CONTRACT_CHANGED_WITHOUT_TEST_CHANGE`,
+`ANCHORED_TEST_CHANGED_WITHOUT_CONTRACT_CHANGE`, `ANCHOR_DOWNGRADED_TO_MANUAL`,
+`CONTRACT_REMOVED`). `vasco spec check --base=origin/main --strict` validates
+the net range (Squash & Merge safe): two or more touched source files in a
+`requireSpec` area are satisfied by a real normative Living Spec change in the
+range or a touched matching change package — never by an untouched stale
+`chg-*` package. Legacy per-commit trailer verification remains available via
+`vasco spec check-diff <base>..HEAD` when explicitly needed.
 
 ## Place deltas before close
 
@@ -159,9 +159,11 @@ rather than waiting for a separate trigger:
 | `approve <chg-id> --digest=<user-approved-digest>` | Record explicit approval |
 | `amend <chg-id> --reason=<why>` | Record amendment intent |
 | `close <chg-id> [--dry-run] [--apply]` | Preview or apply deltas, validate checkpoint, remove package |
+| `drop <chg-id> [--reason=<why>]` | Abandon or exit any active change package without approval (`Vasco-Dropped:`) |
+| `diff --base=<ref> [--json]` | Range-native requirement diff, anchor-invariant digest, and co-mutation review flags |
 | `history <chg-id>` | Retrieve closed package from Git |
-| `check [--json --diagnostics-only]` | Validate specs, baselines and anchors |
-| `check-diff <base>..HEAD` | Verify commit trailers and write barrier |
+| `check [--base=<ref>] [--json --diagnostics-only]` | Validate specs, anchors, and range-native area coverage |
+| `check-diff <base>..HEAD` | Legacy per-commit trailer and write-barrier audit |
 | `audit [--json --summary]` | Inspect stale changes, headroom and verification gaps |
 
 Use `vasco spec --help` for exact flags.

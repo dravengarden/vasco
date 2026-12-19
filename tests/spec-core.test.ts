@@ -35,6 +35,8 @@ import {
   checkDiff,
   checkSpecs,
   closeSpec,
+  diffSpecs,
+  dropSpec,
   previewClose,
   computeDigest,
   context,
@@ -53,6 +55,7 @@ import {
   parseSpecConfig,
   query,
   renderSpecChange,
+  specDiff,
   specHistory,
   specStatus,
   verifyClosedArchive,
@@ -1559,7 +1562,6 @@ const RELATED_TARGET = "specs/domains/related.md";
 const RELATED_REQ = "req-234567";
 const UI_TARGET = "specs/ui/display.md";
 const UI_REQ = "req-345678";
-const UNKNOWN_REQ = "req-999999";
 
 function seedRequiredAreas(root: string): string {
   write(
@@ -1606,7 +1608,9 @@ describe("required area coverage in live Git ranges", () => {
       const checkpoint = commit(root, "Approved checkpoint");
       touchAreaSources(root, "domains");
       touchAreaSources(root, "ui");
-      expect((await checkSpecs(root, { strict: true, now: CREATED })).diagnostics).toEqual([]);
+      expect((await checkSpecs(root, { base, strict: true, now: CREATED })).diagnostics).toEqual(
+        [],
+      );
 
       const closed = await closeSpec(root, ID, { apply: true, now: CREATED });
       expect(closed.checkpointCommit).toBe(checkpoint);
@@ -1619,7 +1623,7 @@ describe("required area coverage in live Git ranges", () => {
       expect(checked.index.changes).toEqual([]);
       expect(checked.ok).toBe(true);
       expect(checked.diagnostics).toEqual([]);
-      expect(checked.writeBarrier?.ok).toBe(true);
+      expect(checked.rangeDiff?.ok).toBe(true);
 
       // A historical closure is not coverage when omitted from the range.
       touchAreaSources(root, "domains", "later");
@@ -1633,38 +1637,22 @@ describe("required area coverage in live Git ranges", () => {
       const warning = outside.diagnostics.find((d) => d.code === "SPEC_AREA_REQUIRES_CHANGE");
       for (const path of ["domains", "src/domains/a.ts", "src/domains/b.ts"])
         expect(warning?.message).toContain(path);
-      for (const hint of [
-        "change package",
-        "Vasco-Sync",
-        "Vasco-Editorial",
-        "check-diff",
-        "working tree",
-        "--base",
-      ])
+      for (const hint of ["Living Spec", "change package", "spec diff --base", "spec check --base"])
         expect(warning?.fix).toContain(hint);
-      expect(outside.writeBarrier?.ok).toBe(true);
+      expect(outside.rangeDiff?.ok).toBe(true);
 
       touchAreaSources(root, "infra");
       commit(root, "Uncovered infrastructure changes");
       const isolated = await checkSpecs(root, { base, strict: true, now: CREATED });
       expect(isolated.ok).toBe(false);
       expect(uncoveredAreas(isolated)).toEqual(["areas.infra.requireSpec"]);
-      expect(isolated.writeBarrier?.ok).toBe(true);
+      expect(isolated.rangeDiff?.ok).toBe(true);
     });
   });
 
   test("missing and invalid closure archives cannot cover required areas", async () => {
     await withRepo(async (root) => {
-      const base = seedRequiredAreas(root);
-      write(root, TARGET, INTEGRATED);
-      touchAreaSources(root, "domains");
-      commit(root, "Missing archive", `Vasco-Closed: ${ID}`);
-      const missing = await checkSpecs(root, { base, now: CREATED });
-      expect(missing.ok).toBe(false);
-      expect(uncoveredAreas(missing)).toEqual(["areas.domains.requireSpec"]);
-      expect(codes(missing)).toContain("CLOSURE_ARCHIVE_MISSING");
-      expect(codes(missing)).toContain("SPEC_WRITE_BARRIER");
-
+      seedRequiredAreas(root);
       const draft = await newSpec(root, "stale-archive", {
         kind: "other",
         areas: ["domains"],
@@ -1675,195 +1663,398 @@ describe("required area coverage in live Git ranges", () => {
       write(root, draft.markdownPath, approved.text + "\nUnapproved content.\n");
       const checkpoint = commit(root, "Amended checkpoint");
       git(root, "rm", "-r", draft.dir);
-      write(root, TARGET, OLD);
+      // Living Spec itself has no net normative change relative to checkpoint.
       touchAreaSources(root, "domains", "later");
       const closing = commit(root, "Delete invalid archive", `Vasco-Closed: ${draft.meta.id}`);
       // A returned archive alone is insufficient: its approval is invalid.
       const archive = await verifyClosedArchive(root, closing, draft.meta.id);
       expect(archive.archive).not.toBe(undefined);
       expect(codes(archive)).toContain("CLOSURE_APPROVAL_INVALID");
-      const invalid = await checkSpecs(root, { base: checkpoint, now: CREATED });
+      // Explicit legacy checkDiff rejects the invalid archive and write barrier.
+      const barrier = await checkDiff(root, `${checkpoint}..HEAD`);
+      expect(barrier.ok).toBe(false);
+      expect(codes(barrier)).toContain("CLOSURE_APPROVAL_INVALID");
+      // Range-native checkSpecs does not grant area coverage from the invalid archive.
+      const invalid = await checkSpecs(root, { base: checkpoint, strict: true, now: CREATED });
       expect(invalid.index.changes).toEqual([]);
       expect(invalid.ok).toBe(false);
       expect(uncoveredAreas(invalid)).toEqual(["areas.domains.requireSpec"]);
-      expect(codes(invalid)).toContain("CLOSURE_APPROVAL_INVALID");
-      expect(codes(invalid)).toContain("SPEC_WRITE_BARRIER");
-      expect(invalid.writeBarrier?.ok).toBe(false);
+      expect(invalid.rangeDiff?.changedSpecPaths).toEqual([]);
     });
   });
 
-  test("same-commit syncs cover modified and added specs but not unrelated areas or later ranges", async () => {
+  test("direct Living Spec edits and Squash & Merge branches cover required areas without trailers", async () => {
     await withRepo(async (root) => {
       const base = seedRequiredAreas(root);
+      git(root, "checkout", "-b", "feat/branch-native");
       write(root, TARGET, INTEGRATED);
       touchAreaSources(root, "domains");
-      // A valid list only needs one ID in a changed Living Spec.
-      const sync = commit(root, "Sync contract and source", `Vasco-Sync: ${UNKNOWN_REQ}, ${REQ}`);
-      expect((await checkSpecs(root, { base, strict: true, now: CREATED })).diagnostics).toEqual(
-        [],
-      );
-      // A newly added registered Living Spec can itself supply sync evidence.
-      const newTarget = "specs/domains/added.md";
-      write(root, newTarget, `# Added\n\n### ${UNKNOWN_REQ}: New behavior\nContract.\n`);
-      const added = commit(root, "Add contract by sync", `Vasco-Sync: ${UNKNOWN_REQ}`);
-      const addedCheck = await checkSpecs(root, { base: sync, strict: true, now: CREATED });
-      expect(addedCheck.ok).toBe(true);
-      expect(addedCheck.diagnostics).toEqual([]);
+      commit(root, "Update domains code and Living Spec directly (no trailer)");
 
+      // Range-native check passes with zero trailers and zero chg-* directories.
+      const branchCheck = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(branchCheck.ok).toBe(true);
+      expect(branchCheck.diagnostics).toEqual([]);
+      expect(branchCheck.rangeDiff?.changedSpecPaths).toEqual([TARGET]);
+
+      // Uncovered sibling area still warns.
       touchAreaSources(root, "ui");
-      commit(root, "Uncovered UI sources");
-      const unrelated = await checkSpecs(root, { base, strict: true, now: CREATED });
-      expect(unrelated.ok).toBe(false);
-      expect(uncoveredAreas(unrelated)).toEqual(["areas.ui.requireSpec"]);
-      expect(unrelated.writeBarrier?.ok).toBe(true);
+      commit(root, "Uncovered UI edits");
+      const uncoveredUi = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(uncoveredUi.ok).toBe(false);
+      expect(uncoveredAreas(uncoveredUi)).toEqual(["areas.ui.requireSpec"]);
 
-      // An exact file registration also accepts its own sync, independently.
-      write(root, UI_TARGET, read(root, UI_TARGET).replace("Contract.", "Updated contract."));
-      commit(root, "Sync display contract", `Vasco-Sync: ${UI_REQ}`);
-      const both = await checkSpecs(root, { base, strict: true, now: CREATED });
-      expect(both.ok).toBe(true);
-      expect(both.diagnostics).toEqual([]);
+      // Update UI Living Spec directly and simulate Squash & Merge onto main.
+      write(root, UI_TARGET, read(root, UI_TARGET).replace("Contract.", "Updated UI contract."));
+      commit(root, "Update display contract");
+      git(root, "checkout", "main");
+      git(root, "merge", "--squash", "feat/branch-native");
+      commit(root, "Squash merge feat/branch-native (#42)");
 
-      touchAreaSources(root, "domains", "later");
-      commit(root, "Source edits after domain syncs");
-      const outside = await checkSpecs(root, { base: added, strict: true, now: CREATED });
-      expect(outside.ok).toBe(false);
-      expect(uncoveredAreas(outside)).toEqual(["areas.domains.requireSpec"]);
+      const squashed = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(squashed.ok).toBe(true);
+      expect(squashed.diagnostics).toEqual([]);
+      expect(squashed.rangeDiff?.changedSpecPaths).toEqual([TARGET, UI_TARGET]);
     });
   });
 
-  test("unrelated IDs, missing requirements, source-only, invalid, editorial and prose trailers do not cover areas", async () => {
-    const cases = [
-      { title: "Unrelated area ID", trailer: `Vasco-Sync: ${UI_REQ}`, spec: "modify", errors: [] },
-      {
-        title: "Unchanged sibling spec ID",
-        trailer: `Vasco-Sync: ${RELATED_REQ}`,
-        spec: "modify",
-        errors: [],
-      },
-      {
-        title: "Nonexistent ID",
-        trailer: `Vasco-Sync: ${UNKNOWN_REQ}`,
-        spec: "modify",
-        errors: [],
-      },
-      { title: "Source-only sync", trailer: `Vasco-Sync: ${REQ}`, spec: "unchanged", errors: [] },
-      { title: "Deleted spec sync", trailer: `Vasco-Sync: ${REQ}`, spec: "delete", errors: [] },
-      {
-        title: "Malformed ID list",
-        trailer: `Vasco-Sync: ${REQ}, invalid`,
-        spec: "modify",
-        errors: ["INVALID_SPEC_TRAILER", "SPEC_WRITE_BARRIER"],
-      },
-      {
-        title: "Editorial update",
-        trailer: "Vasco-Editorial: refresh anchors",
-        spec: "modify",
-        errors: [],
-      },
-      {
-        title: `Mention Vasco-Sync: ${REQ} in commit prose`,
-        trailer: undefined,
-        spec: "modify",
-        errors: ["SPEC_WRITE_BARRIER"],
-      },
-    ];
-    for (const scenario of cases) {
-      await withRepo(async (root) => {
-        const base = seedRequiredAreas(root);
-        touchAreaSources(root, "domains");
-        if (scenario.spec === "modify")
-          write(root, TARGET, INTEGRATED + `\nMentions ${UNKNOWN_REQ} in prose.\n`);
-        else if (scenario.spec === "delete") rmSync(join(root, TARGET));
-        commit(root, scenario.title, scenario.trailer);
-        const result = await checkSpecs(root, { base, strict: true, now: CREATED });
-        expect(result.ok).toBe(false);
-        expect({ scenario: scenario.title, areas: uncoveredAreas(result) }).toEqual({
-          scenario: scenario.title,
-          areas: ["areas.domains.requireSpec"],
-        });
-        expect(result.diagnostics.filter((d) => d.severity === "error").map((d) => d.code)).toEqual(
-          scenario.errors,
-        );
-        expect(result.writeBarrier?.ok).toBe(scenario.errors.length === 0);
-      });
-    }
-  });
-
-  test("sync evidence is resolved in the exact commit, not later contract edits or the worktree", async () => {
+  test("untouched stale active changes and cosmetic-only spec edits never satisfy required area coverage", async () => {
     await withRepo(async (root) => {
-      const base = seedRequiredAreas(root);
-      touchAreaSources(root, "domains");
-      commit(root, "Source-only sync", `Vasco-Sync: ${REQ}`);
-      write(root, TARGET, INTEGRATED);
-      commit(root, "Sync naming a not-yet-existing requirement", `Vasco-Sync: ${UNKNOWN_REQ}`);
-      write(root, TARGET, INTEGRATED + `\n### ${UNKNOWN_REQ}: Future requirement\nContract.\n`);
-      const local = await checkSpecs(root, { base, strict: true, now: CREATED });
-      expect(local.ok).toBe(false);
-      expect(uncoveredAreas(local)).toEqual(["areas.domains.requireSpec"]);
-      expect(local.writeBarrier?.ok).toBe(true);
-      commit(root, "Later contract edit", "Vasco-Editorial: fixture update");
-      const later = await checkSpecs(root, { base, strict: true, now: CREATED });
-      expect(later.ok).toBe(false);
-      expect(uncoveredAreas(later)).toEqual(["areas.domains.requireSpec"]);
-      expect(later.writeBarrier?.ok).toBe(true);
-    });
-  });
-
-  test("range coverage does not suppress historical write-barrier errors", async () => {
-    await withRepo(async (root) => {
-      const base = seedRequiredAreas(root);
-      touchAreaSources(root, "domains");
-      write(root, TARGET, INTEGRATED);
-      commit(root, "Covered sync", `Vasco-Sync: ${REQ}`);
-      write(root, TARGET, OLD);
-      commit(root, "Protected edit without trailer");
-      touchAreaSources(root, "domains", "later");
-      commit(root, "Later source edit");
-      const result = await checkSpecs(root, {
-        base,
+      seedRequiredAreas(root);
+      // Pre-existing active change already sitting on main before the branch starts.
+      await newSpec(root, "dusty-proposal", {
+        kind: "feature",
+        areas: ["domains"],
+        targets: [TARGET],
         now: CREATED,
-        strict: true,
-        allowWarnings: ["SPEC_AREA_REQUIRES_CHANGE"],
       });
-      expect(result.ok).toBe(false);
-      expect(uncoveredAreas(result)).toEqual([]);
-      expect(result.diagnostics.map((d) => [d.code, d.severity])).toEqual([
-        ["SPEC_WRITE_BARRIER", "error"],
-      ]);
-      expect(result.writeBarrier?.ok).toBe(false);
+      const base = commit(root, "Pre-existing dusty proposal on main");
+
+      // Branch edits 2+ source files in domains without touching the dusty proposal or Living Spec.
+      touchAreaSources(root, "domains", "unrelated-pr");
+      commit(root, "Unrelated domains change");
+      const uncovered = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(uncovered.ok).toBe(false);
+      expect(uncoveredAreas(uncovered)).toEqual(["areas.domains.requireSpec"]);
+
+      // Cosmetic / non-normative edit to the Living Spec (prose outside requirements / anchor-only)
+      // still does not count as a normative spec change.
+      write(root, TARGET, OLD + "\n- Verified-by: `manual:cosmetic note`\n");
+      commit(root, "Anchor-only edit without normative change");
+      const anchorOnly = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(anchorOnly.ok).toBe(false);
+      expect(uncoveredAreas(anchorOnly)).toEqual(["areas.domains.requireSpec"]);
+
+      // An actual normative edit to the Living Spec clears the warning.
+      write(root, TARGET, INTEGRATED);
+      commit(root, "Real normative update");
+      const covered = await checkSpecs(root, { base, strict: true, now: CREATED });
+      expect(covered.ok).toBe(true);
+      expect(uncoveredAreas(covered)).toEqual([]);
+    });
+  });
+});
+
+describe("spec drop, error isolation, and range-native spec diff", () => {
+  test("dropSpec exits any active package state without approval, reports inbound refs, and marks refs dropped", async () => {
+    await withRepo(async (root) => {
+      seed(root);
+      // 1. Drop an untracked Draft package cleanly.
+      const draft = await newSpec(root, "untracked-draft", {
+        kind: "feature",
+        areas: ["domains"],
+        targets: [TARGET],
+        now: CREATED,
+      });
+      const droppedDraft = await dropSpec(root, draft.meta.id, { reason: "Superseded early" });
+      expect(droppedDraft.id).toBe(draft.meta.id);
+      expect(droppedDraft.trailer).toBe(`Vasco-Dropped: ${draft.meta.id}`);
+      expect(droppedDraft.reason).toBe("Superseded early");
+      expect(droppedDraft.removedPaths).toEqual([draft.markdownPath, draft.metadataPath]);
+      expect(existsSync(join(root, draft.dir))).toBe(false);
+
+      // 2. Drop a committed, malformed/broken package referenced by another active change.
+      const broken = await newSpec(root, "broken-zombie", {
+        kind: "feature",
+        areas: ["domains"],
+        targets: [TARGET],
+        now: CREATED,
+      });
+      const referrer = await newSpec(root, "umbrella-ref", {
+        kind: "feature",
+        areas: ["domains"],
+        targets: [TARGET],
+        refs: [broken.meta.id],
+        now: CREATED,
+      });
+      // Corrupt broken's spec.ts so indexSpecs would fail on it.
+      write(root, broken.metadataPath, "export default INVALID_SYNTAX(;\n");
+      write(root, `${broken.dir}/notes.txt`, "untracked leftover\n");
+      commit(root, "Commit broken zombie and referrer");
+
+      const droppedBroken = await dropSpec(root, broken.meta.id);
+      expect(droppedBroken.inboundRefs).toEqual([referrer.meta.id]);
+      expect(existsSync(join(root, broken.dir))).toBe(false);
+      commit(root, "Drop broken zombie", droppedBroken.trailer);
+
+      // Dropping never counts as delivered: referrer now gets DROPPED_SPEC_REF, not green.
+      const checked = await checkSpecs(root, { now: CREATED });
+      expect(checked.ok).toBe(false);
+      expect(codes(checked)).toContain("DROPPED_SPEC_REF");
+      expect(codes(checked)).not.toContain("MISSING_SPEC_REF");
     });
   });
 
-  test("merge sync evidence requires an actual combined spec resolution, not a clean import", async () => {
+  test("cross-repo dropped child refs are observed as dropped and rejected instead of treated as closed", async () => {
     await withRepo(async (root) => {
-      const base = seedRequiredAreas(root);
-      git(root, "checkout", "-b", "side");
-      write(root, TARGET, INTEGRATED);
-      commit(root, "Side contract edit", "Vasco-Editorial: fixture update");
-      git(root, "checkout", "main");
-      touchAreaSources(root, "domains");
-      commit(root, "Main source edits");
-      git(root, "merge", "--no-ff", "side", "-m", "Clean merge", "-m", `Vasco-Sync: ${REQ}`);
-      const clean = git(root, "rev-parse", "HEAD");
-      const imported = await checkSpecs(root, { base, strict: true, now: CREATED });
-      expect(imported.ok).toBe(false);
-      expect(uncoveredAreas(imported)).toEqual(["areas.domains.requireSpec"]);
-      expect(imported.writeBarrier?.ok).toBe(true);
+      const workspaceDir = join(root, "ws");
+      const peerDir = join(workspaceDir, "core");
+      mkdirSync(peerDir, { recursive: true });
+      git(workspaceDir, "init", "-b", "main");
+      git(workspaceDir, "config", "user.name", "Fixture Reviewer");
+      git(workspaceDir, "config", "user.email", "fixture@example.invalid");
+      git(workspaceDir, "config", "core.hooksPath", "/dev/null");
+      git(workspaceDir, "config", "commit.gpgSign", "false");
+      write(
+        workspaceDir,
+        "vasco.config.ts",
+        `import { defineWorkspace } from "vasco/dsl";\nexport default defineWorkspace({\n  version: 1,\n  name: "ws",\n  runtimes: ["codex"],\n  projects: { core: { source: "clone", description: "Core", repo: "https://example.invalid/core.git", defaultBranch: "main" } },\n});\n`,
+      );
+      write(
+        workspaceDir,
+        ".gitignore",
+        "# vasco:managed-clones:start\n/core/\n# vasco:managed-clones:end\n",
+      );
+      seed(workspaceDir);
 
-      git(root, "checkout", "-b", "conflict-side");
-      write(root, TARGET, OLD.replace("Old contract.", "Side contract."));
-      commit(root, "Side conflict", "Vasco-Editorial: fixture update");
-      git(root, "checkout", "main");
-      write(root, TARGET, OLD.replace("Old contract.", "Main contract."));
-      commit(root, "Main conflict", "Vasco-Editorial: fixture update");
-      expect(gitRun(root, ["merge", "--no-ff", "conflict-side"]).exitCode).not.toBe(0);
-      write(root, TARGET, OLD.replace("Old contract.", "Resolved contract."));
-      commit(root, "Sync in combined resolution", `Vasco-Sync: ${REQ}`);
-      const resolved = await checkSpecs(root, { base: clean, strict: true, now: CREATED });
-      expect(resolved.ok).toBe(true);
-      expect(resolved.diagnostics).toEqual([]);
+      git(peerDir, "init", "-b", "main");
+      git(peerDir, "config", "user.name", "Fixture Reviewer");
+      git(peerDir, "config", "user.email", "fixture@example.invalid");
+      git(peerDir, "config", "core.hooksPath", "/dev/null");
+      git(peerDir, "config", "commit.gpgSign", "false");
+      seed(peerDir);
+      const child = await newSpec(peerDir, "abandoned-child", {
+        kind: "feature",
+        targets: [TARGET],
+        now: CREATED,
+      });
+      commit(peerDir, "Add child change");
+      const dropped = await dropSpec(peerDir, child.meta.id);
+      const dropCommit = commit(peerDir, "Drop child change", dropped.trailer);
+
+      const umbrella = await newSpec(workspaceDir, "umbrella-check", {
+        kind: "other",
+        targets: [TARGET],
+        refs: [`core:${child.meta.id}`],
+        now: CREATED,
+      });
+      await approveFixture(workspaceDir, umbrella.meta.id);
+      commit(workspaceDir, "Approve umbrella referencing dropped child");
+
+      const status = await specStatus(workspaceDir, { now: CREATED });
+      expect(status.status[0]?.refStates).toEqual([
+        { ref: `core:${child.meta.id}`, state: "dropped", droppingCommit: dropCommit },
+      ]);
+      expect(codes(status)).toContain("DROPPED_SPEC_REF");
+      // Even --allow-open-refs must not bypass a dropped child ref.
+      await expect(
+        closeSpec(workspaceDir, umbrella.meta.id, { allowOpenRefs: true, now: CREATED }),
+      ).rejects.toThrow("DROPPED_SPEC_REF");
     });
+  });
+
+  test("single-package error isolation prevents an unrelated broken proposal from blocking approve, amend, delta-init, or close", async () => {
+    await withRepo(async (root) => {
+      seed(root);
+      // Create valid package A modifying REQ.
+      for (const [path, text] of Object.entries(packageFiles(META, MODIFIED)))
+        write(root, path, text);
+      // Create unrelated package B with a syntax error and another package C with baseline mismatch.
+      const broken = await newSpec(root, "broken-sibling", {
+        kind: "feature",
+        targets: [TARGET],
+        now: CREATED,
+      });
+      write(root, broken.metadataPath, "export default BROKEN(;\n");
+      const drifted = await newSpec(root, "drifted-sibling", {
+        kind: "feature",
+        targets: [TARGET],
+        now: CREATED,
+      });
+      write(
+        root,
+        drifted.markdownPath,
+        `# Drifted\n\n### MODIFIED req-zzz999 @ sha256:000000000000: Missing baseline\nBody.\n`,
+      );
+
+      // approve, amend, re-approve, previewClose, and close all succeed on valid package A!
+      const firstApproved = await approveFixture(root, ID);
+      expect(firstApproved.state).toBe("Approved");
+      const amended = amendSpec(root, ID, { reason: "Confirm isolation", now: CREATED });
+      expect(amended.state).toBe("Amended");
+      const reapproved = await approveFixture(root, ID);
+      expect(reapproved.state).toBe("Approved");
+      commit(root, "Commit valid A alongside broken siblings");
+
+      const preview = await previewClose(root, ID, { now: CREATED });
+      expect(preview.ok).toBe(true);
+      const closed = await closeSpec(root, ID, { apply: true, now: CREATED });
+      expect(closed.id).toBe(ID);
+    });
+  });
+
+  test("specDiff computes requirement deltas, anchor-invariant contractDigest, and bidirectional co-mutation review flags", async () => {
+    await withRepo(async (root) => {
+      const specA = "specs/domains/a.md";
+      const specB = "specs/domains/b.md";
+      const testA = "tests/a.test.ts";
+      const testB = "tests/b.test.ts";
+      write(root, testA, `test("req a works", () => {});\n`);
+      write(root, testB, `test("req b works", () => {});\n`);
+      write(
+        root,
+        specA,
+        [
+          "# Domain A",
+          "",
+          "### req-aa11bb: Alpha behavior",
+          "Alpha rule.",
+          "",
+          `- Verified-by: \`test:${testA}::req a works\``,
+          "",
+          "### req-cc22dd: Gamma behavior",
+          "Gamma rule.",
+          "",
+          `- Verified-by: \`test:${testB}::req b works\``,
+          "",
+          "### req-ee33ff: Epsilon behavior",
+          "Epsilon rule.",
+          "",
+        ].join("\n"),
+      );
+      write(root, specB, "# Domain B\n");
+      const base = commit(root, "Initial contracts");
+
+      // 1. Anchor-only edit + verbatim file move must NOT change contractDigest.
+      const emptyDiff = await specDiff(root, { base });
+      expect(emptyDiff.ok).toBe(true);
+      expect(emptyDiff.changes).toEqual([]);
+      expect(emptyDiff.reviewFlags).toEqual([]);
+
+      write(
+        root,
+        specA,
+        [
+          "# Domain A",
+          "",
+          "### req-aa11bb: Alpha behavior",
+          "Alpha rule.",
+          "",
+          `- Verified-by: \`test:${testA}::req a works\``,
+          `- Verified-by: \`check:test\``,
+          "",
+          "### req-cc22dd: Gamma behavior",
+          "Gamma rule.",
+          "",
+          `- Verified-by: \`test:${testB}::req b works\``,
+          "",
+        ].join("\n"),
+      );
+      write(
+        root,
+        specB,
+        ["# Domain B", "", "### req-ee33ff: Epsilon behavior", "Epsilon rule.", ""].join("\n"),
+      );
+      const anchorAndMove = await specDiff(root, { base });
+      expect(anchorAndMove.contractDigest).toBe(emptyDiff.contractDigest);
+      expect(anchorAndMove.summary).toEqual({
+        added: 0,
+        modified: 0,
+        removed: 0,
+        anchorOnly: 1,
+        moved: 1,
+        reviewFlags: 0,
+      });
+      const movedEntry = anchorAndMove.changes.find((c) => c.reqId === "req-ee33ff");
+      expect(movedEntry?.moved).toBe(true);
+      expect(movedEntry?.previousPath).toBe(specA);
+      expect(movedEntry?.normativeChanged).toBe(false);
+
+      // 2. Normative change without touching anchored test + anchored test edited without changing its requirement + downgrade + removal.
+      write(
+        root,
+        specA,
+        [
+          "# Domain A",
+          "",
+          "### req-aa11bb: Alpha behavior",
+          "Alpha rule updated normatively.",
+          "",
+          `- Verified-by: \`test:${testA}::req a works\``,
+          "",
+          "### req-cc22dd: Gamma behavior",
+          "Gamma rule.",
+          "",
+          `- Verified-by: \`test:${testB}::req b works\``,
+          "",
+          "### req-gg44hh: Added behavior",
+          "Brand new contract.",
+          "",
+          `- Verified-by: \`manual:verified locally\``,
+          "",
+        ].join("\n"),
+      );
+      // Remove req-ee33ff from specB and downgrade req-cc22dd? Keep req-cc22dd anchored to testB and edit testB without changing req-cc22dd!
+      write(root, specB, "# Domain B\n");
+      write(root, testB, `test("req b works", () => { /* weakened assertion */ });\n`);
+
+      const flagged = await specDiff(root, { base });
+      expect(flagged.contractDigest).not.toBe(emptyDiff.contractDigest);
+      expect(flagged.summary.added).toBe(1);
+      expect(flagged.summary.modified).toBe(1);
+      expect(flagged.summary.removed).toBe(1);
+      expect(flagged.reviewFlags.map((f) => f.code)).toEqual([
+        "ANCHORED_TEST_CHANGED_WITHOUT_CONTRACT_CHANGE",
+        "CONTRACT_CHANGED_WITHOUT_TEST_CHANGE",
+        "CONTRACT_REMOVED",
+      ]);
+
+      // 3. Downgrading executable test anchor to manual raises ANCHOR_DOWNGRADED_TO_MANUAL.
+      write(
+        root,
+        specA,
+        read(root, specA).replace(
+          `- Verified-by: \`test:${testA}::req a works\``,
+          `- Verified-by: \`manual:downgraded\``,
+        ),
+      );
+      const downgraded = await specDiff(root, { base });
+      expect(downgraded.reviewFlags.map((f) => f.code)).toContain("ANCHOR_DOWNGRADED_TO_MANUAL");
+    });
+  });
+
+  test("pure diffSpecs is deterministic without Git", () => {
+    const baseSpec = parseLivingSpec(
+      TARGET,
+      `# Core\n\n### ${REQ}: Rule\nBefore.\n- Verified-by: \`test:tests/core.test.ts::works\`\n`,
+      { version: 1 },
+    ).spec;
+    const currSpec = parseLivingSpec(
+      TARGET,
+      `# Core\n\n### ${REQ}: Rule\nAfter.\n- Verified-by: \`test:tests/core.test.ts::works\`\n`,
+      { version: 1 },
+    ).spec;
+    const result = diffSpecs({
+      base: "0".repeat(40),
+      mergeBase: "0".repeat(40),
+      head: "1".repeat(40),
+      baseSpecs: [baseSpec],
+      currentSpecs: [currSpec],
+      touchedFiles: [TARGET],
+    });
+    expect(result.ok).toBe(true);
+    expect(result.changedSpecPaths).toEqual([TARGET]);
+    expect(result.reviewFlags.map((f) => f.code)).toEqual(["CONTRACT_CHANGED_WITHOUT_TEST_CHANGE"]);
   });
 });
 
@@ -2120,6 +2311,7 @@ describe("additional governance and read-only invariants", () => {
       [TARGET]: OLD + "- Verified-by: `check:ci-runtime`\n",
     };
     const bundle = fixtureBundle(files, {
+      headFiles: { [TARGET]: OLD + "- Verified-by: `check:ci-runtime`\n" },
       touchedPaths: ["src/a.ts", "src/b.ts"],
       checkTargets: ["ci-runtime"],
     });
@@ -2128,17 +2320,32 @@ describe("additional governance and read-only invariants", () => {
     expect(codes(result)).toEqual(["SPEC_AREA_REQUIRES_CHANGE"]);
     // Historical IDs alone are not range coverage in the pure bundle.
     expect(evalBundle({ ...bundle, closedChanges: [ID] }).diagnostics).toEqual(result.diagnostics);
+    // Untouched active changes do not silence requireSpec (prevents stale-draft loophole).
     for (const meta of [
       { ...META, areas: ["runtime"], targets: [] },
       { ...META, areas: ["unrelated"] },
     ]) {
+      const filesWithPkg = { ...files, ...packageFiles(meta, "# Draft\n") };
+      expect(codes(evalBundle({ ...bundle, files: filesWithPkg }))).toEqual([
+        "SPEC_AREA_REQUIRES_CHANGE",
+      ]);
+      // Touching the matching active change package satisfies requireSpec.
       expect(
         evalBundle({
           ...bundle,
-          files: { ...files, ...packageFiles(meta, "# Draft\n") },
+          files: filesWithPkg,
+          touchedPaths: [...(bundle.touchedPaths ?? []), `${DIR}/spec.md`],
         }).diagnostics,
       ).toEqual([]);
     }
+    // Directly updating a Living Spec normatively relative to HEAD also satisfies requireSpec.
+    expect(
+      evalBundle({
+        ...bundle,
+        headFiles: { [TARGET]: OLD },
+        files: { ...files, [TARGET]: INTEGRATED + "- Verified-by: `check:ci-runtime`\n" },
+      }).diagnostics,
+    ).toEqual([]);
     expect(
       codes(evalBundle({ ...bundle, files: { ...files, "specs/archive/old.md": "# Archive\n" } })),
     ).toContain("SPEC_ARCHIVE_FORBIDDEN");

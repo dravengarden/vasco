@@ -30,10 +30,11 @@ import {
   readSpecFiles,
 } from "./filesystem.ts";
 import { readTree, resolveCommit } from "./git-data.ts";
-import type { Anchor, AnchorFix } from "./model.ts";
-import { isLivingSpecPath, changeDirectoryId, SPEC_CONFIG_PATH, SPEC_ROOT } from "./paths.ts";
-import { indexBundle, parseSpecConfig } from "./pure.ts";
-import { inspectSpecRange, type CheckDiffResult } from "./write-barrier.ts";
+import type { Anchor, AnchorFix, RangeAreaEvidence } from "./model.ts";
+import { isLivingSpecPath, changeDirectoryId, SPEC_ROOT } from "./paths.ts";
+import { indexBundle } from "./pure.ts";
+import { specDiff, type SpecDiffResult } from "./diff.ts";
+import { collectRangeClosedChanges } from "./write-barrier.ts";
 
 export interface CheckSpecOptions extends LoadSpecOptions {
   readonly strict?: boolean;
@@ -45,7 +46,7 @@ export interface CheckSpecOptions extends LoadSpecOptions {
 export interface CheckSpecResult extends LiveEvalBundleResult {
   readonly ok: boolean;
   readonly fixedAnchors: readonly AnchorFix[];
-  readonly writeBarrier?: CheckDiffResult;
+  readonly rangeDiff?: SpecDiffResult;
 }
 
 /** Include all files, not just recognized Living Specs or Git-listed files.
@@ -120,21 +121,27 @@ export async function checkSpecs(
   options: CheckSpecOptions = {},
 ): Promise<CheckSpecResult> {
   const evaluate = async (loaded: LoadedSpecBundle) => {
-    const range =
-      options.base === undefined
-        ? undefined
-        : await inspectSpecRange(
-            loaded.root,
-            `${options.base}..${loaded.head ?? "HEAD"}`,
-            parseSpecConfig(loaded.bundle.files[SPEC_CONFIG_PATH]).config,
-          );
+    let rangeEvidence: RangeAreaEvidence | undefined;
+    let rangeDiff: SpecDiffResult | undefined;
+    if (options.base !== undefined) {
+      rangeDiff = await specDiff(loaded.root, { base: options.base });
+      const closedChanges =
+        loaded.head !== undefined
+          ? await collectRangeClosedChanges(loaded.root, options.base, loaded.head)
+          : [];
+      rangeEvidence = {
+        closedChanges,
+        syncedSpecPaths: [],
+        changedSpecPaths: rangeDiff.changedSpecPaths,
+      };
+    }
     return {
-      evaluated: evaluateLoaded(loaded, range?.areaEvidence),
-      barrier: range?.writeBarrier,
+      evaluated: evaluateLoaded(loaded, rangeEvidence),
+      rangeDiff,
     };
   };
   let loaded = await loadSpecBundle(root, options);
-  let { evaluated, barrier } = await evaluate(loaded);
+  let { evaluated, rangeDiff } = await evaluate(loaded);
   const fixedAnchors: AnchorFix[] = [];
   const repairDiagnostics: Diagnostic[] = [];
   if (options.fixAnchors === true && evaluated.anchorFixes.length > 0) {
@@ -156,13 +163,13 @@ export async function checkSpecs(
       }
     }
     loaded = await loadSpecBundle(root, options);
-    ({ evaluated, barrier } = await evaluate(loaded));
+    ({ evaluated, rangeDiff } = await evaluate(loaded));
   }
   const diagnostics = uniqueDiagnostics([
     ...evaluated.diagnostics,
     ...repairDiagnostics,
     ...(await checkSpecRoot(loaded, options)),
-    ...(barrier?.diagnostics ?? []),
+    ...(rangeDiff?.diagnostics ?? []),
   ]);
   return {
     ...evaluated,
@@ -176,7 +183,7 @@ export async function checkSpecs(
         )
       ),
     fixedAnchors,
-    ...(barrier !== undefined ? { writeBarrier: barrier } : {}),
+    ...(rangeDiff !== undefined ? { rangeDiff } : {}),
   };
 }
 

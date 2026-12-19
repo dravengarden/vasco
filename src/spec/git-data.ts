@@ -123,7 +123,7 @@ export async function commitParents(root: string, commit: string): Promise<reado
   return fields.slice(1);
 }
 
-const TRAILER_KEYS = ["Vasco-Closed", "Vasco-Sync", "Vasco-Editorial"] as const;
+const TRAILER_KEYS = ["Vasco-Closed", "Vasco-Dropped", "Vasco-Sync", "Vasco-Editorial"] as const;
 export type SpecTrailers = Readonly<Record<(typeof TRAILER_KEYS)[number], readonly string[]>>;
 
 function trailerFormat(key: string): string {
@@ -160,8 +160,9 @@ export async function readSpecTrailers(root: string, commit: string): Promise<Sp
   if (fields.length !== TRAILER_KEYS.length * 2) throw new Error("Invalid Git trailer record.");
   return {
     "Vasco-Closed": trailerValues(fields[0] ?? "", fields[1] ?? ""),
-    "Vasco-Sync": trailerValues(fields[2] ?? "", fields[3] ?? ""),
-    "Vasco-Editorial": trailerValues(fields[4] ?? "", fields[5] ?? ""),
+    "Vasco-Dropped": trailerValues(fields[2] ?? "", fields[3] ?? ""),
+    "Vasco-Sync": trailerValues(fields[4] ?? "", fields[5] ?? ""),
+    "Vasco-Editorial": trailerValues(fields[6] ?? "", fields[7] ?? ""),
   };
 }
 
@@ -170,10 +171,10 @@ export interface ClosedChangeTrailer {
   readonly commit: string;
 }
 
-/** All valid-shaped Closed trailer records in the selected commit's ancestry. */
-export async function closedChangeTrailers(
+async function changeTrailersByKey(
   root: string,
   head: string,
+  key: "Vasco-Closed" | "Vasco-Dropped",
 ): Promise<readonly ClosedChangeTrailer[]> {
   const records = nulRecords(
     await gitText(root, [
@@ -181,7 +182,7 @@ export async function closedChangeTrailers(
       "-z",
       "--no-notes",
       "--no-decorate",
-      `--format=%H%x00${trailerFormat("Vasco-Closed")}%x00${trailerKeyFormat("Vasco-Closed")}`,
+      `--format=%H%x00${trailerFormat(key)}%x00${trailerKeyFormat(key)}`,
       head,
       "--",
     ]),
@@ -196,6 +197,40 @@ export async function closedChangeTrailers(
     }
   }
   return result;
+}
+
+/** All valid-shaped Closed trailer records in the selected commit's ancestry. */
+export async function closedChangeTrailers(
+  root: string,
+  head: string,
+): Promise<readonly ClosedChangeTrailer[]> {
+  return changeTrailersByKey(root, head, "Vasco-Closed");
+}
+
+/** All valid-shaped Dropped trailer records in the selected commit's ancestry. */
+export async function droppedChangeTrailers(
+  root: string,
+  head: string,
+): Promise<readonly ClosedChangeTrailer[]> {
+  return changeTrailersByKey(root, head, "Vasco-Dropped");
+}
+
+/** Resolve merge-base between base and head, falling back to base if histories are disjoint. */
+export async function mergeBaseCommit(root: string, base: string, head: string): Promise<string> {
+  const oid = await gitReadOut(root, ["merge-base", "--end-of-options", base, head]);
+  if (oid !== null && SPEC_BLOB_PATTERN.test(oid)) return oid;
+  return base;
+}
+
+/** Repo-relative paths changed between two commits (two-tree diff, no renames). */
+export async function changedRangePaths(
+  root: string,
+  fromCommit: string,
+  toCommit: string,
+): Promise<readonly string[]> {
+  return nulRecords(
+    await gitText(root, ["diff", "--name-only", "--no-renames", "-z", fromCommit, toCommit, "--"]),
+  );
 }
 
 /** Hash raw reviewed bytes; storing the blob is an explicit mutation for approve only. */

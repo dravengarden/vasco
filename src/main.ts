@@ -918,6 +918,8 @@ type SpecCliResult = (
   | spec.EvalBundleResult
   | spec.CheckSpecResult
   | spec.CloseSpecResult
+  | spec.DropSpecResult
+  | spec.SpecDiffResult
   | spec.ArchivedChange
   | spec.CheckDiffResult
   | Awaited<ReturnType<typeof spec.auditSpecs>>
@@ -1007,7 +1009,13 @@ function printSpecStatus(
       change.id,
       ref.ref,
       ref.state,
-      ref.state === "active" ? ref.changeState : ref.state === "closed" ? ref.closingCommit : "",
+      ref.state === "active"
+        ? ref.changeState
+        : ref.state === "closed"
+          ? ref.closingCommit
+          : ref.state === "dropped"
+            ? ref.droppingCommit
+            : "",
     ]),
   );
   if (refs.length)
@@ -1070,6 +1078,47 @@ function printSpecCheck(
     ...specDiagnosticCounts(diagnostics),
     fixedAnchors,
   });
+}
+
+function printSpecDiff(result: spec.SpecDiffResult): void {
+  printSpecFields("spec diff", {
+    ok: result.ok,
+    base: result.base,
+    mergeBase: result.mergeBase,
+    head: result.head ?? "(unborn)",
+    contractDigest: result.contractDigest,
+    added: result.summary.added,
+    modified: result.summary.modified,
+    removed: result.summary.removed,
+    anchorOnly: result.summary.anchorOnly,
+    moved: result.summary.moved,
+    reviewFlags: result.summary.reviewFlags,
+  });
+  if (result.changes.length) {
+    printTable(
+      "Requirement changes",
+      ["operation", "reqId", "path", "normative", "anchors", "title"],
+      result.changes.map((entry) => [
+        entry.operation,
+        entry.reqId,
+        entry.previousPath ? `${entry.previousPath} -> ${entry.path}` : entry.path,
+        entry.normativeChanged ? "yes" : entry.moved ? "moved" : "anchor-only",
+        `+${entry.anchors.added.length}/-${entry.anchors.removed.length}${entry.anchors.downgraded ? " (downgraded)" : ""}`,
+        entry.title,
+      ]),
+    );
+  }
+  if (result.reviewFlags.length) {
+    printTable(
+      "Review flags",
+      ["code", "target", "message"],
+      result.reviewFlags.map((flag) => [
+        flag.code,
+        flag.reqId ? `${flag.reqId} (${flag.path})` : flag.path,
+        flag.message,
+      ]),
+    );
+  }
 }
 
 function closeLocation({ path, line, endLine }: spec.CloseLocation) {
@@ -1275,6 +1324,25 @@ async function handleSpec({
               trailer: result.trailer,
             }),
         );
+      case "drop":
+        return output(
+          await spec.dropSpec(
+            root,
+            id,
+            strings.reason === undefined ? {} : { reason: strings.reason },
+          ),
+          (result) =>
+            printSpecFields("Dropped change", {
+              id: result.id,
+              dir: result.dir,
+              removedPaths: result.removedPaths.join(", "),
+              inboundRefs: result.inboundRefs.join(", ") || "(none)",
+              ...(result.reason === undefined ? {} : { reason: result.reason }),
+              trailer: result.trailer,
+            }),
+        );
+      case "diff":
+        return output(await spec.specDiff(root, { base: strings.base ?? "" }), printSpecDiff);
       case "history":
         return output(await spec.specHistory(root, id), (result) =>
           printSpecFields("Archived change", {
@@ -1425,6 +1493,8 @@ const COMMAND_HANDLERS = {
   "spec approve": handleSpec,
   "spec amend": handleSpec,
   "spec close": handleSpec,
+  "spec drop": handleSpec,
+  "spec diff": handleSpec,
   "spec history": handleSpec,
   "spec check": handleSpec,
   "spec check-diff": handleSpec,

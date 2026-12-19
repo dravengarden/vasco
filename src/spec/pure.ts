@@ -396,6 +396,12 @@ export function evalBundle(
   const closedChanges = checkedStringList(input.closedChanges, "closedChanges", diagnostics, (id) =>
     SPEC_CHANGE_ID_PATTERN.test(id),
   );
+  const droppedChanges = checkedStringList(
+    input.droppedChanges,
+    "droppedChanges",
+    diagnostics,
+    (id) => SPEC_CHANGE_ID_PATTERN.test(id),
+  );
   const touchedPaths = checkedStringList(input.touchedPaths, "touchedPaths", diagnostics, (path) =>
     isSpecRepoPath(path),
   );
@@ -423,6 +429,7 @@ export function evalBundle(
     files,
     ...(headFiles !== undefined ? { headFiles } : {}),
     ...(closedChanges !== undefined ? { closedChanges } : {}),
+    ...(droppedChanges !== undefined ? { droppedChanges } : {}),
     ...(touchedPaths !== undefined ? { touchedPaths } : {}),
     ...(workspaceRefs !== undefined ? { workspaceRefs } : {}),
     ...(checkTargets !== undefined ? { checkTargets } : {}),

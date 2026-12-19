@@ -58,6 +58,19 @@ export {
   type ArchiveResult,
   type ArchivedChange,
 } from "./write-barrier.ts";
+export {
+  diffSpecs,
+  specDiff,
+  type SpecDiffOperation,
+  type SpecDiffReviewFlagCode,
+  type SpecDiffAnchorChange,
+  type SpecDiffRequirement,
+  type SpecDiffReviewFlag,
+  type SpecDiffSummary,
+  type SpecDiffInput,
+  type SpecDiffResult,
+  type SpecDiffOptions,
+} from "./diff.ts";
 export { BUILTIN_SPEC_TEMPLATES, loadSpecTemplate, type TemplateValues } from "./templates.ts";
 export {
   SpecOperationError,
@@ -69,6 +82,7 @@ export {
   amendSpec,
   closeSpec,
   previewClose,
+  dropSpec,
   specHistory,
   auditSpecs,
   renderSpecChange,
@@ -78,5 +92,7 @@ export {
   type AmendSpecOptions,
   type CloseSpecOptions,
   type CloseSpecResult,
+  type DropSpecOptions,
+  type DropSpecResult,
   type AuditSpecOptions,
 } from "./lifecycle.ts";

@@ -48,6 +48,7 @@ import {
 import { normalizeSpecMarkdown } from "./digest.ts";
 import {
   closedChangeTrailers,
+  droppedChangeTrailers,
   gitMarkdownBlob,
   gitSourcePaths,
   gitText,
@@ -65,9 +66,11 @@ import type {
   SpecIndex,
 } from "./model.ts";
 import {
+  changeDirectoryId,
   DEFAULT_PROTECTED_PATHS,
   isLivingSpecPath,
   matchSpecGlob,
+  pathWithin,
   requireApproval,
   requireLivingSpecDelta,
   SPEC_CHANGES_DIR,
@@ -116,13 +119,42 @@ function changeById(index: SpecIndex, id: string): ChangePackage {
   return matches[0];
 }
 
+/**
+ * Exclude package-scoped diagnostics belonging to unrelated sibling change
+ * packages so a broken or drifted proposal never blocks operations on another
+ * change. Direct conflicts with the target change ID or its delta IDs remain.
+ */
+function isolateChangeDiagnostics(
+  diagnostics: readonly Diagnostic[],
+  change: Pick<ChangePackage, "dir" | "meta" | "deltas">,
+): readonly Diagnostic[] {
+  const deltaIds = change.deltas.map((delta) => delta.id);
+  return diagnostics.filter((diagnostic) => {
+    if (
+      !diagnostic.file.startsWith(SPEC_CHANGES_DIR + "/") ||
+      pathWithin(diagnostic.file, change.dir)
+    )
+      return true;
+    if (diagnostic.code === "DUPLICATE_CHANGE_ID" && diagnostic.message.includes(change.meta.id))
+      return true;
+    if (
+      (diagnostic.code === "CONCURRENT_DELTA_CONFLICT" ||
+        diagnostic.code === "DUPLICATE_REQUIREMENT_ID") &&
+      deltaIds.some((reqId) => diagnostic.message.includes(reqId))
+    )
+      return true;
+    return false;
+  });
+}
+
 function activeChange(
   root: string,
   id: string,
 ): { readonly change: ChangePackage; readonly config: SpecConfig } {
   const result = indexSpecs(root);
-  requireClean(result.diagnostics);
-  return { change: changeById(result.index, id), config: result.index.config };
+  const change = changeById(result.index, id);
+  requireClean(isolateChangeDiagnostics(result.diagnostics, change));
+  return { change, config: result.index.config };
 }
 
 function timestamp(now?: string): string {
@@ -268,11 +300,13 @@ export async function newSpec(
       "Use a descriptive lowercase slug.",
     );
   const { index, diagnostics } = indexSpecs(root);
-  requireClean(diagnostics);
+  requireClean(diagnostics.filter((d) => !d.file.startsWith(SPEC_CHANGES_DIR + "/")));
   const head = await headCommit(root);
   const used = new Set(index.changes.map((change) => change.meta.id));
-  if (head !== undefined)
+  if (head !== undefined) {
     for (const entry of await closedChangeTrailers(root, head)) used.add(entry.id);
+    for (const entry of await droppedChangeTrailers(root, head)) used.add(entry.id);
+  }
   const id = mintChangeId(used);
   const dir = `${SPEC_CHANGES_DIR}/${id}-${slug}`;
   const meta: SpecChange = {
@@ -347,10 +381,10 @@ export async function deltaInit(
     );
   }
   const loaded = await loadSpecBundle(root, options);
-  requireClean(loaded.diagnostics);
   const indexed = indexSpecs(root);
-  requireClean(indexed.diagnostics);
   const change = changeById(indexed.index, id);
+  requireClean(isolateChangeDiagnostics(loaded.diagnostics, change));
+  requireClean(isolateChangeDiagnostics(indexed.diagnostics, change));
   if (loaded.head === undefined || loaded.bundle.headFiles === undefined)
     fail(
       "MISSING_BASELINE",
@@ -704,9 +738,9 @@ async function verifyCheckpoint(
 // keep a computed plan when integrated validation would reject the write.
 async function prepareClose(root: string, id: string, options: CloseSpecOptions, preview: boolean) {
   const loaded = await loadSpecBundle(root, options);
-  requireClean(loaded.diagnostics);
   const evaluated = evaluateLoaded(loaded);
   const change = changeById(evaluated.index, id);
+  requireClean(isolateChangeDiagnostics(loaded.diagnostics, change));
   // On --apply, a removed/replaced requirement can have obsolete anchors in
   // the pre-integration tree. Validate them again on the complete planned tree.
   const obsoleteAnchorCodes = new Set([
@@ -716,7 +750,7 @@ async function prepareClose(root: string, id: string, options: CloseSpecOptions,
     "MISSING_CHECK_ANCHOR",
   ]);
   requireClean(
-    evaluated.diagnostics.filter(
+    isolateChangeDiagnostics(evaluated.diagnostics, change).filter(
       (diagnostic) =>
         !(
           options.apply === true &&
@@ -781,7 +815,7 @@ async function prepareClose(root: string, id: string, options: CloseSpecOptions,
   );
   const blockers: Diagnostic[] = [];
   try {
-    requireClean(integrated.diagnostics);
+    requireClean(isolateChangeDiagnostics(integrated.diagnostics, change));
     const living = requirementsById(integrated.index.livingSpecs);
     const baselines = requirementsById(head.specs);
     for (const delta of change.deltas) {
@@ -917,6 +951,109 @@ export async function closeSpec(
     trailer: `Vasco-Closed: ${id}`,
     checkpointCommit,
     appliedPaths: applied.map((edit) => edit.path),
+  };
+}
+
+export interface DropSpecOptions {
+  readonly reason?: string;
+}
+
+export interface DropSpecResult {
+  readonly id: string;
+  readonly dir: string;
+  readonly trailer: string;
+  readonly removedPaths: readonly string[];
+  readonly inboundRefs: readonly string[];
+  readonly reason?: string;
+}
+
+function collectFilesRecursive(absDir: string, relDir: string, out: string[]): void {
+  for (const entry of readdirSync(absDir, { withFileTypes: true })) {
+    const rel = `${relDir}/${entry.name}`;
+    const abs = join(absDir, entry.name);
+    if (entry.isDirectory()) collectFilesRecursive(abs, rel, out);
+    else out.push(rel);
+  }
+}
+
+/**
+ * Remove an active change package without requiring approval, checkpoint, or
+ * baseline alignment (including malformed/broken packages). Never commits
+ * automatically; emits `Vasco-Dropped: <chg-id>` so history and cross-repo
+ * refs distinguish dropped proposals from delivered closures.
+ */
+export async function dropSpec(
+  root: string,
+  id: string,
+  options: DropSpecOptions = {},
+): Promise<DropSpecResult> {
+  if (!SPEC_CHANGE_ID_PATTERN.test(id))
+    fail("INVALID_SPEC_ID", SPEC_CHANGES_DIR, "Invalid change ID.", "Use chg-<6char>.");
+  if (options.reason !== undefined && options.reason.trim().length === 0)
+    fail(
+      "INVALID_SPEC_FIELD",
+      SPEC_CHANGES_DIR,
+      "Drop reason must be non-empty when supplied.",
+      "Provide a short non-empty --reason or omit the flag.",
+    );
+  const changesDirEntry = repoEntry(root, SPEC_CHANGES_DIR);
+  const matchingDirs: string[] = [];
+  if (changesDirEntry?.isDirectory()) {
+    for (const entry of readdirSync(join(root, SPEC_CHANGES_DIR), { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const rel = `${SPEC_CHANGES_DIR}/${entry.name}`;
+      if (changeDirectoryId(rel) === id) matchingDirs.push(rel);
+    }
+  }
+  if (matchingDirs.length !== 1 || matchingDirs[0] === undefined)
+    fail(
+      "CHANGE_NOT_FOUND",
+      SPEC_CHANGES_DIR,
+      `Expected one active change directory with ID ${id}.`,
+      "Use a unique chg-<6char> under specs/changes/.",
+    );
+  const dir = matchingDirs[0];
+  const removedPaths: string[] = [];
+  collectFilesRecursive(join(root, dir), dir, removedPaths);
+  removedPaths.sort();
+
+  // Best-effort scan for local active changes referencing the dropped ID.
+  const inbound = new Set<string>();
+  const indexed = indexSpecs(root);
+  for (const other of indexed.index.changes) {
+    if (other.meta.id === id) continue;
+    if ((other.meta.refs ?? []).includes(id)) inbound.add(other.meta.id);
+  }
+
+  const tracked = (await gitText(root, ["ls-files", "-z", "--", dir])).split("\0").filter(Boolean);
+  if (tracked.length > 0) {
+    const result = await runGit(
+      [
+        "-c",
+        "core.fsmonitor=false",
+        "-c",
+        "core.hookspath=/dev/null",
+        "--literal-pathspecs",
+        "rm",
+        "-rf",
+        "--",
+        dir,
+      ],
+      { cwd: root },
+    );
+    if (result.exitCode !== 0 || result.timedOut || result.stdoutTruncated)
+      throw new Error(`git rm failed: ${result.stderr.trim()}`);
+  }
+  if (repoEntry(root, dir) !== undefined) {
+    rmSync(join(root, dir), { recursive: true, force: true });
+  }
+  return {
+    id,
+    dir,
+    trailer: `Vasco-Dropped: ${id}`,
+    removedPaths,
+    inboundRefs: [...inbound].toSorted(),
+    ...(options.reason !== undefined ? { reason: options.reason.trim() } : {}),
   };
 }
 

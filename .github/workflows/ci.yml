@@ -31,7 +31,7 @@ jobs:
       - name: Run full verification gate
         run: nix develop -c just verify
 
-      - name: Check Living Spec write barrier across the commit range
+      - name: Check Living Spec contract range
         if: github.event_name == 'pull_request' || github.event_name == 'push'
         env:
           BEFORE: ${{ github.event.before }}
@@ -40,10 +40,10 @@ jobs:
             BASE=$(git rev-parse HEAD^1)
             nix develop -c bash scripts/check-self.sh --base "$BASE"
           elif [[ -z "$BEFORE" || "$BEFORE" == "0000000000000000000000000000000000000000" ]]; then
-            echo "Skipping range write barrier: push has no previous commit."
+            echo "Skipping range check: push has no previous commit."
           else
             if ! git merge-base --is-ancestor "$BEFORE" HEAD; then
-              echo "::error::Push before commit $BEFORE is not an ancestor of HEAD; cannot verify the write barrier."
+              echo "::error::Push before commit $BEFORE is not an ancestor of HEAD; cannot verify the contract range."
               exit 1
             fi
             nix develop -c bash scripts/check-self.sh --base "$BEFORE"

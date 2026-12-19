@@ -68,6 +68,8 @@ const EXPECTED = [
     "chg-id",
     "dry-run apply " + specOutput + " workspace allow-open-refs",
   ],
+  ["spec drop", true, "none", "chg-id", "reason " + specOutput],
+  ["spec diff", false, "none", "", "base " + specOutput],
   ["spec history", false, "none", "chg-id", specText],
   [
     "spec check",
@@ -564,7 +566,7 @@ describe("vasco schema CLI", () => {
         [
           ["spec", "indx"],
           "index",
-          "init | new | delta-init | index | context | query | status | approve | amend | close | history | check | check-diff | eval-bundle | audit | check-anchors",
+          "init | new | delta-init | index | context | query | status | approve | amend | close | drop | diff | history | check | check-diff | eval-bundle | audit | check-anchors",
         ],
         [["worktree", "creat", "--format=human"], "create", "create | list | remove | gc"],
         [["hook", "pre-tool-us"], "pre-tool-use", "pre-tool-use"],

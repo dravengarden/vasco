@@ -801,6 +801,48 @@ export const COMMANDS = [
           "Without --dry-run, successful close stages package deletion even without --apply. Dry run implies --apply and rejects --no-apply.",
       },
       {
+        name: "drop",
+        summary: "Drop an active change package without approval or checkpoint",
+        mutates: true,
+        confirmation: "none",
+        args: [changeId],
+        flags: [
+          {
+            name: "reason",
+            type: "string",
+            description: "Reason for dropping the change",
+            usage: "[--reason=<why>]",
+          },
+          ...specOutputFlags,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes:
+          "Removes the active package directory (staging git rm for tracked files) without committing. Emits a Vasco-Dropped trailer.",
+      },
+      {
+        name: "diff",
+        summary:
+          "Compute range-native Living Spec requirement diff, contract digest, and co-mutation review flags",
+        mutates: false,
+        confirmation: "none",
+        args: [],
+        flags: [
+          {
+            name: "base",
+            type: "string",
+            required: true,
+            description: "Base Git ref to diff against (uses merge-base(base, HEAD))",
+            usage: "--base=<ref>",
+          },
+          ...specOutputFlags,
+        ],
+        exitCodes: EXIT_CODES,
+        help: "flags",
+        notes:
+          "Compares Living Specs from merge-base(base, HEAD) to the current working tree. Compatible with Squash & Merge.",
+      },
+      {
         name: "history",
         summary: "Read a closed change from Git history",
         mutates: false,

@@ -35,6 +35,7 @@ Area-level `requireSpec` is enforced for the five core code areas; `core-scope` 
 ## specs/domains/spec-engine
 
 - [Specification engine: core and lifecycle](domains/spec-engine/core-and-lifecycle.md)
+- [Specification engine: range-native diff and non-shipped drop](domains/spec-engine/range-diff-and-drop.md)
 - [Specification engine: validation and barriers](domains/spec-engine/validation-and-barriers.md)
 
 <!-- vasco:auto-index:end -->

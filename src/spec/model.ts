@@ -75,6 +75,7 @@ export interface SpecIndex {
 export type RefObservation = { readonly ref: string } & (
   | { readonly state: "active"; readonly changeState: DerivedState }
   | { readonly state: "closed"; readonly closingCommit: string }
+  | { readonly state: "dropped"; readonly droppingCommit: string }
   | { readonly state: "resolved_adr" | "missing" | "unavailable_locally" | "unchecked" }
 );
 
@@ -107,11 +108,13 @@ export interface AnchorFix {
   readonly to: string;
 }
 
-/** Pre-verified area coverage from a live two-dot range inspection. This is
+/** Pre-verified area coverage from a live range inspection. This is
  * evaluator context, not an additional field of the public JSON bundle. */
 export interface RangeAreaEvidence {
   readonly closedChanges: readonly Pick<SpecChange, "areas" | "targets">[];
   readonly syncedSpecPaths: readonly string[];
+  /** Living Spec paths with normative requirement deltas in the net range. */
+  readonly changedSpecPaths?: readonly string[];
 }
 
 /**
@@ -136,6 +139,7 @@ export interface SpecBundle {
   readonly files: Readonly<Record<string, string>>;
   readonly headFiles?: Readonly<Record<string, string>>;
   readonly closedChanges?: readonly string[];
+  readonly droppedChanges?: readonly string[];
   readonly workspaceRefs?: Readonly<Record<string, readonly string[]>>;
   readonly blobOids?: Readonly<Record<string, string>>;
   /** Optional configured CI target names, supplied as data, never commands. */
