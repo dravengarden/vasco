@@ -16,8 +16,6 @@ import {
   type SpecIndexResult,
   type SpecContextResult,
   type SpecBundle,
-  type CloseSpecResult,
-  type ClosePreview,
   type DropSpecResult,
   type SpecDiffResult,
 } from "../src/spec/index.ts";
@@ -152,7 +150,6 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
       "--ref=adr-a1b2c3",
     ])
       expect(help).toContain(phrase);
-    expect(ok(root, "close", "--help")).toContain("AMBIGUOUS_DELTA_TARGET");
     const version = invoke(root, ["version", "--format=json"]);
     expect(Object.hasOwn(JSON.parse(version.out), "api_version")).toBe(false);
     expect(JSON.parse(version.out).features).toContain("spec");
@@ -160,33 +157,22 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
     for (const sub of [
       "init",
       "new",
-      "delta-init",
       "index",
       "context",
       "query",
       "status",
-      "approve",
-      "amend",
-      "close",
+      "drop",
+      "diff",
       "history",
       "check",
-      "check-diff",
       "eval-bundle",
       "audit",
+      "check-anchors",
     ]) {
       expect(ok(root, "--help")).toContain(sub);
       expect(ok(root, sub, "--help")).toContain("vasco spec " + sub);
     }
-    for (const sub of [
-      "new",
-      "delta-init",
-      "index",
-      "context",
-      "approve",
-      "amend",
-      "check",
-      "audit",
-    ]) {
+    for (const sub of ["new", "index", "context", "status", "history", "check", "audit"]) {
       expect(ok(root, sub, "--help")).toContain("--include-text");
     }
     const result = invoke(root, ["spec", "eval-bundle", "--stdin"], '{"files":{}}');
@@ -201,13 +187,15 @@ test("spec CLI help, pure bundle and argument diagnostics outside Git", () => {
     expect(typo.err).toContain("--strict");
     expect(invoke(root, ["spec", "index", "--format=yaml"]).code).toBe(2);
     expect(invoke(root, ["spec", "index"]).code).toBe(1);
-    expect(invoke(root, ["spec", "close", "chg-abc123", "--dry-run", "--no-apply"]).code).toBe(2);
+    expect(invoke(root, ["spec", "approve", "chg-abc123"]).code).toBe(2);
+    expect(invoke(root, ["spec", "close", "chg-abc123"]).code).toBe(2);
+    expect(invoke(root, ["spec", "check-diff", "HEAD^..HEAD"]).code).toBe(2);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });
 
-test("spec CLI repository lifecycle and archive trailers", () => {
+test("spec CLI repository lifecycle and historical archive lookup", () => {
   const root = mkdtempSync(join(tmpdir(), "vasco-spec-cli-"));
   try {
     initRepo(root);
@@ -224,7 +212,7 @@ test("spec CLI repository lifecycle and archive trailers", () => {
       "# Behavior\n\n### req-ab12cd (CR-13): Stable behavior\nOld contract.\n",
     );
     git(root, "add", "-A");
-    git(root, "commit", "-m", "Seed", "-m", "Vasco-Editorial: adoption");
+    git(root, "commit", "-m", "Seed");
     const base = git(root, "rev-parse", "HEAD");
     expectCompactTable(
       ok(
@@ -268,30 +256,13 @@ test("spec CLI repository lifecycle and archive trailers", () => {
     expect(ok(root, "index", "--format=table")).toContain(id);
     expect(ok(root, "context", target, "--format=json")).toContain(id);
     expect(ok(root, "query", "CR-13", "--json")).toContain("req-ab12cd");
-    expectCompactTable(ok(root, "delta-init", id, "req-ab12cd"), id, draft.dir, "digest");
-    const file = join(root, draft.markdownPath);
-    writeFileSync(file, readFileSync(file, "utf8").replace("Old contract.", "New contract."));
     const status = () =>
       JSON.parse(ok(root, "status", "--base=" + base, "--json")) as Pick<
         EvalBundleResult,
         "status" | "digests"
       >;
-    const digest = status().digests[id]!;
     expect(status().status[0]?.state).toBe("Draft");
-    expect(invoke(root, ["spec", "approve", id, "--digest=wrong"]).err).toContain(
-      "APPROVAL_DIGEST_MISMATCH",
-    );
-    expectCompactTable(
-      ok(root, "approve", id, "--digest=" + digest, "--by=Fixture Reviewer"),
-      id,
-      "Approved",
-      digest,
-    );
-    expect(status().status[0]?.state).toBe("Approved");
-    expectCompactTable(ok(root, "amend", id, "--reason=Fixture revision"), id, "Amended");
-    expect(status().status[0]?.state).toBe("Amended");
-    ok(root, "approve", id, "--digest=" + status().digests[id]);
-    expect(invoke(root, ["spec", "close", id, "--apply", "--json"]).code).toBe(1);
+    expect(status().digests[id]).toMatch(/^sha256:[0-9a-f]{64}$/);
     git(root, "add", "-A");
     git(root, "commit", "-m", "Checkpoint");
     const checkpoint = git(root, "rev-parse", "HEAD");
@@ -299,16 +270,12 @@ test("spec CLI repository lifecycle and archive trailers", () => {
       true,
     );
     expect(JSON.parse(ok(root, "audit", "--format=json")).diagnostics).toBeTruthy();
-    const closed = JSON.parse(ok(root, "close", id, "--apply", "--json")) as CloseSpecResult;
-    expect(closed.checkpointCommit).toBe(checkpoint);
-    expect(readFileSync(join(root, target), "utf8")).toContain("New contract.");
-    git(root, "add", "-A");
-    git(root, "commit", "-m", "Close", "-m", closed.trailer);
+
+    // Historical Vasco-Closed commits remain readable via read-only spec history.
+    git(root, "rm", "-rf", draft.dir);
+    git(root, "commit", "-m", "Historical close", "-m", "Vasco-Closed: " + id);
     expect(JSON.parse(ok(root, "history", id, "--json")).checkpointCommit).toBe(checkpoint);
-    expect(JSON.parse(ok(root, "check-diff", base + "..HEAD", "--format=json")).ok).toBe(true);
-    expectCompactTable(ok(root, "history", id), id, checkpoint, closed.trailer, target);
-    expectCompactTable(ok(root, "check-diff", base + "..HEAD"), "ok", "true", "checkedCommits");
-    expect(invoke(root, ["spec", "check-diff", "bad", "--json"]).code).toBe(1);
+    expectCompactTable(ok(root, "history", id), id, checkpoint, "Vasco-Closed: " + id, target);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -383,19 +350,7 @@ test("spec CLI defaults to metadata-only JSON, supports full source on demand an
     );
     expect(extra.meta.refs).toEqual([draft.meta.id]);
     const id = draft.meta.id;
-    const initialized = expectChangeJson(root, ["delta-init", id, "req-ab12cd"], false);
-    expect(initialized.deltas[0]?.body).toContain("SOURCE_SENTINEL");
-    const fullInit = expectChangeJson(root, ["delta-init", id, "req-123456"], true);
-    expect(fullInit.deltas.length).toBe(2);
-    const approve = ["approve", id, "--digest=" + fullInit.digest, "--by=Fixture Reviewer"];
-    expect(expectChangeJson(root, approve, false).state).toBe("Approved");
-    expect(expectChangeJson(root, ["amend", id, "--reason=First revision"], false).state).toBe(
-      "Amended",
-    );
-    expect(expectChangeJson(root, approve, true).state).toBe("Approved");
-    expect(expectChangeJson(root, ["amend", id, "--reason=Second revision"], true).state).toBe(
-      "Amended",
-    );
+    write(root, draft.markdownPath, draft.text + "\n### ADDED req-999999: Extra\n" + body + "\n");
 
     for (const args of [
       ["index"],
@@ -474,26 +429,13 @@ test("spec CLI defaults to metadata-only JSON, supports full source on demand an
     );
     expect(audit.err).toContain("AUDIT_MANUAL_ANCHOR");
 
-    // Close and history summaries stay compact while the archived snapshot
+    // Historical archive summaries stay compact while the archived snapshot
     // remains available in full on demand.
-    expect(
-      expectChangeJson(
-        root,
-        ["approve", extra.meta.id, "--digest=" + extra.digest, "--by=Fixture Reviewer"],
-        false,
-      ).state,
-    ).toBe("Approved");
     git(root, "add", "-A");
     git(root, "commit", "-m", "Checkpoint");
     const checkpoint = git(root, "rev-parse", "HEAD");
     const trailer = "Vasco-Closed: " + extra.meta.id;
-    expectCompactTable(
-      ok(root, "close", extra.meta.id),
-      extra.meta.id,
-      checkpoint,
-      "appliedPaths",
-      trailer,
-    );
+    git(root, "rm", "-rf", extra.dir);
     git(root, "commit", "-m", "Close", "-m", trailer);
     expectCompactTable(ok(root, "history", extra.meta.id), extra.meta.id, checkpoint, trailer);
     const history = JSON.parse(ok(root, "history", extra.meta.id, "--json", "--include-text"));
@@ -770,7 +712,7 @@ export default defineWorkspace({
     git(peer, "worktree", "add", "-b", "isolated", isolated);
     writeConfig(isolated, {
       version: 1,
-      kinds: { experiment: { template: "template.md", requireApproval: false } },
+      kinds: { experiment: { template: "template.md" } },
     });
     write(isolated, "template.md", "# {{title}}\n");
     const change = JSON.parse(
@@ -821,28 +763,12 @@ export default defineWorkspace({
       invokeHere("check", "--only=spec", "--strict", "--allow-warning=CROSS_REPO_REF_UNCHECKED")
         .code,
     ).toBe(0);
-    const close = invokeHere(
-      "spec",
-      "close",
-      change.meta.id,
-      "--workspace",
-      "../workspace",
-      "--json",
-    );
-    expect(close.code).toBe(0);
-    expect(Object.keys(JSON.parse(close.out))).toEqual([
-      "id",
-      "trailer",
-      "checkpointCommit",
-      "appliedPaths",
-    ]);
     expect(readFileSync(join(peer, ".git/index"))).toEqual(peerIndex);
     expect(readFileSync(join(peer, ".git/config"))).toEqual(peerConfig);
     expect(readFileSync(join(workspace, ".git/index"))).toEqual(workspaceIndex);
     for (const args of [
       ["spec", "status"],
       ["spec", "check"],
-      ["spec", "close", change.meta.id],
       ["check", "--only=fmt"],
     ]) {
       for (const value of ["../missing", "../workspace/peer", "."])
@@ -860,16 +786,14 @@ export default defineWorkspace({
   }
 });
 
-test("spec skill scope routing is exact and child-first", () => {
+test("spec skill scope routing is exact", () => {
   const skill = readFileSync("plugins/vasco-spec/skills/spec/SKILL.md", "utf8");
   expect(skill).toContain(
     [
       "## Scope routing (single-repo vs cross-repo)",
       "- Single-repo work MUST live solely in the owning child repo's `specs/`.",
-      "- Work spanning two or more repos uses one umbrella change in the workspace",
-      '  root with `refs: ["repo-a:chg-...", "repo-b:chg-..."]`.',
-      "- Each child owns its implementation change, linking back with",
-      '  `refs: ["<workspace>:chg-..."]`; close children before the umbrella.',
+      "- Work spanning two or more repos may use an optional umbrella proposal in the",
+      '  workspace root with `refs: ["repo-a:chg-...", "repo-b:chg-..."]`.',
       "- From isolated worktrees, use explicit `--workspace <dir>` for peer lookup.",
     ].join("\n"),
   );
@@ -1097,128 +1021,6 @@ test("audit summary preserves coverage and signed headroom without wire drift", 
       });
     }
     expect(invoke(root, ["spec", "audit", "--summary"]).code).toBe(2);
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
-});
-
-test("close dry run separates destination links renamed anchors and bloat from blockers", async () => {
-  const root = mkdtempSync(join(tmpdir(), "vasco-preview-"));
-  try {
-    initRepo(root);
-    const target = "specs/domains/live.md";
-    const tests = [1, 2, 3, 4];
-    const declarations = (prefix: string) =>
-      tests.map((n) => `test("${prefix}${n}",()=>{});\n`).join("");
-    const anchors = tests.map((n) => `- Verified-by: test:proof.test.ts::old${n}\n`).join("");
-    writeConfig(root, { version: 1, bloatLimits: { maxLines: 10, maxReqs: 2 } });
-    write(
-      root,
-      target,
-      `# Live\n### req-123456: Old\n${anchors}\n### req-234567: Retained\n- Verified-by: test:proof.test.ts::keep\n`,
-    );
-    write(root, "proof.test.ts", declarations("old") + 'test("keep",()=>{});\n');
-    write(root, "README.md", "[unrelated](missing.md)\n");
-    git(root, "add", ".");
-    git(root, "commit", "-m", "Seed");
-    const draft = expectChangeJson(root, ["new", "rename", "--kind=feature"], true);
-    const id = draft.meta.id;
-    const delta = expectChangeJson(root, ["delta-init", id, "req-123456"], true);
-    write(root, draft.dir + "/proof.md", "# Proof\n");
-    write(
-      root,
-      draft.markdownPath,
-      delta.text
-        .replaceAll("::old", "::new")
-        .replace(
-          anchors.replaceAll("::old", "::new"),
-          anchors.replaceAll("::old", "::new") +
-            "\n[local](proof.md#proof)\n" +
-            "More detail.\n".repeat(14),
-        ),
-    );
-    write(root, "incoming.md", `[old](${draft.markdownPath})\n[bad fragment](${target}#unknown)\n`);
-    const change = indexSpecs(root).index.changes[0]!;
-    expect(change.text).toContain("proof.md#proof");
-    ok(root, "approve", id, "--digest=" + change.digest, "--by=Fixture");
-    git(root, "add", ".");
-    git(root, "commit", "-m", "Checkpoint");
-    // The four retired identities are obsolete only in the replaced block.
-    write(root, "proof.test.ts", declarations("new"));
-    const dry = (...flags: string[]) => invoke(root, ["spec", "close", id, "--dry-run", ...flags]);
-    for (const flag of ["--apply=false", "--apply=0", "--no-apply"]) expect(dry(flag).code).toBe(2);
-    const blocked = dry("--json");
-    expect(blocked.code).toBe(1);
-    const plan = JSON.parse(blocked.out) as ClosePreview;
-    expect(plan.ok).toBe(false);
-    expect(plan.blockers.map((d) => d.code)).toEqual(["MISSING_TEST_ANCHOR"]);
-    expect(plan.resulting.filter((d) => d.code === "MISSING_TEST_ANCHOR")).toEqual([
-      ...plan.blockers,
-    ]);
-    expect(plan.files.find((f) => f.path === target)?.diff).toContain("::new4");
-    const rejected = invoke(root, ["spec", "close", id, "--apply", "--json"]);
-    expect(rejected.code).toBe(1);
-    expect(
-      JSON.parse(rejected.out).filter((d: { severity: string }) => d.severity === "error"),
-    ).toEqual([...plan.blockers]);
-
-    write(root, "proof.test.ts", declarations("new") + 'test("keep",()=>{});\n');
-    const independent = async () => {
-      const { diagnostics } = await auditSpecs(root);
-      const docs = JSON.parse(invoke(root, ["check", "--only=doc", "--format=json"]).out);
-      return [
-        ...diagnostics.filter((d) => d.code.endsWith("_ANCHOR")),
-        ...diagnostics.filter((d) => d.code.endsWith("_BLOAT")),
-        ...docs.diagnostics.filter((d: { code: string }) => d.code.startsWith("DOC_BROKEN_")),
-      ];
-    };
-    const before = await independent();
-    const json = dry("--json");
-    expect(json.code).toBe(0);
-    expect(dry("--apply", "--format=json").out).toBe(json.out);
-    const preview = JSON.parse(json.out) as ClosePreview;
-    expect(Object.keys(preview)).toEqual([
-      "id",
-      "checkpointCommit",
-      "ok",
-      "mappings",
-      "files",
-      "preExisting",
-      "resulting",
-      "blockers",
-    ]);
-    expect(preview.ok).toBe(true);
-    expect(preview.blockers).toEqual([]);
-    expect(preview.preExisting).toEqual(before);
-    expect(preview.preExisting.filter((d) => d.code === "MISSING_TEST_ANCHOR").length).toBe(4);
-    expect(preview.preExisting.some((d) => d.file === draft.markdownPath)).toBe(false);
-    const human = dry();
-    expect(human.code).toBe(0);
-    for (const value of [
-      id,
-      preview.checkpointCommit,
-      "req-123456",
-      "preExisting",
-      "resulting",
-      "blockers",
-      "DOC_BROKEN_LINK",
-      "MISSING_TEST_ANCHOR",
-      ...preview.files.map((f) => f.diff),
-    ])
-      expect(human.out).toContain(value);
-    const closed = JSON.parse(ok(root, "close", id, "--apply", "--json")) as CloseSpecResult;
-    expect(closed.checkpointCommit).toBe(preview.checkpointCommit);
-    expect(preview.resulting).toEqual(await independent());
-    expect(preview.resulting.filter((d) => d.file === target).map((d) => d.code)).toEqual([
-      "SPEC_L1_BLOAT",
-      "SPEC_L2_BLOAT",
-      "DOC_BROKEN_LINK",
-    ]);
-    expect(
-      preview.resulting.some((d) => d.file === "incoming.md" && d.code === "DOC_BROKEN_LINK"),
-    ).toBe(true);
-    expect(preview.resulting.some((d) => d.file === "README.md")).toBe(true);
-    expect(preview.resulting.some((d) => d.code === "MISSING_TEST_ANCHOR")).toBe(false);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

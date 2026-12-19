@@ -32,33 +32,19 @@ Link to canonical targets instead of duplicating rules. In the one-sentence
 `description`, pair scope with the read trigger. Make headings self-explanatory
 when read standalone via `vasco doc outline`.
 
-## Place deltas before close
+## Update Living Specs directly on branches
 
-Use `--target=specs/domains/transport.md` for a Living Spec path and
-`--ref=adr-a1b2c3` for an ADR (or a change ID such as `repo:chg-k9m2p4`).
-Cite requirement IDs and link background documents in spec.md.
+Edit Living Specs under `specs/architecture/`, `specs/domains/`, or `specs/ui/`
+directly alongside code and tests on your branch. Review the net requirement
+delta, `contractDigest`, and bidirectional co-mutation flags with
+`vasco spec diff --base=origin/main`, and validate with
+`vasco spec check --base=origin/main --strict`.
 
-- Declare every target before approval. Create each missing Living Spec by
-  hand before close. Update the owning area's `specs` in `specs/vasco-spec.ts`
-  if its existing prefixes do not cover the file. An active target can
-  justify early registration. Close creates neither files nor registrations.
-- `vasco spec close chg-k9m2p4 --apply` appends an outstanding ADDED block
-  only with exactly one declared target. Order gives no priority. With zero
-  or multiple targets, unresolved placement fails with
-  `AMBIGUOUS_DELTA_TARGET`. For multiple targets put the block in exactly
-  one, remove `ADDED ` from the heading and preserve ID, alias, title, body
-  and anchors. The new ID must be absent from HEAD. See the packaged
-  `spec-lifecycle` example.
-- For MODIFIED/REMOVED, run `vasco spec delta-init chg-k9m2p4 req-a1b2c3`
-  on a fresh draft. It adds the unique HEAD requirement's path and stamps
-  the baseline. Edit the generated MODIFIED block, or change the operation
-  to REMOVED and drop its body. Apply replaces or removes the matching
-  block by ID in that file. Duplicate IDs, stale hashes and conflicting
-  local edits require reconciliation.
-- Keep integrated blocks uncommitted until close. Exact integrations are
-  skipped. Without `--apply`, integrate every delta manually. A successful
-  close stages package deletion. Stage the Living Specs too and commit
-  with the emitted trailer.
+When drafting an optional proposal package (`vasco spec new`), use
+`--target=specs/domains/transport.md` for Living Spec paths and
+`--ref=adr-a1b2c3` or `--ref=repo:chg-k9m2p4` for durable references.
+Abandon unshipped proposals cleanly with `vasco spec drop <chg-id> --reason=...`
+so inbound references observe `dropped` (`Vasco-Dropped:`).
 
 ## Choose anchors that verify the requirement
 

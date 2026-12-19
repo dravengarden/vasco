@@ -46,16 +46,16 @@
     "name": "index-wire",
     "setup": "repo",
     "files": {
-      "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+      "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\"}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
       "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
       "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
       "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
       "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
       "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
       "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-      "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
       "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
-      "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n"
+      "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n"
     },
     "steps": [
       {
@@ -103,9 +103,7 @@
                   },
                   "kinds": {
                     "other": {
-                      "template": "templates/other.md",
-                      "requireApproval": false,
-                      "requireLivingSpecDelta": false
+                      "template": "templates/other.md"
                     }
                   },
                   "bloatLimits": {
@@ -271,19 +269,13 @@
                       "targets": [
                         "specs/ui/display.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      }
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "anchors": [],
                     "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                    "state": "Approved",
+                    "state": "Draft",
                     "deltas": [
                       {
                         "id": "req-345678",
@@ -311,26 +303,13 @@
                       "targets": [
                         "specs/architecture/notes.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      },
-                      "amendments": [
-                        {
-                          "reason": "Clarify the example",
-                          "at": "2000-01-03T00:00:00Z",
-                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
-                        }
-                      ]
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "anchors": [],
                     "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                    "state": "Amended",
+                    "state": "Draft",
                     "deltas": []
                   }
                 ]
@@ -386,9 +365,7 @@
                   },
                   "kinds": {
                     "other": {
-                      "template": "templates/other.md",
-                      "requireApproval": false,
-                      "requireLivingSpecDelta": false
+                      "template": "templates/other.md"
                     }
                   },
                   "bloatLimits": {
@@ -567,16 +544,10 @@
                       "targets": [
                         "specs/ui/display.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      }
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [
@@ -594,7 +565,7 @@
                     ],
                     "anchors": [],
                     "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                    "state": "Approved"
+                    "state": "Draft"
                   },
                   {
                     "dir": "specs/changes/chg-345678-notes",
@@ -611,29 +582,16 @@
                       "targets": [
                         "specs/architecture/notes.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      },
-                      "amendments": [
-                        {
-                          "reason": "Clarify the example",
-                          "at": "2000-01-03T00:00:00Z",
-                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
-                        }
-                      ]
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Notes change\nClarify the notes.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [],
                     "anchors": [],
                     "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                    "state": "Amended"
+                    "state": "Draft"
                   }
                 ]
               },
@@ -649,16 +607,16 @@
     "name": "index-invalid-wire",
     "setup": "repo",
     "files": {
-      "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+      "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\"}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
       "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
       "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
       "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
       "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
       "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
       "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-      "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+      "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
       "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
-      "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+      "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
       "specs/changes/chg-456789-invalid/spec.md": "# Invalid\n",
       "specs/changes/chg-456789-invalid/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-456789\",\n  title: \"Invalid\",\n  kind: \"featur\",\n  areas: [],\n  targets: [],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
       "specs/changes/chg-567890-incomplete/spec.md": "# Incomplete\n"
@@ -709,9 +667,7 @@
                   },
                   "kinds": {
                     "other": {
-                      "template": "templates/other.md",
-                      "requireApproval": false,
-                      "requireLivingSpecDelta": false
+                      "template": "templates/other.md"
                     }
                   },
                   "bloatLimits": {
@@ -877,19 +833,13 @@
                       "targets": [
                         "specs/ui/display.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      }
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "anchors": [],
                     "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                    "state": "Approved",
+                    "state": "Draft",
                     "deltas": [
                       {
                         "id": "req-345678",
@@ -917,26 +867,13 @@
                       "targets": [
                         "specs/architecture/notes.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      },
-                      "amendments": [
-                        {
-                          "reason": "Clarify the example",
-                          "at": "2000-01-03T00:00:00Z",
-                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
-                        }
-                      ]
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "anchors": [],
                     "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                    "state": "Amended",
+                    "state": "Draft",
                     "deltas": []
                   }
                 ]
@@ -1010,16 +947,16 @@
         "label": "with-evidence",
         "stdinJson": {
           "files": {
-            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\"}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
             "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
             "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
             "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
             "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
             "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
             "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
             "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
-            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
             "tests/records.test.ts": "test(\"reads record\", () => {});\ntest(\"writes record\", () => {});\n"
           },
           "touchedPaths": [
@@ -1065,9 +1002,7 @@
                   },
                   "kinds": {
                     "other": {
-                      "template": "templates/other.md",
-                      "requireApproval": false,
-                      "requireLivingSpecDelta": false
+                      "template": "templates/other.md"
                     }
                   },
                   "bloatLimits": {
@@ -1246,16 +1181,10 @@
                       "targets": [
                         "specs/ui/display.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      }
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [
@@ -1273,7 +1202,7 @@
                     ],
                     "anchors": [],
                     "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                    "state": "Approved"
+                    "state": "Draft"
                   },
                   {
                     "dir": "specs/changes/chg-345678-notes",
@@ -1290,29 +1219,16 @@
                       "targets": [
                         "specs/architecture/notes.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      },
-                      "amendments": [
-                        {
-                          "reason": "Clarify the example",
-                          "at": "2000-01-03T00:00:00Z",
-                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
-                        }
-                      ]
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Notes change\nClarify the notes.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [],
                     "anchors": [],
                     "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                    "state": "Amended"
+                    "state": "Draft"
                   }
                 ]
               },
@@ -1345,7 +1261,7 @@
                   ],
                   "dir": "specs/changes/chg-234567-display",
                   "path": "specs/changes/chg-234567-display/spec.md",
-                  "state": "Approved",
+                  "state": "Draft",
                   "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
                   "touched": false
                 },
@@ -1361,7 +1277,7 @@
                   ],
                   "dir": "specs/changes/chg-345678-notes",
                   "path": "specs/changes/chg-345678-notes/spec.md",
-                  "state": "Amended",
+                  "state": "Draft",
                   "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
                   "touched": true
                 }
@@ -1387,16 +1303,16 @@
         "label": "specs-only",
         "stdinJson": {
           "files": {
-            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\"}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
             "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
             "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
             "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
             "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
             "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
             "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
             "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
-            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n"
+            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n"
           },
           "touchedPaths": [
             "specs/changes/chg-123456-records/spec.ts",
@@ -1441,9 +1357,7 @@
                   },
                   "kinds": {
                     "other": {
-                      "template": "templates/other.md",
-                      "requireApproval": false,
-                      "requireLivingSpecDelta": false
+                      "template": "templates/other.md"
                     }
                   },
                   "bloatLimits": {
@@ -1622,16 +1536,10 @@
                       "targets": [
                         "specs/ui/display.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      }
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [
@@ -1649,7 +1557,7 @@
                     ],
                     "anchors": [],
                     "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                    "state": "Approved"
+                    "state": "Draft"
                   },
                   {
                     "dir": "specs/changes/chg-345678-notes",
@@ -1666,29 +1574,16 @@
                       "targets": [
                         "specs/architecture/notes.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      },
-                      "amendments": [
-                        {
-                          "reason": "Clarify the example",
-                          "at": "2000-01-03T00:00:00Z",
-                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
-                        }
-                      ]
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Notes change\nClarify the notes.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [],
                     "anchors": [],
                     "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                    "state": "Amended"
+                    "state": "Draft"
                   }
                 ]
               },
@@ -1721,7 +1616,7 @@
                   ],
                   "dir": "specs/changes/chg-234567-display",
                   "path": "specs/changes/chg-234567-display/spec.md",
-                  "state": "Approved",
+                  "state": "Draft",
                   "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
                   "touched": false
                 },
@@ -1737,7 +1632,7 @@
                   ],
                   "dir": "specs/changes/chg-345678-notes",
                   "path": "specs/changes/chg-345678-notes/spec.md",
-                  "state": "Amended",
+                  "state": "Draft",
                   "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
                   "touched": true
                 }
@@ -1782,16 +1677,16 @@
         "label": "relocated-evidence",
         "stdinJson": {
           "files": {
-            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\",\"requireApproval\":false,\"requireLivingSpecDelta\":false}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
+            "specs/vasco-spec.ts": "import { defineSpecConfig } from \"vasco/dsl\";\nexport default defineSpecConfig({\"version\":1,\"visibility\":\"public\",\"areas\":{\"records\":{\"paths\":[\"src/records/**\"],\"specs\":[\"specs/domains/records.md\"],\"requireSpec\":true},\"text\":{\"paths\":[\"src/display/**\"],\"specs\":[\"specs/ui/display.md\"]},\"notes\":{\"paths\":[\"docs/**\"],\"specs\":[\"specs/architecture/\"]}},\"kinds\":{\"other\":{\"template\":\"templates/other.md\"}},\"bloatLimits\":{\"maxLines\":5,\"maxReqs\":3}});\n",
             "specs/domains/records.md": "﻿# Records\r\n\r\n### req-ab12cd (REQ-42): Read **records**\r\nKeep the `value`.  \r\n- Verified-by: `test:tests/records.test.ts::reads record`\r\n",
             "specs/ui/display.md": "# Display\n\n### req-456789: Show values\nDisplay a value.\n- Verified-by: manual:Inspect the display\n",
             "specs/architecture/notes.md": "# Notes\n\n### req-567890: Keep notes\nKeep a short note.\n",
             "specs/changes/chg-123456-records/spec.md": "# Records change\n\n### ADDED req-234567: Write a record\nWrite a record.\n- Verified-by: test:tests/records.test.ts::writes record\n",
             "specs/changes/chg-123456-records/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-123456\",\n  title: \"Records change\",\n  kind: \"feature\",\n  areas: [\"records\"],\n  targets: [\"specs/domains/records.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  refs: [\"chg-234567\"],\n});\n",
             "specs/changes/chg-234567-display/spec.md": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+            "specs/changes/chg-234567-display/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
             "specs/changes/chg-345678-notes/spec.md": "# Notes change\nClarify the notes.\n",
-            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+            "specs/changes/chg-345678-notes/spec.ts": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
             "tests/moved.test.ts": "test(\"reads record\", () => {});\ntest(\"writes record\", () => {});\n"
           },
           "touchedPaths": [
@@ -1837,9 +1732,7 @@
                   },
                   "kinds": {
                     "other": {
-                      "template": "templates/other.md",
-                      "requireApproval": false,
-                      "requireLivingSpecDelta": false
+                      "template": "templates/other.md"
                     }
                   },
                   "bloatLimits": {
@@ -2018,16 +1911,10 @@
                       "targets": [
                         "specs/ui/display.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                        "blob": "8c7a694d67149adb272e21f4045f389bf549d033",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      }
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Display change\n\n### ADDED req-345678: Show a record\nShow the value.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827\",\n    blob: \"8c7a694d67149adb272e21f4045f389bf549d033\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-234567\",\n  title: \"Display change\",\n  kind: \"bug\",\n  areas: [\"text\"],\n  targets: [\"specs/ui/display.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [
@@ -2045,7 +1932,7 @@
                     ],
                     "anchors": [],
                     "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
-                    "state": "Approved"
+                    "state": "Draft"
                   },
                   {
                     "dir": "specs/changes/chg-345678-notes",
@@ -2062,29 +1949,16 @@
                       "targets": [
                         "specs/architecture/notes.md"
                       ],
-                      "created": "2000-01-01T00:00:00Z",
-                      "approved": {
-                        "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                        "blob": "b49ad1e8496a5e24016b23dafe06650e531dea59",
-                        "at": "2000-01-02T00:00:00Z",
-                        "by": "Fixture Reviewer"
-                      },
-                      "amendments": [
-                        {
-                          "reason": "Clarify the example",
-                          "at": "2000-01-03T00:00:00Z",
-                          "priorDigest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc"
-                        }
-                      ]
+                      "created": "2000-01-01T00:00:00Z"
                     },
                     "text": "# Notes change\nClarify the notes.\n",
-                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n  approved: {\n    digest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    blob: \"b49ad1e8496a5e24016b23dafe06650e531dea59\",\n    at: \"2000-01-02T00:00:00Z\",\n    by: \"Fixture Reviewer\",\n  },\n  amendments: [\n    {\n      reason: \"Clarify the example\",\n      at: \"2000-01-03T00:00:00Z\",\n      priorDigest: \"sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc\",\n    },\n  ],\n});\n",
+                    "metadataText": "import { defineSpecChange } from \"vasco/dsl\";\n\nexport default defineSpecChange({\n  version: 1,\n  id: \"chg-345678\",\n  title: \"Notes change\",\n  kind: \"other\",\n  areas: [\"notes\"],\n  targets: [\"specs/architecture/notes.md\"],\n  created: \"2000-01-01T00:00:00Z\",\n});\n",
                     "helperImport": "vasco/dsl",
                     "exportName": "default",
                     "deltas": [],
                     "anchors": [],
                     "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
-                    "state": "Amended"
+                    "state": "Draft"
                   }
                 ]
               },
@@ -2117,7 +1991,7 @@
                   ],
                   "dir": "specs/changes/chg-234567-display",
                   "path": "specs/changes/chg-234567-display/spec.md",
-                  "state": "Approved",
+                  "state": "Draft",
                   "digest": "sha256:8bf06821401938a03690223168ff8d17bce718c6d847eeb3ad108ccb7946b827",
                   "touched": false
                 },
@@ -2133,7 +2007,7 @@
                   ],
                   "dir": "specs/changes/chg-345678-notes",
                   "path": "specs/changes/chg-345678-notes/spec.md",
-                  "state": "Amended",
+                  "state": "Draft",
                   "digest": "sha256:3aa41b1ef184b00d852aa0424ab21f86dfb4c7ea06a556a000030282b05d6dfc",
                   "touched": true
                 }

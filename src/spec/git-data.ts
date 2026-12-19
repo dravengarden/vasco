@@ -2,7 +2,6 @@
 import {
   gitReadOut,
   runReadOnlyGitBytes,
-  runGit,
   type GitBytesResult,
   type GitRunOptions,
 } from "../core/git.ts";
@@ -123,9 +122,6 @@ export async function commitParents(root: string, commit: string): Promise<reado
   return fields.slice(1);
 }
 
-const TRAILER_KEYS = ["Vasco-Closed", "Vasco-Dropped", "Vasco-Sync", "Vasco-Editorial"] as const;
-export type SpecTrailers = Readonly<Record<(typeof TRAILER_KEYS)[number], readonly string[]>>;
-
 function trailerFormat(key: string): string {
   return `%(trailers:key=${key},valueonly=true,unfold=true,separator=%x1f)`;
 }
@@ -141,29 +137,6 @@ function trailerValues(text: string, keys: string): string[] {
   const values = count === 0 && text === "" ? [] : text.split("\x1f").map((value) => value.trim());
   if (values.length !== count) throw new Error("Malformed structured spec trailer values.");
   return values;
-}
-
-/** Structured trailer parsing only; never search commit-message prose. */
-export async function readSpecTrailers(root: string, commit: string): Promise<SpecTrailers> {
-  const fields = nulRecords(
-    await gitText(root, [
-      "log",
-      "-1",
-      "-z",
-      "--no-notes",
-      "--no-decorate",
-      `--format=${TRAILER_KEYS.flatMap((key) => [trailerFormat(key), trailerKeyFormat(key)]).join("%x00")}`,
-      commit,
-      "--",
-    ]),
-  );
-  if (fields.length !== TRAILER_KEYS.length * 2) throw new Error("Invalid Git trailer record.");
-  return {
-    "Vasco-Closed": trailerValues(fields[0] ?? "", fields[1] ?? ""),
-    "Vasco-Dropped": trailerValues(fields[2] ?? "", fields[3] ?? ""),
-    "Vasco-Sync": trailerValues(fields[4] ?? "", fields[5] ?? ""),
-    "Vasco-Editorial": trailerValues(fields[6] ?? "", fields[7] ?? ""),
-  };
 }
 
 export interface ClosedChangeTrailer {
@@ -233,19 +206,10 @@ export async function changedRangePaths(
   );
 }
 
-/** Hash raw reviewed bytes; storing the blob is an explicit mutation for approve only. */
-export async function gitMarkdownBlob(root: string, text: string, store = false): Promise<string> {
+/** Compute raw Git Markdown blob OID without writing to the object database. */
+export async function gitMarkdownBlob(root: string, text: string): Promise<string> {
   const stdin = new TextEncoder().encode(text);
-  const args = ["hash-object", "--no-filters", "--stdin"];
-  let oid: string;
-  if (store) {
-    const result = await runGit([...args, "-w"], { cwd: root, stdin });
-    if (result.exitCode !== 0 || result.timedOut || result.stdoutTruncated)
-      throw new Error("Cannot store the approved Markdown blob.");
-    oid = result.stdout.trim();
-  } else {
-    oid = (await gitText(root, args, { stdin })).trim();
-  }
+  const oid = (await gitText(root, ["hash-object", "--no-filters", "--stdin"], { stdin })).trim();
   if (!SPEC_BLOB_PATTERN.test(oid)) throw new Error("Invalid Git Markdown blob OID.");
   return oid;
 }
@@ -304,46 +268,4 @@ export async function gitSourcePaths(root: string): Promise<readonly string[]> {
       ),
     ),
   ].toSorted();
-}
-
-export async function changedCommitPaths(
-  root: string,
-  commit: string,
-  merge: boolean,
-): Promise<readonly string[]> {
-  return nulRecords(
-    await gitText(root, [
-      "diff-tree",
-      "--root",
-      "--no-commit-id",
-      "--name-only",
-      "-r",
-      "-z",
-      "--no-renames",
-      ...(merge ? ["--cc"] : []),
-      commit,
-      "--",
-    ]),
-  );
-}
-
-export async function denseMergeChangesPath(
-  root: string,
-  commit: string,
-  path: string,
-): Promise<boolean> {
-  const patch = await gitText(root, [
-    "diff-tree",
-    "--cc",
-    "--no-commit-id",
-    "-r",
-    "-p",
-    "--no-renames",
-    "--no-color",
-    "--unified=0",
-    commit,
-    "--",
-    path,
-  ]);
-  return patch.length > 0;
 }

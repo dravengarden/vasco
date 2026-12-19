@@ -5,7 +5,7 @@ import { basename, join } from "node:path";
 import { hasDiagnosticErrors } from "../dsl/diagnostics.ts";
 import { isSpecRepoPath, type SpecConfig } from "../dsl/spec-contracts.ts";
 import { resolveSpecRepoRoot } from "../spec/bundle.ts";
-import { canonicalRequirementHash, canonicalSpecDigest, decodeSpecText } from "../spec/digest.ts";
+import { canonicalRequirementHash, decodeSpecText } from "../spec/digest.ts";
 import {
   applyTextEdits,
   assertSnapshots,
@@ -103,36 +103,13 @@ function readChangePackages(
     if (parsed.change === undefined)
       throw new WriteConflict(
         dir + "/spec.ts",
-        "DOC_WRITE_APPROVALS",
-        `Cannot inspect active change targets, refs and approval in ${dir}.`,
+        "DOC_WRITE_PACKAGES",
+        `Cannot inspect active change targets and refs in ${dir}.`,
       );
     changes.push(parsed.change);
   }
   return changes;
 }
-
-function approvalDigests(changes: readonly ChangePackage[]): ReadonlyMap<string, string> {
-  const digests = new Map<string, string>();
-  for (const change of changes) {
-    // Include stale/amended receipts too: preserve the current canonical
-    // digest, not just packages whose receipt still matches that digest.
-    if (change.meta.approved !== undefined)
-      digests.set(change.dir, canonicalSpecDigest(change.text, change.meta));
-  }
-  return digests;
-}
-
-function approvedDigests(
-  root: string,
-  config: SpecConfig,
-  overlay?: ReadonlyMap<string, string | undefined>,
-): ReadonlyMap<string, string> {
-  return approvalDigests(readChangePackages(root, config, overlay));
-}
-
-type ApprovalSnapshot =
-  | { readonly digests: ReadonlyMap<string, string> }
-  | { readonly error: string };
 
 export interface WriteGuard {
   readonly headConfig: SpecConfig;
@@ -196,39 +173,12 @@ async function loadBoundary(root: string) {
   };
 }
 
-/** Protected writes are opt-in at guard creation, so their approval snapshot
- * is captured before planning. Failure to establish that snapshot prevents
- * protected writes only, not unrelated ordinary documentation edits. */
+/** Protected Living Spec writes require explicit opt-in and preserve canonical
+ * requirement block hashes without modifying change packages or spec metadata. */
 export async function loadWriteGuard(root: string, includeProtected = false): Promise<WriteGuard> {
   const boundary = await loadBoundary(root);
   const { headConfig, workingConfig, isProtected, assertConfig } = boundary;
   root = boundary.root;
-  let approvals: ApprovalSnapshot | undefined;
-  if (includeProtected) {
-    try {
-      approvals = { digests: approvedDigests(root, workingConfig) };
-    } catch (error) {
-      approvals = { error: (error as Error).message };
-    }
-  }
-
-  function assertApprovals(
-    protectedPath: string,
-    overlay?: ReadonlyMap<string, string | undefined>,
-  ): void {
-    try {
-      if (approvals === undefined) throw new Error("No approval snapshot.");
-      if ("error" in approvals) throw new Error(approvals.error);
-      const projected = approvedDigests(root, workingConfig, overlay);
-      if (
-        projected.size !== approvals.digests.size ||
-        [...approvals.digests].some(([dir, digest]) => projected.get(dir) !== digest)
-      )
-        throw new Error("An existing approved package's canonical digest would not be preserved.");
-    } catch (error) {
-      throw new WriteConflict(protectedPath, "DOC_WRITE_APPROVALS", (error as Error).message);
-    }
-  }
 
   function assertSafe(edits: readonly FileEdit[]): string | undefined {
     assertConfig();
@@ -282,7 +232,6 @@ export async function loadWriteGuard(root: string, includeProtected = false): Pr
         throw new WriteConflict(path, "DOC_WRITE_PATH", (error as Error).message);
       }
     }
-    if (protectedPath !== undefined) assertApprovals(protectedPath, overlay);
     return protectedPath;
   }
 
@@ -302,7 +251,6 @@ export async function loadWriteGuard(root: string, includeProtected = false): Pr
             root,
             applied.map((edit) => ({ ...edit, before: edit.after })),
           );
-          assertApprovals(protectedPath);
         }
       } catch (error) {
         rollbackEdits(root, applied);
@@ -315,13 +263,12 @@ export async function loadWriteGuard(root: string, includeProtected = false): Pr
 // The move's authority is deliberately narrower than a general "include
 // protected" switch. It can rebase navigation in a Draft or Living Spec
 // prose and change named template path tokens, but never move a Spec Set
-// member, edit approved package evidence or regenerate a protected INDEX.
+// member or regenerate a protected INDEX.
 export async function loadMoveWriteGuard(root: string, from: string, to: string) {
   const boundary = await loadBoundary(root);
   root = boundary.root;
   const { workingConfig, workingSource, isProtected } = boundary;
   const packages = readChangePackages(root, workingConfig);
-  const approvals = approvalDigests(packages);
   const scopeConflicts: WriteConflict[] = [];
   for (const path of [from, to])
     if (pathWithin(path, "specs") || isProtected(path))
@@ -386,7 +333,7 @@ export async function loadMoveWriteGuard(root: string, from: string, to: string)
       if (!repoEntry(root, change.dir)?.isDirectory())
         throw new WriteConflict(
           change.dir,
-          "DOC_WRITE_APPROVALS",
+          "DOC_WRITE_PACKAGES",
           "Active change directory changed during planning.",
         );
       walk(change.dir);
@@ -401,16 +348,6 @@ export async function loadMoveWriteGuard(root: string, from: string, to: string)
   ): readonly WriteConflict[] {
     if (inbound.length === 0) return [];
     const change = packageAt(path);
-    if (change?.meta.approved !== undefined)
-      return inbound.map(
-        (link) =>
-          new WriteConflict(
-            path,
-            "DOC_MOVE_APPROVED_LINK",
-            "Inbound link is in a change package with an approval record.",
-            link.startLine,
-          ),
-      );
     if (change !== undefined || !isProtected(path)) return [];
     const { requirements } = parseSpecMarkdown(path, source, "living");
     return inbound.flatMap((link) =>
@@ -429,8 +366,6 @@ export async function loadMoveWriteGuard(root: string, from: string, to: string)
 
   // Compare complete package identities/metadata and canonical Markdown to
   // the pinned snapshot. Only explicitly planned Draft Markdown may differ.
-  // Re-use canonicalSpecDigest as the approval invariant, not raw equality to
-  // the receipt (Amended packages also have to remain exactly as they were).
   function assertPackages(edits: readonly TextEdit[], applied: boolean): void {
     const overlay = new Map(edits.map((edit) => [edit.path, edit.after]));
     try {
@@ -448,15 +383,8 @@ export async function loadMoveWriteGuard(root: string, from: string, to: string)
         })
       )
         throw new Error("Active change packages changed since inspection.");
-      const projected = applied ? actual : readChangePackages(root, projectedConfig, overlay);
-      const digests = approvalDigests(projected);
-      if (
-        digests.size !== approvals.size ||
-        [...approvals].some(([dir, digest]) => digests.get(dir) !== digest)
-      )
-        throw new Error("An existing approved package's canonical digest would not be preserved.");
     } catch (error) {
-      throw new WriteConflict(SPEC_CHANGES_DIR, "DOC_WRITE_APPROVALS", (error as Error).message);
+      throw new WriteConflict(SPEC_CHANGES_DIR, "DOC_WRITE_PACKAGES", (error as Error).message);
     }
   }
 
@@ -495,11 +423,11 @@ export async function loadMoveWriteGuard(root: string, from: string, to: string)
             "Cannot edit an INDEX in the Spec Set.",
           );
         if (pathWithin(path, SPEC_CHANGES_DIR)) {
-          if (change === undefined || change.meta.approved !== undefined)
+          if (change === undefined)
             throw new WriteConflict(
               path,
               "DOC_WRITE_PROTECTED",
-              "Only Draft package Markdown may be edited.",
+              "Only active change package Markdown may be edited.",
             );
         } else if (isProtected(path)) {
           if (requirementHashes(path, before) !== requirementHashes(path, after))

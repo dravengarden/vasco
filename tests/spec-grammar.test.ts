@@ -80,7 +80,7 @@ test("persisted Markdown parsing and canonical hashes match the recorded grammar
             : "Baseline hash requires lowercase hexadecimal digits: ### REMOVED req-123456 @ sha256:ABCDEF123456: Uppercase";
         issue.fix =
           guide +
-          " Example: ### ADDED req-a1b2c3: Title. For MODIFIED/REMOVED use vasco spec delta-init to stamp @ sha256:0123456789ab before the title colon.";
+          " Example: ### ADDED req-a1b2c3: Title. For MODIFIED/REMOVED include @ sha256:0123456789ab before the title colon.";
       }
     }
     expect({ name: input.name, observed: captureMarkdown(input) }).toEqual({
@@ -89,9 +89,24 @@ test("persisted Markdown parsing and canonical hashes match the recorded grammar
     });
   }
   for (const input of fixtures.digests) {
+    // Keep the frozen corpus intact while dropping retired derived-state and
+    // receipt fields from the historical expectation; hashes, deltas, anchors
+    // and normalized text stay byte-identical.
+    const {
+      state: _state,
+      parsedState: _parsedState,
+      parsedMeta,
+      ...rest
+    } = input.expected as Record<string, unknown> & { parsedMeta?: Record<string, unknown> };
+    const cleanMeta =
+      parsedMeta === undefined
+        ? undefined
+        : Object.fromEntries(
+            Object.entries(parsedMeta).filter(([k]) => k !== "approved" && k !== "amendments"),
+          );
     expect({ name: input.name, observed: captureDigest(input) }).toEqual({
       name: input.name,
-      observed: input.expected,
+      observed: { ...rest, ...(cleanMeta === undefined ? {} : { parsedMeta: cleanMeta }) },
     });
   }
 });

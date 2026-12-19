@@ -18,12 +18,7 @@ import {
   type SpecConfig,
   type SpecChange,
 } from "../dsl/spec-contracts.ts";
-import {
-  canonicalRequirementHash,
-  canonicalSpecDigest,
-  decodeSpecText,
-  deriveSpecState,
-} from "./digest.ts";
+import { canonicalRequirementHash, canonicalSpecDigest, decodeSpecText } from "./digest.ts";
 import { parseSpecMarkdown } from "./markdown.ts";
 import type {
   ChangePackage,
@@ -167,13 +162,13 @@ export function parseChangeSpec(
       deltas: parsedMarkdown.deltas,
       anchors: parsedMarkdown.anchors,
       digest,
-      state: deriveSpecState(meta, digest),
+      state: "Draft",
     },
     diagnostics,
   };
 }
 
-/** Same digest implementation used by approve, status and the pure reader. */
+/** Same digest implementation used by status and the pure reader. */
 export const computeDigest = canonicalSpecDigest;
 
 function bundleIssue(diagnostics: Diagnostic[], file: string, message: string): void {
@@ -262,8 +257,8 @@ function buildIndex(
         createDiagnostic({
           code: "SPEC_ARCHIVE_FORBIDDEN",
           file: path,
-          message: "Closed changes belong in Git history, not in archive folders.",
-          fix: "Preserve checkpoints and structured Vasco-Closed trailers.",
+          message: "Closed or dropped changes belong in Git history, not in archive folders.",
+          fix: "Remove specs/archive/; rely on Git history and Living Specs as the single current contract.",
         }),
       );
     }

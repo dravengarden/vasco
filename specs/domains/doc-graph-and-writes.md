@@ -155,19 +155,18 @@ Fix may rebuild the single unambiguous top-level managed marker block in an opte
 - Verified-by: `test:tests/doc-write.test.ts::dry run and index-only refresh preserve bytes outside markers, group metadata and never catalog active changes`
 - Verified-by: `test:tests/doc-write.test.ts::markerless, literal and ambiguous markers do not authorize replacing unrelated prose`
 
-### req-arn4pe: Digest-safe, best-effort fix
+### req-arn4pe: Requirement-safe, best-effort fix
 
 Fix defaults to index and safe whitespace edits, with optional scoped paths, subset and dry-run.
 
 - Refuse symlinks, invalid config protection or stale snapshots.
 - Skip protected specs by default; `--include-protected` permits Living Spec whitespace edits only if the ordered
-  requirement IDs/hashes and all receipt-bearing package digests (even amended) remain unchanged.
+  requirement IDs/hashes remain unchanged.
 - Never change packages, spec metadata or regenerate protected indexes.
-- Report editorial trailer guidance for safe protected edits; independent safe files can proceed when other edits are refused.
+- Independent safe files can proceed when other edits are refused.
 
-- Verified-by: `test:tests/doc-write.test.ts::default fmt touches only ordinary docs/map; explicit opt-in preserves requirements, receipts, raw checkpoints and anchors`
+- Verified-by: `test:tests/doc-write.test.ts::default fmt touches only ordinary docs/map; explicit opt-in preserves requirements and anchors`
 - Verified-by: `test:tests/doc-write.test.ts::skip one protected file whose whitespace would change parser recognition, then apply independent safe files`
-- Verified-by: `test:tests/doc-write.test.ts::unverifiable package approval skips only editorial candidates; scoped fix leaves other files alone`
 - Verified-by: `test:tests/spec-core.test.ts::guard fails closed on invalid config, stale snapshots and symlink ancestors`
 
 ### req-qqcetk: Transactional ordinary document scaffold
@@ -208,18 +207,16 @@ Rebase parsed inbound links and the moved document's relative/self links by chan
 - Verified-by: `test:tests/doc-mv.test.ts::surgical original offsets in heading/list/quote/multiline/reference links, with BOM/CRLF and literal lookalikes`
 - Verified-by: `test:tests/doc-mv.test.ts::only kinds.*.template tokens change; report literal app source, comments and non-template contract fields`
 
-### req-gpc4bm: Move preserves normative and approved content
+### req-gpc4bm: Move preserves normative requirement blocks
 
-Refuse all inbound links in Living Spec requirement blocks or any receipt-bearing change package,
-including Amended packages and ignored Markdown evidence; report uses and definitions.
+Refuse all inbound links in Living Spec requirement blocks; report uses and definitions.
 
 - Refuse affected protected indexes.
-- Allow Draft Markdown and non-normative Living Spec prose navigation edits only under the move-specific guard,
-  preserving requirement hashes, approval digests and other metadata.
-- Emit an editorial trailer hint for Living Spec edits.
+- Allow active draft package Markdown and non-normative Living Spec prose navigation edits only under the move-specific guard,
+  preserving requirement hashes and change metadata.
 
-- Verified-by: `test:tests/doc-mv.test.ts::all Approved/Amended and frozen RequirementBlock link locations are reported, including reference uses and definitions`
-- Verified-by: `test:tests/doc-mv.test.ts::Draft navigation and Living Spec prose are allowed, with editorial hint, unchanged requirement hashes and approval digests`
+- Verified-by: `test:tests/doc-mv.test.ts::frozen RequirementBlock link locations are reported, including reference uses and definitions`
+- Verified-by: `test:tests/doc-mv.test.ts::Draft navigation and Living Spec prose are allowed with unchanged requirement hashes`
 - Verified-by: `test:tests/doc-mv.test.ts::affected protected marker-enabled INDEX refuses the entire move even without an inbound link`
 
 ### req-mwmekh: Snapshot-bound document move transaction

@@ -53,10 +53,6 @@ export interface SpecAreaConfig {
 export interface SpecKindConfig {
   /** Repo-relative Markdown template file for new changes; never a command or external path. */
   readonly template: string;
-  /** Whether close requires user approval of the canonical digest (default: true). */
-  readonly requireApproval?: boolean;
-  /** Whether close requires an integrated Living Spec delta (default: true for feature/architecture). */
-  readonly requireLivingSpecDelta?: boolean;
 }
 
 /** L1 warning thresholds for each Living Spec, not for transient execution logs. */
@@ -86,31 +82,9 @@ export interface SpecConfig {
   readonly docRules?: { readonly allowHostPaths?: readonly string[] };
 }
 
-/** Receipt for one human-reviewed snapshot; never compute a fresh approval on the user's behalf. */
-export interface SpecApproval {
-  /** Canonical spec digest, `sha256:<64 lowercase hex>`, covering text and governance fields. */
-  readonly digest: string;
-  /** Git blob OID of exact reviewed Markdown bytes (40 or 64 lowercase hex). */
-  readonly blob: string;
-  /** Approval time in RFC 3339 UTC (e.g. "2026-12-09T03:00:00Z"). */
-  readonly at: string;
-  /** Non-empty single-line human identity; never a credential. */
-  readonly by: string;
-}
-
-/** Durable post-approval amendment intent; this record never re-approves a change. */
-export interface SpecAmendment {
-  /** Non-empty explanation of why the approved spec needs amendment. */
-  readonly reason: string;
-  /** Amendment time in RFC 3339 UTC. */
-  readonly at: string;
-  /** Superseded approval digest, `sha256:<64 lowercase hex>`. */
-  readonly priorDigest: string;
-}
-
 /**
- * Metadata for specs/changes/chg-<6char>-<slug>/spec.ts.
- * Never store workflow status, task state or secrets; approval state is derived.
+ * Metadata for optional proposal packages in specs/changes/chg-<6char>-<slug>/spec.ts.
+ * Never store workflow status, approval receipts, task state or secrets.
  */
 export interface SpecChange {
   /** Schema version; must be literal 1. */
@@ -123,16 +97,12 @@ export interface SpecChange {
   readonly kind: string;
   /** Unique lowercase kebab-case areas affected by this change. */
   readonly areas: readonly string[];
-  /** Unique repo-relative Living Spec Markdown paths; may be new during Draft but must exist on close. */
+  /** Unique repo-relative Living Spec Markdown paths targeted by this proposal. */
   readonly targets: readonly string[];
   /** Creation timestamp in RFC 3339 UTC. */
   readonly created: string;
   /** Unique local change/ADR IDs or project-prefixed references (e.g. "core:chg-ab12cd"). */
   readonly refs?: readonly string[];
-  /** Optional human approval receipt; absent until the user approves a particular digest. */
-  readonly approved?: SpecApproval;
-  /** Append-only amendment intent log; never use an entry as approval. */
-  readonly amendments?: readonly SpecAmendment[];
 }
 
 /**
@@ -182,8 +152,6 @@ const CHANGE_KEYS = [
   "targets",
   "created",
   "refs",
-  "approved",
-  "amendments",
 ] as const;
 const UTC_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 const LOCAL_REF = /^(?:chg-[0-9a-hjkmnp-tv-z]{6}|adr-[a-z0-9]+(?:-[a-z0-9]+)*)$/;
@@ -359,14 +327,7 @@ export function validateSpecConfig(value: JsonValue, file: string): readonly Dia
     checkBoolean(diagnostics, file, `${field}.requireSpec`, entry.requireSpec);
   });
   checkNamedMap(diagnostics, file, "kinds", value.kinds, (entry, field) => {
-    diagnostics.push(
-      ...validateClosedObject(
-        entry,
-        ["template", "requireApproval", "requireLivingSpecDelta"],
-        file,
-        field,
-      ),
-    );
+    diagnostics.push(...validateClosedObject(entry, ["template"], file, field));
     if (!isPlainObject(entry)) return;
     if (
       !isSpecRepoPath(entry.template) ||
@@ -375,13 +336,6 @@ export function validateSpecConfig(value: JsonValue, file: string): readonly Dia
     ) {
       invalid(diagnostics, file, `${field}.template`, "a repo-relative Markdown template path");
     }
-    checkBoolean(diagnostics, file, `${field}.requireApproval`, entry.requireApproval);
-    checkBoolean(
-      diagnostics,
-      file,
-      `${field}.requireLivingSpecDelta`,
-      entry.requireLivingSpecDelta,
-    );
   });
   if (value.docRules !== undefined) {
     diagnostics.push(...validateClosedObject(value.docRules, ["allowHostPaths"], file, "docRules"));
@@ -412,39 +366,6 @@ export function validateSpecConfig(value: JsonValue, file: string): readonly Dia
     }
   }
   return diagnostics;
-}
-
-function validateApproval(value: JsonValue, file: string, diagnostics: Diagnostic[]): void {
-  diagnostics.push(
-    ...validateClosedObject(value, ["digest", "blob", "at", "by"], file, "approved"),
-  );
-  if (!isPlainObject(value)) return;
-  if (!matches(value.digest, SPEC_DIGEST_PATTERN))
-    invalid(diagnostics, file, "approved.digest", "sha256:<64 lowercase hex>");
-  if (!matches(value.blob, SPEC_BLOB_PATTERN))
-    invalid(diagnostics, file, "approved.blob", "a 40- or 64-hex Git blob OID");
-  if (!isSpecTimestamp(value.at))
-    invalid(diagnostics, file, "approved.at", "an RFC 3339 UTC timestamp");
-  if (!singleLine(value.by))
-    invalid(diagnostics, file, "approved.by", "a non-empty single-line identity");
-}
-
-function validateAmendments(value: JsonValue, file: string, diagnostics: Diagnostic[]): void {
-  if (!Array.isArray(value)) {
-    invalid(diagnostics, file, "amendments", "an array of amendment records");
-    return;
-  }
-  for (const [i, entry] of value.entries()) {
-    const field = `amendments[${i}]`;
-    diagnostics.push(...validateClosedObject(entry, ["reason", "at", "priorDigest"], file, field));
-    if (!isPlainObject(entry)) continue;
-    if (!nonBlank(entry.reason))
-      invalid(diagnostics, file, `${field}.reason`, "a non-empty reason");
-    if (!isSpecTimestamp(entry.at))
-      invalid(diagnostics, file, `${field}.at`, "an RFC 3339 UTC timestamp");
-    if (!matches(entry.priorDigest, SPEC_DIGEST_PATTERN))
-      invalid(diagnostics, file, `${field}.priorDigest`, "sha256:<64 lowercase hex>");
-  }
 }
 
 /** Validate change metadata against its directory ID and the built-in/custom kind registry. */
@@ -515,16 +436,5 @@ export function validateSpecChange(
       isRef,
       "change/ADR IDs or project-prefixed references",
     );
-  if (value.approved !== undefined) validateApproval(value.approved, file, diagnostics);
-  if (value.amendments !== undefined) {
-    validateAmendments(value.amendments, file, diagnostics);
-    if (
-      Array.isArray(value.amendments) &&
-      value.amendments.length > 0 &&
-      value.approved === undefined
-    ) {
-      invalid(diagnostics, file, "amendments", "amendments only after an approval");
-    }
-  }
   return diagnostics;
 }

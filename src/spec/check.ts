@@ -34,7 +34,6 @@ import type { Anchor, AnchorFix, RangeAreaEvidence } from "./model.ts";
 import { isLivingSpecPath, changeDirectoryId, SPEC_ROOT } from "./paths.ts";
 import { indexBundle } from "./pure.ts";
 import { specDiff, type SpecDiffResult } from "./diff.ts";
-import { collectRangeClosedChanges } from "./write-barrier.ts";
 
 export interface CheckSpecOptions extends LoadSpecOptions {
   readonly strict?: boolean;
@@ -125,13 +124,7 @@ export async function checkSpecs(
     let rangeDiff: SpecDiffResult | undefined;
     if (options.base !== undefined) {
       rangeDiff = await specDiff(loaded.root, { base: options.base });
-      const closedChanges =
-        loaded.head !== undefined
-          ? await collectRangeClosedChanges(loaded.root, options.base, loaded.head)
-          : [];
       rangeEvidence = {
-        closedChanges,
-        syncedSpecPaths: [],
         changedSpecPaths: rangeDiff.changedSpecPaths,
       };
     }

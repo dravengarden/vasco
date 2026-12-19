@@ -129,18 +129,9 @@ const CHANGE_META: SpecChange = {
   created: "2026-01-01T00:00:00Z",
 };
 const CHANGE_DIGEST = canonicalSpecDigest(CHANGE_TEXT, CHANGE_META);
-const APPROVED_META = {
-  ...CHANGE_META,
-  approved: {
-    digest: CHANGE_DIGEST,
-    blob: "a".repeat(40),
-    at: "2026-01-02T00:00:00Z",
-    by: "Fixture Reviewer",
-  },
-};
 const PACKAGE = {
   [MD]: CHANGE_TEXT,
-  [META]: dirty(renderSpecChange(APPROVED_META)),
+  [META]: dirty(renderSpecChange(CHANGE_META)),
   [DIR + "/evidence/note.md"]: dirty("# Evidence\n"),
   [DIR + "/evidence/receipt.txt"]: "Receipt \r\n\r\n",
 };
@@ -191,7 +182,6 @@ describe("fix managed durable indexes", () => {
           SPEC_MAP,
         ]);
         expect(dry.skipped.map((item) => item.file)).toEqual([NEW_INDEX, OLD_INDEX]);
-        expect(dry.trailerHint).toBe(undefined);
         assertBytes(sandbox, before);
         expect(status(sandbox)).toBe(gitBefore);
         const applied = fixed(sandbox, "--only=index", "--include-protected");
@@ -271,8 +261,8 @@ describe("fix managed durable indexes", () => {
   });
 });
 
-describe("digest-safe formatter", () => {
-  test("default fmt touches only ordinary docs/map; explicit opt-in preserves requirements, receipts, raw checkpoints and anchors", () => {
+describe("requirement-safe formatter", () => {
+  test("default fmt touches only ordinary docs/map; explicit opt-in preserves requirements and anchors", () => {
     const protectedFiles = {
       [LEGACY]: dirty("# Legacy\n\n### req-234567: Legacy\nKeep.\n"),
       [FRESH]: dirty("# Fresh\n\n### req-345678: Fresh\nKeep.\n"),
@@ -302,7 +292,6 @@ describe("digest-safe formatter", () => {
       expect(check.stdout).toContain("RELOCATED_TEST_ANCHOR");
       const dry = fixed(sandbox, "--only=fmt", "--dry-run");
       expect(dry.edits.map((e) => e.path)).toEqual(Object.keys(ordinaryFiles).toSorted());
-      expect(dry.trailerHint).toBe(undefined);
       for (const path of [...Object.keys(protectedFiles), ...Object.keys(PACKAGE)])
         expect(dry.skipped.some((d) => d.file === path && d.code === "DOC_WRITE_PROTECTED")).toBe(
           true,
@@ -322,12 +311,10 @@ describe("digest-safe formatter", () => {
       expect(editorialDry.edits.map((edit) => edit.path)).toEqual(
         Object.keys(protectedFiles).toSorted(),
       );
-      expect(editorialDry.trailerHint).toContain("Vasco-Editorial:");
       const human = run(sandbox, "fix", "--only=fmt", "--include-protected", "--dry-run");
       expect(human.code).toBe(0);
       expect(human.stdout).toContain("Planned edits");
       expect(human.stdout).toContain("Skipped files");
-      expect(human.stdout).toContain("Vasco-Editorial:");
       assertBytes(sandbox, protectedFiles);
       expect(fixed(sandbox, "--only=fmt", "--include-protected")).toEqual({
         ...editorialDry,
@@ -343,10 +330,10 @@ describe("digest-safe formatter", () => {
         expect(hashes(after)).toEqual(hashes(before));
       }
       assertBytes(sandbox, PACKAGE);
-      expect(canonicalSpecDigest(read(sandbox, MD), APPROVED_META)).toBe(CHANGE_DIGEST);
+      expect(canonicalSpecDigest(read(sandbox, MD), CHANGE_META)).toBe(CHANGE_DIGEST);
       expect(sandbox.git(sandbox.root, "diff", "--name-only", "HEAD", "--", DIR)).toBe("");
       expect(read(sandbox, LIVING)).toContain("test:tests/old.test.ts::checks behavior");
-      expect(fixed(sandbox, "--include-protected").trailerHint).toBe(undefined);
+      expect(fixed(sandbox, "--only=fmt", "--include-protected").edits).toEqual([]);
       expect(read(sandbox, LIVING)).toContain("test:tests/old.test.ts::checks behavior");
       assertBytes(sandbox, PACKAGE);
     });
@@ -384,7 +371,7 @@ describe("digest-safe formatter", () => {
     );
   });
 
-  test("unverifiable package approval skips only editorial candidates; scoped fix leaves other files alone", () => {
+  test("scoped fix touches only selected files and leaves change packages untouched", () => {
     const files = {
       [LIVING]: dirty(LIVE_TEXT),
       [GUIDE]: dirty(page("Guide")),
@@ -394,13 +381,10 @@ describe("digest-safe formatter", () => {
     };
     withSandbox({ setup: "repo", files }, (sandbox) => {
       const result = fixed(sandbox, "--only=fmt", "--include-protected", "docs/guides/", LIVING);
-      expect(result.edits.map((e) => e.path)).toEqual([GUIDE]);
-      expect(result.skipped.map((d) => [d.file, d.code])).toEqual([
-        [LIVING, "DOC_WRITE_APPROVALS"],
-      ]);
-      expect(result.trailerHint).toBe(undefined);
+      expect(result.edits.map((e) => e.path)).toEqual([GUIDE, LIVING]);
+      expect(result.skipped).toEqual([]);
       expect(read(sandbox, "docs/other.md")).toBe(files["docs/other.md"]);
-      expect(read(sandbox, LIVING)).toBe(files[LIVING]);
+      expect(read(sandbox, LIVING)).toBe(normalizeSpecMarkdown(files[LIVING]));
       expect(read(sandbox, META)).toBe(files[META]!);
     });
   });

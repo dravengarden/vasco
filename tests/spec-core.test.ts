@@ -5,7 +5,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   renameSync,
   rmSync,
   symlinkSync,
@@ -15,7 +14,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import process from "node:process";
 import { gitReadOut, runReadOnlyGit, runReadOnlyGitBytes } from "../src/core/git.ts";
-import { AUTO_INDEX_START, AUTO_INDEX_END, SPEC_MAP } from "../src/doc/auto-index.ts";
+import { AUTO_INDEX_END, AUTO_INDEX_START, SPEC_MAP } from "../src/doc/auto-index.ts";
 import { scanMarkdown as scanDocMarkdown } from "../src/doc/scanner.ts";
 import { loadWriteGuard } from "../src/doc/write-guard.ts";
 import { applyTextEdits } from "../src/spec/edits.ts";
@@ -27,24 +26,17 @@ import {
 } from "../src/dsl/spec-contracts.ts";
 import {
   BUILTIN_SPEC_TEMPLATES,
-  amendSpec,
-  approveSpec,
   auditSpecs,
   canonicalRequirementHash,
   canonicalSpecDigest,
   SPEC_DIFF_MARKDOWN_MARKER,
-  checkDiff,
   checkSpecs,
-  closeSpec,
   diffSpecs,
   dropSpec,
   formatSpecDiffMarkdown,
-  previewClose,
   computeDigest,
   context,
   contextForIndex,
-  deltaInit,
-  deriveSpecState,
   evalBundle,
   indexBundle,
   indexSpecs,
@@ -56,12 +48,11 @@ import {
   parseLivingSpec,
   parseSpecConfig,
   query,
+  readClosedArchive,
   renderSpecChange,
   specDiff,
   specHistory,
   specStatus,
-  verifyClosedArchive,
-  type ChangePackage,
   type SpecBundle,
 } from "../src/spec/index.ts";
 
@@ -145,16 +136,10 @@ describe("SDD canonical digest and inert contracts", () => {
     expect(() => canonicalSpecDigest("\ud800", meta)).toThrow();
   });
 
-  test("all governance fields affect approval; non-governance receipt fields do not", () => {
+  test("all governance fields affect canonical digest; title and created do not", () => {
     const digest = canonicalSpecDigest(MODIFIED, META);
-    const approved: SpecChange = {
-      ...META,
-      approved: { digest, blob: "a".repeat(40), at: CREATED, by: "reviewer" },
-    };
-    expect(deriveSpecState(META, digest)).toBe("Draft");
-    expect(deriveSpecState(approved, digest)).toBe("Approved");
     const nonGovernanceEdit: SpecChange = {
-      ...approved,
+      ...META,
       title: "Different title",
       created: "2026-12-10T00:00:00Z",
     };
@@ -166,27 +151,10 @@ describe("SDD canonical digest and inert contracts", () => {
       { targets: ["specs/ui/a.md"] },
       { refs: ["adr-ab12cd"] },
     ]) {
-      expect(canonicalSpecDigest(MODIFIED, { ...approved, ...edits })).not.toBe(digest);
+      expect(canonicalSpecDigest(MODIFIED, { ...META, ...edits })).not.toBe(digest);
     }
     expect(canonicalSpecDigest(MODIFIED, { ...META, refs: [] })).toBe(digest);
-    expect(deriveSpecState(approved, canonicalSpecDigest(MODIFIED + "Extra\n", META))).toBe(
-      "Amended",
-    );
-    const amended: SpecChange = {
-      ...approved,
-      amendments: [{ reason: "Clarify", at: CREATED, priorDigest: digest }],
-    };
-    expect(canonicalSpecDigest(MODIFIED, amended)).toBe(digest);
-    expect(deriveSpecState(amended, digest)).toBe("Amended");
-    expect(
-      deriveSpecState(
-        {
-          ...amended,
-          approved: { ...requireValue(approved.approved), at: "2026-12-09T03:00:01Z" },
-        },
-        digest,
-      ),
-    ).toBe("Approved");
+    expect(canonicalSpecDigest(MODIFIED + "Extra\n", META)).not.toBe(digest);
   });
 
   test("rejects executable or noncanonical metadata imports and mismatched IDs", () => {
@@ -215,30 +183,15 @@ describe("SDD canonical digest and inert contracts", () => {
     ).toContain("UNKNOWN_KEY");
   });
 
-  test("renders idiomatic inert TypeScript, omits empty refs, and preserves digest and receipts", () => {
+  test("renders idiomatic inert TypeScript, omits empty refs, and preserves digest", () => {
     const meta: SpecChange = {
       ...META,
       title: 'Quoted "version": 1 in a title',
       refs: [],
-      approved: {
-        digest: canonicalSpecDigest(MODIFIED, META),
-        blob: "a".repeat(40),
-        at: CREATED,
-        by: "Fixture Reviewer",
-      },
-      amendments: [
-        {
-          reason: 'Clarify "version": 1,\n  with a tab\tand a backslash \\.',
-          at: CREATED,
-          priorDigest: canonicalSpecDigest(MODIFIED, META),
-        },
-      ],
     };
     const rendered = renderSpecChange(meta);
     expect(rendered).toContain("\n  version: 1,\n");
     expect(rendered).toContain('\n  areas: ["domains"],\n');
-    expect(rendered).toContain("\n  approved: {\n    digest:");
-    expect(rendered).toContain("\n      priorDigest:");
     expect(rendered).not.toMatch(/^\s+"[A-Za-z_$][A-Za-z0-9_$]*":/m);
     expect(rendered).not.toMatch(/^\s+refs:/m);
     const parsed = parseChangeSpec(DIR, MODIFIED, rendered);
@@ -406,7 +359,7 @@ describe("CommonMark-aware requirement and delta block parser", () => {
       );
       expect(issue?.message).toContain(line);
       expect(issue?.message).toContain(problem);
-      expect(issue?.fix).toContain("vasco spec delta-init");
+      expect(issue?.fix).toContain("@ sha256:0123456789ab");
     }
   });
 });
@@ -787,16 +740,7 @@ function commit(root: string, message: string, trailer?: string): string {
 function seed(root: string): string {
   initSpecs(root);
   write(root, TARGET, OLD);
-  return commit(root, "Seed Living Specs", "Vasco-Editorial: Initial Living Spec adoption");
-}
-
-function active(root: string, id: string): ChangePackage {
-  return requireValue(indexSpecs(root).index.changes.find((change) => change.meta.id === id));
-}
-
-async function approveFixture(root: string, id: string, now = CREATED): Promise<ChangePackage> {
-  // A test fixture represents a user supplying the reviewed digest.
-  return approveSpec(root, id, { digest: active(root, id).digest, by: "Fixture Reviewer", now });
+  return commit(root, "Seed Living Specs");
 }
 
 function optionalKind(root: string): void {
@@ -805,7 +749,7 @@ function optionalKind(root: string): void {
     "specs/vasco-spec.ts",
     configText({
       version: 1,
-      kinds: { experiment: { template: "templates/experiment.md", requireApproval: false } },
+      kinds: { experiment: { template: "templates/experiment.md" } },
     }),
   );
   write(root, "templates/experiment.md", "# {{title}}\n\n## Experiment {{id}} ({{kind}})\n");
@@ -1163,246 +1107,25 @@ describe("SDD lifecycle on real Git repositories", () => {
     });
   });
 
-  test("approval pins exact bytes, rejects stale digest, logs amendment intent and needs fresh approval", async () => {
-    await withRepo(async (root) => {
-      const base = seed(root);
-      const draft = await newSpec(root, "approval", { kind: "other", now: CREATED });
-      const markdown = "\uFEFF# Review\r\n\r\nApproved snapshot.  \r\n";
-      write(root, draft.markdownPath, markdown);
-      const before = read(root, draft.metadataPath);
-      await expect(
-        approveSpec(root, draft.meta.id, { digest: draft.digest, now: CREATED }),
-      ).rejects.toThrow("APPROVAL_DIGEST_MISMATCH");
-      expect(read(root, draft.metadataPath)).toBe(before);
-      const current = active(root, draft.meta.id);
-      const approved = await approveSpec(root, draft.meta.id, {
-        digest: current.digest,
-        now: CREATED,
-      });
-      expect(approved.state).toBe("Approved");
-      expect(approved.meta.approved?.by).toBe("Test Reviewer <reviewer@example.invalid>");
-      expect(approved.meta.approved?.at).toBe("2026-12-09T03:00:00.000Z");
-      expect(approved.meta.approved?.blob).toBe(
-        git(root, "hash-object", "--no-filters", draft.markdownPath),
-      );
-      const blob = await runReadOnlyGitBytes(
-        ["cat-file", "blob", requireValue(approved.meta.approved?.blob)],
-        { cwd: root },
-      );
-      expect(blob.stdout).toEqual(new TextEncoder().encode(markdown));
-      const amended = amendSpec(root, draft.meta.id, { reason: "Clarify intent", now: CREATED });
-      expect(amended.digest).toBe(approved.digest);
-      expect(amended.state).toBe("Amended");
-      expect(amended.meta.approved).toEqual(approved.meta.approved);
-      expect(amended.meta.amendments?.[0]?.priorDigest).toBe(approved.digest);
-      expect((await specStatus(root, { now: CREATED, base })).status[0]?.state).toBe("Amended");
-      const fresh = await approveFixture(root, draft.meta.id);
-      expect(fresh.state).toBe("Approved");
-      expect(fresh.meta.amendments?.length).toBe(1);
-      expect(Date.parse(requireValue(fresh.meta.approved?.at))).toBeGreaterThan(
-        Date.parse(requireValue(fresh.meta.amendments?.[0]?.at)),
-      );
-      write(root, draft.metadataPath, renderSpecChange({ ...fresh.meta, areas: ["ui"] }));
-      expect((await specStatus(root, { now: CREATED })).status[0]?.state).toBe("Amended");
-      const status = await specStatus(root, { now: CREATED, base });
-      expect(status.status[0]?.touched).toBe(true);
-      expect(status.status[0]?.blobOid).toBe(approved.meta.approved?.blob);
-    });
-  });
-
-  test("all kinds need committed checkpoints; optional approval, missing target and archived downstream ref", async () => {
+  test("manual integration with unchanged HEAD baseline passes check; baseline drift fails closed", async () => {
     await withRepo(async (root) => {
       seed(root);
-      optionalKind(root);
-      commit(root, "Register experiment");
-      const future = "specs/domains/future.md";
-      const draft = await newSpec(root, "experiment", {
-        kind: "experiment",
-        targets: [future],
-        now: CREATED,
-      });
-      noErrors(await checkSpecs(root, { now: CREATED }));
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "UNCHECKPOINTED_CHANGE",
-      );
-      git(root, "add", draft.dir);
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "UNCHECKPOINTED_CHANGE",
-      );
-      const checkpoint = commit(root, "Checkpoint experiment");
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED, apply: true })).rejects.toThrow(
-        "MISSING_SPEC_TARGET",
-      );
-      write(root, future, "# Future living spec\n");
-      // Even canonically equivalent but uncommitted Markdown must be checkpointed.
-      write(root, draft.markdownPath, draft.text + "\n");
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "UNCHECKPOINTED_CHANGE",
-      );
-      write(root, draft.markdownPath, draft.text);
-      write(root, draft.dir + "/evidence/not-committed.txt", "local\n");
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "UNCHECKPOINTED_CHANGE",
-      );
-      rmSync(join(root, draft.dir, "evidence"), { recursive: true, force: true });
-      const closed = await closeSpec(root, draft.meta.id, { now: CREATED });
-      expect(closed.checkpointCommit).toBe(checkpoint);
-      expect(existsSync(join(root, draft.dir))).toBe(false);
-      const closing = commit(root, "Close experiment", closed.trailer);
-      const archive = await specHistory(root, draft.meta.id);
-      expect(archive.checkpointCommit).toBe(checkpoint);
-      expect(archive.closingCommit).toBe(closing);
-      expect(archive.change.text).toBe(draft.text);
-      expect(archive.change.meta.approved).toBe(undefined);
-      expect(existsSync(join(root, "specs/archive"))).toBe(false);
-      noErrors(await checkDiff(root, `${checkpoint}..HEAD`));
-      await newSpec(root, "downstream", { kind: "other", refs: [draft.meta.id], now: CREATED });
-      noErrors(await checkSpecs(root, { now: CREATED }));
-    });
-  });
-
-  test("delta-init stamps HEAD, --apply integrates added/modified/removed requirements, and close archives the exact checkpoint", async () => {
-    await withRepo(async (root) => {
-      const removedId = "req-123456";
-      write(
-        root,
-        TARGET,
-        OLD + `\n### ${removedId}: Obsolete\nRemove me.\n\n## Appendix\nUnrelated prose.\n`,
-      );
-      const base = commit(root, "Initial requirements", "Vasco-Editorial: adoption");
-      const draft = await newSpec(root, "delta", { kind: "feature", now: CREATED });
-      const modified = await deltaInit(root, draft.meta.id, [REQ], { now: CREATED });
-      expect(modified.meta.targets).toEqual([TARGET]);
-      expect(modified.deltas[0]?.baseline).toBe(BASELINE);
-      expect(modified.deltas[0]?.legacyAlias).toBe("CR-13");
-      const remove = await deltaInit(root, draft.meta.id, [removedId], {
-        operation: "REMOVED",
-        now: CREATED,
-      });
-      expect(remove.deltas[1]?.operation).toBe("REMOVED");
-      await expect(deltaInit(root, draft.meta.id, [REQ], { now: CREATED })).rejects.toThrow(
-        "DELTA_EXISTS",
-      );
-      const markdown =
-        remove.text.replace("Old contract.", "New contract.") +
-        "\n### ADDED req-234567: Added invariant\nNew requirement.\n";
-      write(root, draft.markdownPath, markdown);
-      const preApproval = commit(root, "Draft checkpoint");
-      await expect(closeSpec(root, draft.meta.id, { apply: true, now: CREATED })).rejects.toThrow(
-        "APPROVAL_REQUIRED",
-      );
-      const approved = await approveFixture(root, draft.meta.id);
-      await expect(closeSpec(root, draft.meta.id, { apply: true, now: CREATED })).rejects.toThrow(
-        "UNCHECKPOINTED_CHANGE",
-      );
-      const checkpoint = commit(root, "Approved checkpoint");
-      noErrors(await checkSpecs(root, { now: CREATED }));
-      // Applying is opt-in, and failed validation leaves the files untouched.
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "DELTA_NOT_INTEGRATED",
-      );
-      expect(read(root, TARGET)).toContain("Old contract.");
-      expect(existsSync(join(root, draft.dir))).toBe(true);
-      const closed = await closeSpec(root, draft.meta.id, { apply: true, now: CREATED });
-      expect(closed.appliedPaths).toEqual([TARGET]);
-      expect(closed.checkpointCommit).toBe(checkpoint);
-      const living = parseLivingSpec(TARGET, read(root, TARGET)).spec;
-      expect(living.requirements.map((req) => req.id)).toEqual([REQ, "req-234567"]);
-      expect(living.requirements[0]?.legacyAlias).toBe("CR-13");
-      expect(living.requirements[0]?.body).toBe("New contract.\n");
-      expect(read(root, TARGET)).toContain("Unrelated prose.");
-      expect(read(root, TARGET)).not.toContain("Remove me.");
-      expect(git(root, "diff", "--cached", "--name-only")).toContain(draft.markdownPath);
-      const closing = commit(root, "Integrate delta", closed.trailer);
-      const archive = await specHistory(root, draft.meta.id);
-      expect(archive.change.digest).toBe(approved.digest);
-      expect(archive.change.metadataText).toBe(approved.metadataText);
-      expect(archive.change.text).toBe(markdown);
-      expect(archive.closingCommit).toBe(closing);
-      expect(archive.checkpointCommit).toBe(checkpoint);
-      const barrier = await checkDiff(root, `${base}..HEAD`);
-      noErrors(barrier);
-      expect(barrier.checkedCommits.includes(preApproval)).toBe(true);
-      expect(barrier.checkedCommits.includes(checkpoint)).toBe(true);
-      expect(barrier.checkedCommits.includes(closing)).toBe(true);
-      expect(barrier.ok).toBe(true);
-      noErrors(await checkSpecs(root, { now: CREATED }));
-    });
-  });
-
-  test("manual integration with unchanged HEAD baseline passes check and close; baseline drift fails closed", async () => {
-    await withRepo(async (root) => {
-      const base = seed(root);
       git(root, "checkout", "-b", "session-b");
-      const draft = await newSpec(root, "concurrent", {
-        kind: "bug",
-        targets: [TARGET],
-        now: CREATED,
-      });
-      const initialized = await deltaInit(root, draft.meta.id, [REQ], { now: CREATED });
-      write(root, draft.markdownPath, initialized.text.replace("Old contract.", "New contract."));
-      await approveFixture(root, draft.meta.id);
-      const checkpoint = commit(root, "Session B checkpoint");
+      for (const [path, text] of Object.entries(packageFiles(META, MODIFIED)))
+        write(root, path, text);
+      commit(root, "Session B proposal");
       write(root, TARGET, INTEGRATED);
       noErrors(await checkSpecs(root, { now: CREATED }));
-      const manual = await closeSpec(root, draft.meta.id, { now: CREATED });
-      expect(manual.appliedPaths).toEqual([SPEC_MAP]);
-      expect(read(root, SPEC_MAP)).toContain("[Behavior](domains/behavior.md)");
-      expect(read(root, TARGET)).toBe(INTEGRATED);
-      const closing = commit(root, "Manual integration", manual.trailer);
-      expect((await specHistory(root, draft.meta.id)).closingCommit).toBe(closing);
-      // Recreate the concurrent scenario from B's retained checkpoint, then merge A's main update.
-      git(root, "checkout", "-b", "session-b-drift", checkpoint);
+
       git(root, "checkout", "main");
       write(root, TARGET, OLD.replace("Old contract.", "Session A changed the invariant."));
-      commit(root, "Session A sync", `Vasco-Sync: ${REQ}`);
-      git(root, "checkout", "session-b-drift");
+      commit(root, "Session A direct update");
+      git(root, "checkout", "session-b");
+      git(root, "checkout", "--", TARGET);
       git(root, "merge", "--no-edit", "main");
       const drift = await checkSpecs(root, { now: CREATED });
       expect(drift.ok).toBe(false);
       expect(codes(drift)).toContain("BASELINE_MISMATCH");
-      const before = read(root, TARGET);
-      await expect(closeSpec(root, draft.meta.id, { apply: true, now: CREATED })).rejects.toThrow(
-        "BASELINE_MISMATCH",
-      );
-      expect(read(root, TARGET)).toBe(before);
-      expect(existsSync(join(root, draft.dir))).toBe(true);
-      expect((await checkDiff(root, `${base}..HEAD`)).ok).toBe(true);
-    });
-  });
-
-  test("required kinds cannot close no-op deltas or stale approvals; parent config cannot be bypassed", async () => {
-    await withRepo(async (root) => {
-      seed(root);
-      const draft = await newSpec(root, "no-delta", {
-        kind: "feature",
-        targets: [TARGET],
-        now: CREATED,
-      });
-      await approveFixture(root, draft.meta.id);
-      commit(root, "Approved draft");
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "LIVING_SPEC_DELTA_REQUIRED",
-      );
-      amendSpec(root, draft.meta.id, { reason: "Revisit", now: CREATED });
-      commit(root, "Amend");
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "APPROVAL_REQUIRED",
-      );
-      const other = await newSpec(root, "policy", { kind: "other", now: CREATED });
-      commit(root, "Unapproved checkpoint");
-      write(root, "templates/other.md", "# Other\n");
-      write(
-        root,
-        "specs/vasco-spec.ts",
-        configText({
-          version: 1,
-          kinds: { other: { template: "templates/other.md", requireApproval: false } },
-        }),
-      );
-      await expect(closeSpec(root, other.meta.id, { now: CREATED })).rejects.toThrow(
-        "APPROVAL_REQUIRED",
-      );
     });
   });
 
@@ -1430,132 +1153,76 @@ describe("SDD lifecycle on real Git repositories", () => {
   });
 });
 
-describe("structured trailer write barrier and immutable history", () => {
-  test("checks each non-merge commit, parses trailers only, and protects configured transitional paths", async () => {
+describe("read-only historical archive lookup", () => {
+  test("readClosedArchive and specHistory read historical C^1 snapshots and reject squashed or undeleted archives", async () => {
     await withRepo(async (root) => {
-      const doc = "docs/contracts/runtime.md";
+      seed(root);
+      // 1. Squashed closure without C^1 package fails with CLOSURE_ARCHIVE_MISSING.
+      write(root, TARGET, INTEGRATED);
+      const missing = commit(root, "Squashed close", "Vasco-Closed: chg-ab12cd");
+      expect(codes(await readClosedArchive(root, missing, ID))).toContain(
+        "CLOSURE_ARCHIVE_MISSING",
+      );
+
+      // 2. Historical archive containing retired receipt and kind-policy fields in C^1 stays readable.
+      write(root, "templates/experiment.md", "# {{title}}\n");
       write(
         root,
         "specs/vasco-spec.ts",
-        configText({
-          version: 1,
-          areas: { runtime: { paths: ["src/**"], specs: ["docs/contracts/"] } },
-        }),
+        `import { defineSpecConfig } from "vasco/dsl";
+export default defineSpecConfig({
+  version: 1,
+  kinds: { experiment: { template: "templates/experiment.md", requireApproval: false } },
+});
+`,
       );
-      write(root, doc, "# Runtime\nInitial.\n");
-      const base = commit(root, "Adopt configured specs", "Vasco-Editorial: initial map");
-      write(root, doc, "# Runtime\nChanged.\n");
-      const bad = commit(root, "Mention Vasco-Editorial: not a structured trailer");
-      write(root, doc, "# Runtime\nChanged again.\n");
-      const good = commit(root, "Small sync", "Vasco-Sync: req-ab12cd, req-123456");
-      const result = await checkDiff(root, `${base}..HEAD`);
-      expect(result.ok).toBe(false);
-      expect(result.checkedCommits.includes(bad)).toBe(true);
-      expect(result.checkedCommits.includes(good)).toBe(true);
-      expect(result.diagnostics.filter((d) => d.code === "SPEC_WRITE_BARRIER").length).toBe(1);
-      expect((await checkDiff(root, `${bad}..HEAD`)).ok).toBe(true);
-      // Removing the path registration in the same commit cannot bypass protection.
-      rmSync(join(root, "specs/vasco-spec.ts"));
-      write(root, doc, "# Runtime\nAnother update.\n");
-      commit(root, "Remove config and change protected doc");
-      expect(codes(await checkDiff(root, `${good}..HEAD`))).toContain("SPEC_WRITE_BARRIER");
-    });
-  });
-
-  test("rejects squashed/missing archives, invalid approvals, undeleted packages and non-trailer prose", async () => {
-    await withRepo(async (root) => {
-      const base = seed(root);
-      write(root, TARGET, INTEGRATED);
-      const missing = commit(root, "Squashed close", "Vasco-Closed: chg-ab12cd");
-      expect(codes(await checkDiff(root, `${base}..HEAD`))).toContain("CLOSURE_ARCHIVE_MISSING");
-      expect(codes(await verifyClosedArchive(root, missing, ID))).toContain(
-        "CLOSURE_ARCHIVE_MISSING",
-      );
-      const draft = await newSpec(root, "invalid-archive", { kind: "other", now: CREATED });
-      const approved = await approveFixture(root, draft.meta.id);
-      write(root, draft.markdownPath, approved.text + "\nUnapproved edit.\n");
-      const checkpoint = commit(root, "Stale checkpoint");
-      write(root, "unrelated.txt", "note\n");
-      const undeleted = commit(
+      const historicalDir = "specs/changes/chg-123456-legacy";
+      const historicalMd = "# Legacy archived proposal\n";
+      const historicalDigest = canonicalSpecDigest(historicalMd, {
+        id: "chg-123456",
+        kind: "experiment",
+        areas: [],
+        targets: [TARGET],
+      });
+      write(root, `${historicalDir}/spec.md`, historicalMd);
+      write(
         root,
-        "Incorrect close without deletion",
-        `Vasco-Closed: ${draft.meta.id}`,
+        `${historicalDir}/spec.ts`,
+        `import { defineSpecChange } from "vasco/dsl";
+export default defineSpecChange({
+  version: 1,
+  id: "chg-123456",
+  title: "Legacy archived proposal",
+  kind: "experiment",
+  areas: [],
+  targets: ["${TARGET}"],
+  created: "${CREATED}",
+  approved: {
+    digest: "${historicalDigest}",
+    blob: "${"a".repeat(40)}",
+    at: "${CREATED}",
+    by: "Historical Reviewer",
+  },
+});
+`,
       );
-      const invalid = await verifyClosedArchive(root, undeleted, draft.meta.id);
-      expect(codes(invalid)).toContain("CLOSURE_APPROVAL_INVALID");
-      expect(codes(invalid)).toContain("CLOSURE_NOT_DELETED");
-      expect(codes(await checkDiff(root, `${checkpoint}..HEAD`))).toContain(
-        "CLOSURE_APPROVAL_INVALID",
+      const checkpoint = commit(root, "Historical checkpoint");
+      write(root, "unrelated.txt", "note\n");
+      const undeleted = commit(root, "Forgot git rm", "Vasco-Closed: chg-123456");
+      expect(codes(await readClosedArchive(root, undeleted, "chg-123456"))).toContain(
+        "CLOSURE_NOT_DELETED",
       );
-      git(root, "rm", "-r", draft.dir);
-      commit(root, "Delete stale checkpoint", `Vasco-Closed: ${draft.meta.id}`);
-      expect(codes(await checkDiff(root, `${undeleted}..HEAD`))).toContain(
-        "CLOSURE_APPROVAL_INVALID",
-      );
-      write(root, "unrelated.txt", "another note\n");
-      const malformed = commit(root, "Invalid closure trailer", "Vasco-Closed: not-an-id");
-      expect(codes(await checkDiff(root, `${undeleted}..${malformed}`))).toContain(
+      git(root, "reset", "--hard", checkpoint);
+      git(root, "rm", "-rf", historicalDir);
+      const closing = commit(root, "Historical close", "Vasco-Closed: chg-123456");
+      const archive = await specHistory(root, "chg-123456");
+      expect(archive.checkpointCommit).toBe(checkpoint);
+      expect(archive.closingCommit).toBe(closing);
+      expect(archive.change.text).toBe(historicalMd);
+      expect(archive.change.digest).toBe(historicalDigest);
+      expect(codes(await readClosedArchive(root, closing, "not-an-id"))).toContain(
         "INVALID_SPEC_TRAILER",
       );
-    });
-  });
-
-  test("clean merges need no synthetic trailer, nontrivial combined conflict resolution does", async () => {
-    await withRepo(async (root) => {
-      const base = seed(root);
-      git(root, "checkout", "-b", "side");
-      write(root, "specs/ui/side.md", "# Side\n");
-      commit(root, "Side addition", "Vasco-Editorial: side docs");
-      git(root, "checkout", "main");
-      write(root, "specs/architecture/main.md", "# Main\n");
-      commit(root, "Main addition", "Vasco-Editorial: main docs");
-      git(root, "merge", "--no-ff", "side", "-m", "Clean merge");
-      noErrors(await checkDiff(root, `${base}..HEAD`));
-      const merged = git(root, "rev-parse", "HEAD");
-      git(root, "checkout", "-b", "conflict-side");
-      write(root, TARGET, OLD.replace("Old contract.", "Side contract."));
-      commit(root, "Side change", `Vasco-Sync: ${REQ}`);
-      git(root, "checkout", "main");
-      write(root, TARGET, OLD.replace("Old contract.", "Main contract."));
-      commit(root, "Main change", `Vasco-Sync: ${REQ}`);
-      const merge = gitRun(root, ["merge", "--no-ff", "conflict-side", "-m", "Conflict merge"]);
-      expect(merge.exitCode !== 0).toBe(true);
-      write(root, TARGET, OLD.replace("Old contract.", "Resolved contract."));
-      const resolved = commit(root, "Conflict resolution");
-      const result = await checkDiff(root, `${merged}..HEAD`);
-      expect(result.ok).toBe(false);
-      expect(
-        result.diagnostics.some(
-          (d) => d.code === "SPEC_WRITE_BARRIER" && d.file === `commit:${resolved}`,
-        ),
-      ).toBe(true);
-      git(
-        root,
-        "commit",
-        "--amend",
-        "--no-gpg-sign",
-        "-m",
-        "Conflict resolution",
-        "-m",
-        `Vasco-Sync: ${REQ}`,
-      );
-      noErrors(await checkDiff(root, `${merged}..HEAD`));
-    });
-  });
-
-  test("same-file clean merge with independent hunks is not a nontrivial combined resolution", async () => {
-    await withRepo(async (root) => {
-      const text = "# Shared\nTop\n" + "Context line\n".repeat(20) + "Bottom\n";
-      write(root, TARGET, text);
-      const base = commit(root, "initial", "Vasco-Editorial: adoption");
-      git(root, "checkout", "-b", "side");
-      write(root, TARGET, text.replace("Top", "Side top"));
-      commit(root, "Side", "Vasco-Editorial: clarify top");
-      git(root, "checkout", "main");
-      write(root, TARGET, text.replace("Bottom", "Main bottom"));
-      commit(root, "Main", "Vasco-Editorial: clarify bottom");
-      git(root, "merge", "--no-ff", "side", "-m", "Clean same-file merge");
-      noErrors(await checkDiff(root, `${base}..HEAD`));
     });
   });
 });
@@ -1586,7 +1253,7 @@ function seedRequiredAreas(root: string): string {
   write(root, RELATED_TARGET, `# Related\n\n### ${RELATED_REQ}: Related behavior\nContract.\n`);
   write(root, UI_TARGET, `# Display\n\n### ${UI_REQ}: Display behavior\nContract.\n`);
   write(root, "specs/architecture/runtime.md", "# Runtime\n");
-  return commit(root, "Seed required areas", "Vasco-Editorial: initial contracts");
+  return commit(root, "Seed required areas");
 }
 
 function touchAreaSources(root: string, area: string, value = "changed"): void {
@@ -1600,91 +1267,6 @@ function uncoveredAreas(result: { readonly diagnostics: readonly Diagnostic[] })
 }
 
 describe("required area coverage in live Git ranges", () => {
-  test("verified closure archives cover declared areas and target prefixes after package deletion", async () => {
-    await withRepo(async (root) => {
-      const base = seedRequiredAreas(root);
-      // The area name and target prefix match two different areas.
-      for (const [path, text] of Object.entries(packageFiles({ ...META, areas: ["ui"] }, MODIFIED)))
-        write(root, path, text);
-      const approved = await approveFixture(root, ID);
-      const checkpoint = commit(root, "Approved checkpoint");
-      touchAreaSources(root, "domains");
-      touchAreaSources(root, "ui");
-      expect((await checkSpecs(root, { base, strict: true, now: CREATED })).diagnostics).toEqual(
-        [],
-      );
-
-      const closed = await closeSpec(root, ID, { apply: true, now: CREATED });
-      expect(closed.checkpointCommit).toBe(checkpoint);
-      const closing = commit(root, "Close approved change", closed.trailer);
-      const archive = await verifyClosedArchive(root, closing, ID);
-      noErrors(archive);
-      expect(archive.archive?.change.digest).toBe(approved.digest);
-      expect(read(root, TARGET)).toBe(INTEGRATED);
-      const checked = await checkSpecs(root, { base, strict: true, now: CREATED });
-      expect(checked.index.changes).toEqual([]);
-      expect(checked.ok).toBe(true);
-      expect(checked.diagnostics).toEqual([]);
-      expect(checked.rangeDiff?.ok).toBe(true);
-
-      // A historical closure is not coverage when omitted from the range.
-      touchAreaSources(root, "domains", "later");
-      expect(uncoveredAreas(await checkSpecs(root, { strict: true, now: CREATED }))).toEqual([
-        "areas.domains.requireSpec",
-      ]);
-      commit(root, "Later source changes");
-      const outside = await checkSpecs(root, { base: closing, strict: true, now: CREATED });
-      expect(outside.ok).toBe(false);
-      expect(uncoveredAreas(outside)).toEqual(["areas.domains.requireSpec"]);
-      const warning = outside.diagnostics.find((d) => d.code === "SPEC_AREA_REQUIRES_CHANGE");
-      for (const path of ["domains", "src/domains/a.ts", "src/domains/b.ts"])
-        expect(warning?.message).toContain(path);
-      for (const hint of ["Living Spec", "change package", "spec diff --base", "spec check --base"])
-        expect(warning?.fix).toContain(hint);
-      expect(outside.rangeDiff?.ok).toBe(true);
-
-      touchAreaSources(root, "infra");
-      commit(root, "Uncovered infrastructure changes");
-      const isolated = await checkSpecs(root, { base, strict: true, now: CREATED });
-      expect(isolated.ok).toBe(false);
-      expect(uncoveredAreas(isolated)).toEqual(["areas.infra.requireSpec"]);
-      expect(isolated.rangeDiff?.ok).toBe(true);
-    });
-  });
-
-  test("missing and invalid closure archives cannot cover required areas", async () => {
-    await withRepo(async (root) => {
-      seedRequiredAreas(root);
-      const draft = await newSpec(root, "stale-archive", {
-        kind: "other",
-        areas: ["domains"],
-        targets: [TARGET],
-        now: CREATED,
-      });
-      const approved = await approveFixture(root, draft.meta.id);
-      write(root, draft.markdownPath, approved.text + "\nUnapproved content.\n");
-      const checkpoint = commit(root, "Amended checkpoint");
-      git(root, "rm", "-r", draft.dir);
-      // Living Spec itself has no net normative change relative to checkpoint.
-      touchAreaSources(root, "domains", "later");
-      const closing = commit(root, "Delete invalid archive", `Vasco-Closed: ${draft.meta.id}`);
-      // A returned archive alone is insufficient: its approval is invalid.
-      const archive = await verifyClosedArchive(root, closing, draft.meta.id);
-      expect(archive.archive).not.toBe(undefined);
-      expect(codes(archive)).toContain("CLOSURE_APPROVAL_INVALID");
-      // Explicit legacy checkDiff rejects the invalid archive and write barrier.
-      const barrier = await checkDiff(root, `${checkpoint}..HEAD`);
-      expect(barrier.ok).toBe(false);
-      expect(codes(barrier)).toContain("CLOSURE_APPROVAL_INVALID");
-      // Range-native checkSpecs does not grant area coverage from the invalid archive.
-      const invalid = await checkSpecs(root, { base: checkpoint, strict: true, now: CREATED });
-      expect(invalid.index.changes).toEqual([]);
-      expect(invalid.ok).toBe(false);
-      expect(uncoveredAreas(invalid)).toEqual(["areas.domains.requireSpec"]);
-      expect(invalid.rangeDiff?.changedSpecPaths).toEqual([]);
-    });
-  });
-
   test("direct Living Spec edits and Squash & Merge branches cover required areas without trailers", async () => {
     await withRepo(async (root) => {
       const base = seedRequiredAreas(root);
@@ -1850,22 +1432,21 @@ describe("spec drop, error isolation, and range-native spec diff", () => {
         refs: [`core:${child.meta.id}`],
         now: CREATED,
       });
-      await approveFixture(workspaceDir, umbrella.meta.id);
-      commit(workspaceDir, "Approve umbrella referencing dropped child");
+      commit(workspaceDir, "Commit umbrella referencing dropped child");
 
       const status = await specStatus(workspaceDir, { now: CREATED });
       expect(status.status[0]?.refStates).toEqual([
         { ref: `core:${child.meta.id}`, state: "dropped", droppingCommit: dropCommit },
       ]);
       expect(codes(status)).toContain("DROPPED_SPEC_REF");
-      // Even --allow-open-refs must not bypass a dropped child ref.
-      await expect(
-        closeSpec(workspaceDir, umbrella.meta.id, { allowOpenRefs: true, now: CREATED }),
-      ).rejects.toThrow("DROPPED_SPEC_REF");
+      const checked = await checkSpecs(workspaceDir, { now: CREATED });
+      expect(checked.ok).toBe(false);
+      expect(codes(checked)).toContain("DROPPED_SPEC_REF");
+      expect(umbrella.meta.id).toMatch(SPEC_CHANGE_ID_PATTERN);
     });
   });
 
-  test("single-package error isolation prevents an unrelated broken proposal from blocking approve, amend, delta-init, or close", async () => {
+  test("single-package error isolation prevents an unrelated broken proposal from blocking new or drop", async () => {
     await withRepo(async (root) => {
       seed(root);
       // Create valid package A modifying REQ.
@@ -1888,20 +1469,19 @@ describe("spec drop, error isolation, and range-native spec diff", () => {
         drifted.markdownPath,
         `# Drifted\n\n### MODIFIED req-zzz999 @ sha256:000000000000: Missing baseline\nBody.\n`,
       );
-
-      // approve, amend, re-approve, previewClose, and close all succeed on valid package A!
-      const firstApproved = await approveFixture(root, ID);
-      expect(firstApproved.state).toBe("Approved");
-      const amended = amendSpec(root, ID, { reason: "Confirm isolation", now: CREATED });
-      expect(amended.state).toBe("Amended");
-      const reapproved = await approveFixture(root, ID);
-      expect(reapproved.state).toBe("Approved");
       commit(root, "Commit valid A alongside broken siblings");
 
-      const preview = await previewClose(root, ID, { now: CREATED });
-      expect(preview.ok).toBe(true);
-      const closed = await closeSpec(root, ID, { apply: true, now: CREATED });
-      expect(closed.id).toBe(ID);
+      // Creating a new proposal or dropping valid A or broken B succeeds despite broken siblings.
+      const fresh = await newSpec(root, "fresh-sibling", {
+        kind: "other",
+        targets: [TARGET],
+        now: CREATED,
+      });
+      expect(fresh.meta.id).toMatch(SPEC_CHANGE_ID_PATTERN);
+      const droppedA = await dropSpec(root, ID, { reason: "Superseded" });
+      expect(droppedA.id).toBe(ID);
+      const droppedBroken = await dropSpec(root, broken.meta.id);
+      expect(droppedBroken.id).toBe(broken.meta.id);
     });
   });
 
@@ -2061,7 +1641,7 @@ describe("spec drop, error isolation, and range-native spec diff", () => {
 });
 
 describe("workspace reference resolution", () => {
-  test("observe child delivery states and guard umbrella closure before integration", async () => {
+  test("resolve peer references from workspace and registered child checkouts; warn in standalone repositories", async () => {
     await withRepo(async (root) => {
       write(
         root,
@@ -2088,113 +1668,22 @@ export default defineWorkspace({
       const peer = join(root, "peer");
       mkdirSync(peer, { recursive: true });
       initRepo(peer);
-      seed(peer);
       optionalKind(peer);
       write(peer, "specs/decisions/adr-abc123-choice.md", "# Decision\n");
-      const draft = await newSpec(peer, "draft", { kind: "experiment", now: CREATED });
-      const approved = await newSpec(peer, "approved", { kind: "experiment", now: CREATED });
-      await approveFixture(peer, approved.meta.id);
-      const amended = await newSpec(peer, "amended", { kind: "experiment", now: CREATED });
-      await approveFixture(peer, amended.meta.id);
-      write(peer, amended.markdownPath, amended.text + "\nModified.\n");
-      const delivered = await newSpec(peer, "delivered", { kind: "experiment", now: CREATED });
-      commit(peer, "Children checkpoint");
-      const closed = await closeSpec(peer, delivered.meta.id, { now: CREATED });
-      const sha = commit(peer, "Delivered", closed.trailer);
-      const refs = [draft, approved, amended, delivered]
-        .map((c) => "peer:" + c.meta.id)
-        .concat(["peer:adr-abc123", "peer:adr-abc123-choice", "absent:chg-abcdef"]);
-      write(root, DIR + "/spec.md", MODIFIED);
-      write(root, DIR + "/spec.ts", renderSpecChange({ ...META, refs }));
-      const umbrella = await approveFixture(root, ID);
-      commit(root, "Umbrella checkpoint");
-      const snapshot = await specStatus(root, { now: CREATED });
-      expect(snapshot.status[0]?.refStates).toEqual([
-        { ref: requireValue(refs[0]), state: "active", changeState: "Draft" },
-        { ref: requireValue(refs[1]), state: "active", changeState: "Approved" },
-        { ref: requireValue(refs[2]), state: "active", changeState: "Amended" },
-        { ref: requireValue(refs[3]), state: "closed", closingCommit: sha },
-        { ref: requireValue(refs[4]), state: "resolved_adr" },
-        { ref: requireValue(refs[5]), state: "resolved_adr" },
-        { ref: requireValue(refs[6]), state: "unavailable_locally" },
-      ]);
-      expect(snapshot.status[0]?.digest).toBe(umbrella.digest);
-      expect((await checkSpecs(root, { now: CREATED })).ok).toBe(true);
-      expect((await checkSpecs(root, { now: CREATED, strict: true })).ok).toBe(false);
-      const before = git(root, "status", "--porcelain");
-      const index = readFileSync(join(root, ".git/index"));
-      for (const apply of [false, true]) {
-        await expect(closeSpec(root, ID, { apply, now: CREATED })).rejects.toThrow(
-          "OPEN_CROSS_REPO_REFS",
-        );
-        expect(readFileSync(join(root, TARGET), "utf8")).toBe(OLD);
-        expect(readFileSync(join(root, ".git/index"))).toEqual(index);
-        expect(git(root, "status", "--porcelain")).toBe(before);
-      }
-      // A child's backlink does not create a circular close dependency.
-      const child = await newSpec(peer, "backlink", {
-        kind: "experiment",
-        now: CREATED,
-        refs: ["workspace:" + ID],
-      });
-      commit(peer, "Backlink checkpoint");
-      const childClose = await closeSpec(peer, child.meta.id, { now: CREATED });
-      commit(peer, "Backlink delivered", childClose.trailer);
-      expect((await specStatus(root, { now: CREATED })).status[0]?.digest).toBe(umbrella.digest);
-      // Override still checks independently missing or broken evidence.
-      for (const ref of ["peer:chg-abcdef", "unknown:chg-abcdef", "broken:chg-abcdef"]) {
-        mkdirSync(join(root, "broken"), { recursive: true });
-        write(root, DIR + "/spec.ts", renderSpecChange({ ...META, refs: [ref] }));
-        const checked = await checkSpecs(root, { now: CREATED });
-        expect(checked.ok).toBe(false);
-        expect(codes(checked)).toContain(
-          ref.startsWith("broken:") ? "SPEC_FILE_ERROR" : "MISSING_SPEC_REF",
-        );
-        await expect(
-          closeSpec(root, ID, { apply: true, allowOpenRefs: true, now: CREATED }),
-        ).rejects.toThrow();
-      }
-      write(root, DIR + "/spec.ts", umbrella.metadataText);
-      const result = await closeSpec(root, ID, { apply: true, allowOpenRefs: true, now: CREATED });
-      expect(Object.keys(result)).toEqual(["id", "trailer", "checkpointCommit", "appliedPaths"]);
-      expect(readFileSync(join(root, TARGET), "utf8")).toBe(INTEGRATED);
-    });
-  });
-
-  test("resolve peer references from workspace and registered child checkouts; warn in standalone repositories", async () => {
-    await withRepo(async (root) => {
-      write(
-        root,
-        "vasco.config.ts",
-        `import { defineWorkspace } from "vasco/dsl";
-export default defineWorkspace({
-  version: 1,
-  name: "workspace",
-  runtimes: ["codex"],
-  projects: {
-    peer: { source: "clone", repo: "https://example.invalid/org/peer.git", description: "Peer repo." },
-  },
-});
-`,
-      );
-      write(
-        root,
-        ".gitignore",
-        "# vasco:managed-clones:start\n/peer\n# vasco:managed-clones:end\n",
-      );
-      seed(root);
-      const peer = join(root, "peer");
-      mkdirSync(peer, { recursive: true });
-      initRepo(peer);
-      optionalKind(peer);
-      commit(peer, "Register optional kind");
+      commit(peer, "Register optional kind and ADR");
       const activePeer = await newSpec(peer, "peer", { kind: "experiment", now: CREATED });
       const change = await newSpec(root, "dependent", {
         kind: "other",
-        refs: [`peer:${activePeer.meta.id}`],
+        refs: [`peer:${activePeer.meta.id}`, "peer:adr-abc123", "absent:chg-abcdef"],
         now: CREATED,
       });
       noErrors(await checkSpecs(root, { now: CREATED }));
+      const snapshot = await specStatus(root, { now: CREATED });
+      expect(snapshot.status[0]?.refStates).toEqual([
+        { ref: `peer:${activePeer.meta.id}`, state: "active", changeState: "Draft" },
+        { ref: "peer:adr-abc123", state: "resolved_adr" },
+        { ref: "absent:chg-abcdef", state: "unavailable_locally" },
+      ]);
       const pure = evalBundle({
         files: packageFiles({ ...META, refs: [`peer:${activePeer.meta.id}`] }, MODIFIED),
         workspaceRefs: { peer: [activePeer.meta.id] },
@@ -2212,16 +1701,30 @@ export default defineWorkspace({
           "MISSING_SPEC_REF",
         );
       });
+      // Historical Vasco-Closed archive in peer resolves as closed.
       commit(peer, "Peer checkpoint");
-      const closed = await closeSpec(peer, activePeer.meta.id, { now: CREATED });
-      commit(peer, "Peer closed", closed.trailer);
+      git(peer, "rm", "-rf", activePeer.dir);
+      const closedSha = commit(peer, "Peer closed", `Vasco-Closed: ${activePeer.meta.id}`);
       noErrors(await checkSpecs(root, { now: CREATED }));
+      expect((await specStatus(root, { now: CREATED })).status[0]?.refStates?.[0]).toEqual({
+        ref: `peer:${activePeer.meta.id}`,
+        state: "closed",
+        closingCommit: closedSha,
+      });
       // A duplicate trailer or an active ID conflicting with history is invalid evidence.
       write(peer, activePeer.markdownPath, activePeer.text);
       write(peer, activePeer.metadataPath, activePeer.metadataText);
       expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
       rmSync(join(peer, activePeer.dir), { recursive: true });
-      git(peer, "commit", "--allow-empty", "-m", "Duplicate closure", "-m", closed.trailer);
+      git(
+        peer,
+        "commit",
+        "--allow-empty",
+        "-m",
+        "Duplicate closure",
+        "-m",
+        `Vasco-Closed: ${activePeer.meta.id}`,
+      );
       expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
       git(peer, "reset", "--hard", "HEAD^");
       const malformed = await newSpec(peer, "invalid-archive", {
@@ -2263,6 +1766,13 @@ export default defineWorkspace({
       );
       expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
       git(peer, "reset", "--hard", "HEAD^");
+      mkdirSync(join(root, "broken"), { recursive: true });
+      write(
+        root,
+        change.metadataPath,
+        renderSpecChange({ ...change.meta, refs: ["broken:chg-abcdef"] }),
+      );
+      expect(codes(await checkSpecs(root, { now: CREATED }))).toContain("SPEC_FILE_ERROR");
       write(root, change.metadataPath, original);
       const modified = await newSpec(peer, "standalone", {
         kind: "experiment",
@@ -2283,21 +1793,6 @@ export default defineWorkspace({
           (d) => d.code === "CROSS_REPO_REF_UNCHECKED" && d.file === modified.metadataPath,
         ),
       ).toBe(true);
-      commit(standalone, "Standalone checkpoint");
-      await expect(closeSpec(standalone, modified.meta.id, { now: CREATED })).rejects.toThrow(
-        "OPEN_CROSS_REPO_REFS",
-      );
-      const result = await closeSpec(standalone, modified.meta.id, {
-        now: CREATED,
-        allowOpenRefs: true,
-      });
-      expect(result.id).toBe(modified.meta.id);
-      await approveFixture(root, change.meta.id);
-      commit(root, "Umbrella checkpoint");
-      // Restore delivery evidence and close the umbrella without the override.
-      renameSync(standalone, peer);
-      const umbrellaClose = await closeSpec(root, change.meta.id, { now: CREATED });
-      expect(umbrellaClose.id).toBe(change.meta.id);
     });
   });
 });
@@ -2355,61 +1850,10 @@ describe("additional governance and read-only invariants", () => {
       "INVALID_CHANGE_DIR",
     );
   });
-
-  test("optional approval does not legitimize a stale recorded receipt in a closed archive", async () => {
-    await withRepo(async (root) => {
-      seed(root);
-      optionalKind(root);
-      commit(root, "Register experiment");
-      const draft = await newSpec(root, "stale-optional", { kind: "experiment", now: CREATED });
-      await approveFixture(root, draft.meta.id);
-      write(root, draft.markdownPath, draft.text + "\nChanged after approval.\n");
-      const checkpoint = commit(root, "Optional kind with stale receipt");
-      await expect(closeSpec(root, draft.meta.id, { now: CREATED })).rejects.toThrow(
-        "APPROVAL_REQUIRED",
-      );
-      git(root, "rm", "-r", draft.dir);
-      commit(root, "Invalid closure", `Vasco-Closed: ${draft.meta.id}`);
-      expect(codes(await checkDiff(root, `${checkpoint}..HEAD`))).toContain(
-        "CLOSURE_APPROVAL_INVALID",
-      );
-      const previous = git(root, "rev-parse", "HEAD");
-      write(root, "note.txt", "note\n");
-      commit(root, "Empty closure trailer", "Vasco-Closed:");
-      expect(codes(await checkDiff(root, `${previous}..HEAD`))).toContain("INVALID_SPEC_TRAILER");
-    });
-  });
-
-  test("a built-in kind can explicitly override both approval and delta requirements", async () => {
-    await withRepo(async (root) => {
-      seed(root);
-      write(root, "templates/feature.md", "# {{title}}\n\n## Goal\n");
-      write(
-        root,
-        "specs/vasco-spec.ts",
-        configText({
-          version: 1,
-          kinds: {
-            feature: {
-              template: "templates/feature.md",
-              requireApproval: false,
-              requireLivingSpecDelta: false,
-            },
-          },
-        }),
-      );
-      commit(root, "Register explicit override");
-      const draft = await newSpec(root, "feature-override", { kind: "feature", now: CREATED });
-      const checkpoint = commit(root, "Checkpoint");
-      const closed = await closeSpec(root, draft.meta.id, { now: CREATED });
-      commit(root, "Close with override", closed.trailer);
-      noErrors(await checkDiff(root, `${checkpoint}..HEAD`));
-    });
-  });
 });
 
-describe("document write guard and transactional spec map", () => {
-  test("guard proves requirement blocks and all approval digests, with non-spec writes independent", async () => {
+describe("document write guard", () => {
+  test("guard proves requirement blocks, with non-spec writes independent", async () => {
     await withRepo(async (root) => {
       const legacy = "docs/legacy.md";
       const fresh = "docs/fresh.md";
@@ -2426,7 +1870,8 @@ describe("document write guard and transactional spec map", () => {
       write(root, SPEC_MAP, "# Map\n");
       for (const [path, source] of Object.entries(packageFiles(META, MODIFIED)))
         write(root, path, source);
-      const approved = await approveFixture(root, ID);
+      const pkgMd = read(root, DIR + "/spec.md");
+      const pkgMeta = read(root, DIR + "/spec.ts");
       commit(root, "Checkpoint");
       write(
         root,
@@ -2465,42 +1910,16 @@ describe("document write guard and transactional spec map", () => {
           "canonical requirement blocks",
         );
       expect(() =>
-        guard.assertSafe([
-          { path: DIR + "/spec.md", before: approved.text, after: approved.text + "\n" },
-        ]),
+        guard.assertSafe([{ path: DIR + "/spec.md", before: pkgMd, after: pkgMd + "\n" }]),
       ).toThrow("change packages");
       expect(() =>
-        guard.assertSafe([
-          {
-            path: DIR + "/spec.ts",
-            before: approved.metadataText,
-            after: approved.metadataText + "\n",
-          },
-        ]),
+        guard.assertSafe([{ path: DIR + "/spec.ts", before: pkgMeta, after: pkgMeta + "\n" }]),
       ).toThrow("spec metadata");
 
-      // Simulate a concurrent substantive package edit after the guard
-      // captured its approval baselines. Canonical comparison, not the
-      // mere presence of an approval receipt, must detect this drift.
-      write(
-        root,
-        approved.markdownPath,
-        approved.text.replace("New contract.", "Drifted contract."),
-      );
-      expect(() => guard.assertSafe([edit])).toThrow("canonical digest would not be preserved");
-      expect(() => guard.apply([edit])).toThrow("canonical digest would not be preserved");
-      expect(read(root, legacy)).toBe(OLD);
       guard.apply([{ path: ordinary, before: "# Guide\n", after: "# Guide updated\n" }]);
       expect(read(root, ordinary)).toBe("# Guide updated\n");
-      // Canonically equivalent package bytes do not change its digest, and
-      // the guard must never repair or rewrite those exact checkpoint bytes.
-      write(root, approved.markdownPath, approved.text + "\n");
       guard.apply([edit]);
       expect(read(root, legacy)).toBe(edit.after);
-      expect(read(root, approved.markdownPath)).toBe(approved.text + "\n");
-      expect(canonicalSpecDigest(read(root, approved.markdownPath), approved.meta)).toBe(
-        approved.digest,
-      );
     });
   });
 
@@ -2550,109 +1969,6 @@ describe("document write guard and transactional spec map", () => {
       ).toThrow("Non-directory ancestor");
       expect(read(root, index)).toBe("# Before\n");
       expect(existsSync(join(root, "docs/new.md"))).toBe(false);
-    });
-  });
-
-  test("close applies normative deltas and refreshes the managed map in the same rollback transaction", async () => {
-    await withRepo(async (root) => {
-      seed(root);
-      const adr = "specs/decisions/adr-123456-example.md";
-      const adrBefore = "---\ndescription: Durable rationale\ncategory: decisions\n---\n# Choice\n";
-      write(root, adr, adrBefore);
-      const map =
-        "# Handwritten map\r\n\r\n" +
-        AUTO_INDEX_START +
-        "\r\n[Old](old.md)\r\n" +
-        AUTO_INDEX_END +
-        "\r\n\r\nManual note.\r\n";
-      write(root, SPEC_MAP, map);
-      commit(root, "Durable baseline", "Vasco-Editorial: Baseline map and ADR");
-      const draft = await newSpec(root, "integrate", {
-        kind: "bug",
-        targets: [TARGET, adr],
-        now: CREATED,
-      });
-      expect(read(root, SPEC_MAP)).toBe(map);
-      const initialized = await deltaInit(root, draft.meta.id, [REQ], { now: CREATED });
-      write(root, draft.markdownPath, initialized.text.replace("Old contract.", "New contract."));
-      const approved = await approveFixture(root, draft.meta.id);
-      const other = await newSpec(root, "unrelated", { kind: "other", now: CREATED });
-      const checkpoint = commit(root, "Approved checkpoint");
-      // An already-integrated ADR title edit must be visible in the catalog.
-      write(root, adr, adrBefore.replace("# Choice", "# Updated choice"));
-      const lock = join(root, ".git/index.lock");
-      writeFileSync(lock, "simulated git rm lock contention", "utf8");
-      try {
-        await expect(closeSpec(root, draft.meta.id, { apply: true, now: CREATED })).rejects.toThrow(
-          "git rm failed",
-        );
-        expect(read(root, TARGET)).toBe(OLD);
-        expect(read(root, SPEC_MAP)).toBe(map);
-        expect(read(root, adr)).toBe(adrBefore.replace("# Choice", "# Updated choice"));
-        expect(read(root, draft.markdownPath)).toBe(approved.text);
-        expect(read(root, draft.metadataPath)).toBe(approved.metadataText);
-        expect(read(root, other.markdownPath)).toBe(other.text);
-        expect(read(root, other.metadataPath)).toBe(other.metadataText);
-        expect(git(root, "diff", "--cached", "--name-only")).toBe("");
-      } finally {
-        rmSync(lock, { force: true });
-      }
-      const closed = await closeSpec(root, draft.meta.id, { apply: true, now: CREATED });
-      expect(closed.checkpointCommit).toBe(checkpoint);
-      expect(closed.appliedPaths).toEqual([TARGET, SPEC_MAP]);
-      expect(read(root, TARGET)).toBe(INTEGRATED);
-      expect(existsSync(join(root, draft.dir))).toBe(false);
-      const refreshed = read(root, SPEC_MAP);
-      expect(refreshed.startsWith("# Handwritten map\r\n\r\n" + AUTO_INDEX_START + "\r\n")).toBe(
-        true,
-      );
-      expect(refreshed.endsWith(AUTO_INDEX_END + "\r\n\r\nManual note.\r\n")).toBe(true);
-      expect(refreshed).toContain("[Behavior](domains/behavior.md)");
-      expect(refreshed).toContain(
-        "[Updated choice](decisions/adr-123456-example.md) — Durable rationale",
-      );
-      expect(refreshed).not.toContain(draft.meta.id);
-      expect(refreshed).not.toContain(other.meta.id);
-      expect(refreshed).not.toContain("old.md");
-      expect(read(root, other.markdownPath)).toBe(other.text);
-      expect(read(root, other.metadataPath)).toBe(other.metadataText);
-      commit(root, "Integrated", closed.trailer);
-      expect((await specHistory(root, draft.meta.id)).change.digest).toBe(approved.digest);
-      noErrors(await checkDiff(root, checkpoint + "..HEAD"));
-    });
-  });
-
-  test("close never refreshes markerless maps or repairs an opted-in map when durable targets did not change", async () => {
-    await withRepo(async (root) => {
-      seed(root);
-      const markerless = "# Custom map\r\n\r\nManual text.\r\n";
-      write(root, SPEC_MAP, markerless);
-      const draft = await newSpec(root, "integrate", {
-        kind: "bug",
-        targets: [TARGET],
-        now: CREATED,
-      });
-      const initialized = await deltaInit(root, draft.meta.id, [REQ], { now: CREATED });
-      write(root, draft.markdownPath, initialized.text.replace("Old contract.", "New contract."));
-      await approveFixture(root, draft.meta.id);
-      commit(root, "Approved checkpoint");
-      const closed = await closeSpec(root, draft.meta.id, { apply: true, now: CREATED });
-      expect(closed.appliedPaths).toEqual([TARGET]);
-      expect(read(root, SPEC_MAP)).toBe(markerless);
-      commit(root, "Close", closed.trailer);
-      const stale =
-        "# Still stale\n\n" + AUTO_INDEX_START + "\n[Old](gone.md)\n" + AUTO_INDEX_END + "\n";
-      write(root, SPEC_MAP, stale);
-      const noDelta = await newSpec(root, "no-delta", {
-        kind: "other",
-        targets: [TARGET],
-        now: CREATED,
-      });
-      await approveFixture(root, noDelta.meta.id);
-      commit(root, "Approved unchanged target");
-      const unchanged = await closeSpec(root, noDelta.meta.id, { now: CREATED });
-      expect(unchanged.appliedPaths).toEqual([]);
-      expect(read(root, SPEC_MAP)).toBe(stale);
     });
   });
 });
@@ -2706,194 +2022,6 @@ test("live audit area inventory is sorted, capped, distinct, and informational",
     expect(noAreas.overlappingFiles).toBe(undefined);
     expect(noAreas.uncoveredAreas).toBe(undefined);
     expect(noAreas.uncoveredSummary).toBe(undefined);
-  });
-});
-
-test("close preview matches apply placement and patch on identical input", async () => {
-  await withRepo(async (root) => {
-    seed(root);
-    write(root, TARGET, OLD + "\n### req-123456: Remove\nGone.");
-    write(root, SPEC_MAP, `# Map\r\n\r\n${AUTO_INDEX_START}\r\n${AUTO_INDEX_END}\r\n`);
-    commit(root, "Baseline");
-    const draft = await newSpec(root, "placement", { kind: "feature", now: CREATED });
-    const id = draft.meta.id;
-    await deltaInit(root, id, [REQ]);
-    const removal = await deltaInit(root, id, ["req-123456"], { operation: "REMOVED" });
-    write(
-      root,
-      draft.markdownPath,
-      removal.text.replace("Old contract.", "New contract.").replace(" (CR-13)", "") +
-        "\n### ADDED req-234567: Added\nMore.\n",
-    );
-    write(root, draft.dir + "/notes.txt", "no newline");
-    write(root, draft.dir + "/empty.txt", "");
-    await approveFixture(root, id);
-    const checkpoint = commit(root, "Checkpoint");
-    const preview = await previewClose(root, id, { now: CREATED });
-    expect(preview.ok).toBe(true);
-    expect(preview.checkpointCommit).toBe(checkpoint);
-    expect(preview.mappings.map((m) => [m.operation, m.destination.path, m.integrated])).toEqual([
-      ["MODIFIED", TARGET, false],
-      ["REMOVED", TARGET, false],
-      ["ADDED", TARGET, false],
-    ]);
-    expect(preview.mappings[1]?.destination).toEqual({ path: TARGET, line: 6, endLine: 7 });
-    expect(preview.files.map((f) => f.path)).toEqual(
-      [
-        TARGET,
-        SPEC_MAP,
-        draft.markdownPath,
-        draft.metadataPath,
-        draft.dir + "/notes.txt",
-        draft.dir + "/empty.txt",
-      ].toSorted(),
-    );
-    const patch = preview.files.map((f) => f.diff).join("");
-    expect(patch).toContain("\\ No newline at end of file");
-    await withRepo(async (twin) => {
-      git(twin, "fetch", root, "HEAD");
-      git(twin, "checkout", "--detach", checkpoint);
-      const applied = Bun.spawnSync(["git", "-C", twin, "apply", "--whitespace=nowarn", "-"], {
-        stdin: new TextEncoder().encode(patch),
-        stdout: "pipe",
-        stderr: "pipe",
-      });
-      if (applied.exitCode !== 0) throw new Error(applied.stderr.toString() + "\n" + patch);
-      const closed = await closeSpec(root, id, { apply: true, now: CREATED });
-      expect(closed.appliedPaths.toSorted()).toEqual([TARGET, SPEC_MAP].toSorted());
-      expect(git(root, "diff", "--cached", "--name-only").split("\n")).toEqual(
-        preview.files.filter((f) => f.action === "delete").map((f) => f.path),
-      );
-      for (const { action, path } of preview.files) {
-        if (action === "modify") expect(read(twin, path)).toBe(read(root, path));
-        else for (const dir of [root, twin]) expect(existsSync(join(dir, path))).toBe(false);
-      }
-      const living = parseLivingSpec(TARGET, read(root, TARGET)).spec;
-      expect(living.requirements[0]?.legacyAlias).toBe("CR-13");
-      for (const req of living.requirements)
-        expect(preview.mappings.find((m) => m.reqId === req.id)?.destination).toEqual({
-          path: TARGET,
-          line: req.line,
-          endLine: req.endLine,
-        });
-    });
-  });
-  await withRepo(async (root) => {
-    seed(root);
-    write(root, RELATED_TARGET, "# Other\n");
-    write(
-      root,
-      SPEC_MAP,
-      `# Map\n\n${AUTO_INDEX_START}\n\n## specs/domains\n\n- [Behavior](domains/behavior.md)\n- [Other](domains/related.md)\n\n${AUTO_INDEX_END}\n`,
-    );
-    const draft = await newSpec(root, "multiple", {
-      kind: "feature",
-      targets: [TARGET, RELATED_TARGET],
-      now: CREATED,
-    });
-    const id = draft.meta.id;
-    write(root, draft.markdownPath, "### ADDED req-234567: Added\nMore.\n");
-    await approveFixture(root, id);
-    commit(root, "Checkpoint");
-    await expect(previewClose(root, id)).rejects.toThrow("AMBIGUOUS_DELTA_TARGET");
-    await expect(closeSpec(root, id, { apply: true })).rejects.toThrow("AMBIGUOUS_DELTA_TARGET");
-    write(root, RELATED_TARGET, "# Other\n\n### req-234567: Added\nMore.\n");
-    const preview = await previewClose(root, id);
-    expect(preview.mappings[0]?.destination.path).toBe(RELATED_TARGET);
-    expect(preview.mappings[0]?.integrated).toBe(true);
-    expect(preview.files.filter((f) => f.action === "modify")).toEqual([]);
-    expect((await closeSpec(root, id, { apply: true })).appliedPaths).toEqual([]);
-  });
-});
-
-// Include directory timestamps and inodes to detect temporary creations and
-// write-then-restore, plus every file byte and mode including the raw Git data.
-function repositorySnapshot(root: string): unknown[] {
-  const entries: unknown[] = [];
-  function visit(path: string) {
-    const stat = lstatSync(path);
-    entries.push([
-      path,
-      stat.mode,
-      stat.ino,
-      stat.mtimeMs,
-      stat.isFile() ? readFileSync(path) : null,
-    ]);
-    if (stat.isDirectory())
-      for (const name of readdirSync(path).toSorted()) visit(join(path, name));
-  }
-  visit(root);
-  return entries;
-}
-
-test("close preview performs zero writes on success and rejection", async () => {
-  await withRepo(async (root) => {
-    seed(root);
-    for (const [path, text] of Object.entries(
-      packageFiles({ ...META, refs: ["child:chg-123456"] }, MODIFIED),
-    ))
-      write(root, path, text);
-    write(root, DIR + "/asset.bin", "a\0b");
-    write(root, ".gitignore", "ignored\n");
-    const approved = await approveFixture(root, ID);
-    commit(root, "Approved");
-    write(root, "ignored", "ignored");
-    write(root, "untracked", "untracked");
-    write(root, "staged", "preserve");
-    git(root, "add", "staged");
-    const check = async (error?: string, allowOpenRefs = true) => {
-      const before = repositorySnapshot(root);
-      const result = previewClose(root, ID, { now: CREATED, allowOpenRefs });
-      if (error) await expect(result).rejects.toThrow(error);
-      else {
-        const preview = await result;
-        expect(preview.ok).toBe(true);
-        expect(preview.files.find((f) => f.path.endsWith(".bin"))?.diff).toContain("Binary files");
-      }
-      expect(repositorySnapshot(root)).toEqual(before);
-    };
-    await check("OPEN_CROSS_REPO_REFS", false);
-    await check();
-    write(root, TARGET, OLD + "conflict\n");
-    await check("DELTA_INTEGRATION_CONFLICT");
-    write(root, TARGET, OLD);
-    write(root, DIR + "/ignored", "ignored");
-    await check("UNCHECKPOINTED_CHANGE");
-    rmSync(join(root, DIR, "ignored"));
-    write(root, approved.markdownPath, "# Revised\n" + MODIFIED);
-    commit(root, "Stale approval");
-    await check("APPROVAL_REQUIRED");
-  });
-});
-
-test("close --apply drops separating blank lines when removing trailing or middle requirements", async () => {
-  await withRepo(async (root) => {
-    seed(root);
-    const body =
-      "# Behavior\n\n" +
-      `### ${REQ} (CR-13): Keep first\n\nFirst contract.\n\n` +
-      "### req-123456: Remove middle\n\nMiddle contract.\n\n" +
-      "### req-234567: Keep third\n\nThird contract.\n\n" +
-      "### req-345678: Remove last\n\nLast contract.\n";
-    write(root, TARGET, body);
-    commit(root, "Four requirements");
-    const draft = await newSpec(root, "remove-clean", { kind: "feature", now: CREATED });
-    const id = draft.meta.id;
-    await deltaInit(root, id, ["req-123456", "req-345678"], { operation: "REMOVED" });
-    await approveFixture(root, id);
-    commit(root, "Approve removals");
-    const preview = await previewClose(root, id, { now: CREATED });
-    expect(preview.ok).toBe(true);
-    const closed = await closeSpec(root, id, { apply: true, now: CREATED });
-    expect(closed.appliedPaths).toContain(TARGET);
-    const after = read(root, TARGET);
-    expect(after).toBe(
-      "# Behavior\n\n" +
-        `### ${REQ} (CR-13): Keep first\n\nFirst contract.\n\n` +
-        "### req-234567: Keep third\n\nThird contract.\n",
-    );
-    expect(normalizeSpecMarkdown(after)).toBe(after);
-    expect(preview.files.find((file) => file.path === TARGET)?.diff).not.toBe(undefined);
   });
 });
 

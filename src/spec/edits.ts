@@ -2,7 +2,7 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
 import { createRepoText, readRepoText, replaceRepoText } from "./filesystem.ts";
-import { markdownLines, scanMarkdown } from "./markdown.ts";
+import { markdownLines } from "./markdown.ts";
 
 export interface FileEdit {
   readonly path: string;
@@ -58,27 +58,6 @@ export function editMarkdown(text: string, edits: readonly LineEdit[]): string {
     before = edit.start;
   }
   return bom + lines.map((line) => line.text + line.eol).join("");
-}
-
-/** Insert new delta blocks in the Delta section, or append a new Delta section. */
-export function appendDeltaBlocks(text: string, blocks: readonly string[]): string {
-  const lines = scanMarkdown(text);
-  const delta = lines.findIndex(
-    (line) => line.heading?.level === 2 && line.heading.text === "Delta",
-  );
-  let end = lines.length;
-  if (delta >= 0) {
-    for (let i = delta + 1; i < lines.length; i++) {
-      const heading = lines[i]?.heading;
-      if (heading !== undefined && heading.level <= 2) {
-        end = i;
-        break;
-      }
-    }
-  }
-  const prefix = delta < 0 ? "\n## Delta\n\n" : "\n";
-  const replacement = prefix + blocks.map((block) => block.replace(/\n*$/, "\n")).join("\n") + "\n";
-  return editMarkdown(text, [{ start: end, end, replacement }]);
 }
 
 export function assertSnapshots(root: string, edits: readonly FileEdit[]): void {

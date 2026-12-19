@@ -674,19 +674,6 @@ export const COMMANDS = [
         help: "flags",
       },
       {
-        name: "delta-init",
-        summary: "Initialize requirement deltas in a draft change package",
-        mutates: true,
-        confirmation: "none",
-        args: [
-          changeId,
-          { name: "req-id", required: true, variadic: true, description: "Requirement ID" },
-        ],
-        flags: specTextOutputFlags,
-        exitCodes: EXIT_CODES,
-        help: "flags",
-      },
-      {
         name: "index",
         summary: "Index Living Specs and active change packages",
         mutates: false,
@@ -737,79 +724,6 @@ export const COMMANDS = [
           "An optional change ID selects one row in compact JSON. Omit --summary and --include-text with an ID.",
         exitCodes: EXIT_CODES,
         help: "flags",
-      },
-      {
-        name: "approve",
-        summary: "Record approval of an explicitly reviewed change digest",
-        mutates: true,
-        confirmation: "none",
-        args: [changeId],
-        flags: [
-          {
-            name: "digest",
-            type: "string",
-            description: "Explicitly reviewed digest",
-            required: true,
-            usage: "--digest=<sha256:...>",
-          },
-          { name: "by", type: "string", description: "Approver identity", usage: "[--by=<actor>]" },
-          ...specTextOutputFlags,
-        ],
-        exitCodes: EXIT_CODES,
-        help: "flags",
-      },
-      {
-        name: "amend",
-        summary: "Amend an approved change and record the reason",
-        mutates: true,
-        confirmation: "none",
-        args: [changeId],
-        flags: [
-          {
-            name: "reason",
-            type: "string",
-            description: "Amendment reason",
-            required: true,
-            usage: "--reason=<why>",
-          },
-          ...specTextOutputFlags,
-        ],
-        exitCodes: EXIT_CODES,
-        help: "flags",
-      },
-      {
-        name: "close",
-        summary: "Close a checkpointed change and stage its package deletion",
-        mutates: true,
-        confirmation: "none",
-        args: [changeId],
-        flags: [
-          {
-            name: "dry-run",
-            type: "boolean",
-            default: false,
-            description:
-              "Preview --apply with requirement mappings, patches and before/after diagnostics. Never write or stage files.",
-          },
-          {
-            name: "apply",
-            type: "boolean",
-            description:
-              "Create targets and register new area paths in specs/vasco-spec.ts manually. ADDED appends to a sole target. With multiple targets, place additions manually or get AMBIGUOUS_DELTA_TARGET. MODIFIED/REMOVED use the committed ID and baseline regardless of target order.",
-          },
-          ...specOutputFlags,
-          specWorkspaceFlag,
-          {
-            name: "allow-open-refs",
-            type: "boolean",
-            default: false,
-            description: "Allow closing with open cross-repo child refs",
-          },
-        ],
-        exitCodes: EXIT_CODES,
-        help: "flags",
-        notes:
-          "Without --dry-run, successful close stages package deletion even without --apply. Dry run implies --apply and rejects --no-apply.",
       },
       {
         name: "drop",
@@ -894,16 +808,6 @@ export const COMMANDS = [
         exitCodes: EXIT_CODES,
         help: "flags",
         notes: "Read-only unless --fix-anchors is passed.",
-      },
-      {
-        name: "check-diff",
-        summary: "Check spec lifecycle constraints across a Git range",
-        mutates: false,
-        confirmation: "none",
-        args: [{ name: "range", required: true, description: "Git revision range" }],
-        flags: specOutputFlags,
-        exitCodes: EXIT_CODES,
-        help: "flags",
       },
       {
         name: "eval-bundle",

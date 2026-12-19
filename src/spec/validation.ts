@@ -46,11 +46,6 @@ function deltaIssue(
   });
 }
 
-export function deltaLivingMarkdown(delta: DeltaEntry, prior?: Requirement): string {
-  const alias = delta.legacyAlias ?? prior?.legacyAlias;
-  return `### ${delta.id}${alias === undefined ? "" : ` (${alias})`}: ${delta.title}\n${delta.body}`;
-}
-
 export function sameRequirement(a: Requirement, b: Requirement): boolean {
   return (
     a.path === b.path && normalizeSpecMarkdown(a.markdown) === normalizeSpecMarkdown(b.markdown)
@@ -403,22 +398,15 @@ function requiredAreaWarnings(
     if (sources.size < 2) continue;
     const matchesSpec = (path: string) => area.specs.some((prefix) => pathWithin(path, prefix));
     const paths = [...sources].toSorted();
-    const matchesChange = (meta: RangeAreaEvidence["closedChanges"][number]) =>
-      meta.areas.includes(name) || meta.targets.some(matchesSpec);
     const touchedMatchingChange = index.changes.some(
       (change) =>
-        matchesChange(change.meta) && touched.some((path) => pathWithin(path, change.dir)),
+        (change.meta.areas.includes(name) || change.meta.targets.some(matchesSpec)) &&
+        touched.some((path) => pathWithin(path, change.dir)),
     );
     const changedLivingSpec =
       (rangeEvidence?.changedSpecPaths?.some(matchesSpec) ?? false) ||
       [...localNormativeChanges].some(matchesSpec);
-    if (
-      changedLivingSpec ||
-      touchedMatchingChange ||
-      rangeEvidence?.closedChanges.some(matchesChange) ||
-      rangeEvidence?.syncedSpecPaths.some(matchesSpec)
-    )
-      continue;
+    if (changedLivingSpec || touchedMatchingChange) continue;
     diagnostics.push(
       createDiagnostic({
         code: "SPEC_AREA_REQUIRES_CHANGE",
@@ -511,7 +499,7 @@ export function validateSpecIndex(
           severity: "warning",
           file: change.metadataPath,
           message: `Active change ${change.meta.id} is more than 30 days old.`,
-          fix: "Review, close, or explicitly continue the change.",
+          fix: "Integrate the Living Spec changes and remove the package, or drop it with vasco spec drop.",
         }),
       );
     }

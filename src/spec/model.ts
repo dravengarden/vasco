@@ -3,7 +3,7 @@
 import type { Diagnostic } from "../dsl/diagnostics.ts";
 import type { SpecChange, SpecConfig } from "../dsl/spec-contracts.ts";
 
-export type DerivedState = "Draft" | "Approved" | "Amended";
+export type DerivedState = "Draft";
 export type AnchorKind = "test" | "story" | "check" | "manual";
 
 export interface Anchor {
@@ -111,8 +111,6 @@ export interface AnchorFix {
 /** Pre-verified area coverage from a live range inspection. This is
  * evaluator context, not an additional field of the public JSON bundle. */
 export interface RangeAreaEvidence {
-  readonly closedChanges: readonly Pick<SpecChange, "areas" | "targets">[];
-  readonly syncedSpecPaths: readonly string[];
   /** Living Spec paths with normative requirement deltas in the net range. */
   readonly changedSpecPaths?: readonly string[];
 }

@@ -12,11 +12,7 @@ import { join } from "node:path";
 import { AUTO_INDEX_END, AUTO_INDEX_START } from "../src/doc/auto-index.ts";
 import type { DocMoveResult } from "../src/doc/move.ts";
 import type { SpecChange } from "../src/dsl/spec-contracts.ts";
-import {
-  canonicalRequirementHash,
-  canonicalSpecDigest,
-  deriveSpecState,
-} from "../src/spec/digest.ts";
+import { canonicalRequirementHash, canonicalSpecDigest } from "../src/spec/digest.ts";
 import { renderSpecChange } from "../src/spec/lifecycle.ts";
 import { parseSpecMarkdown } from "../src/spec/markdown.ts";
 import { parseSpecConfig } from "../src/spec/pure.ts";
@@ -125,18 +121,6 @@ const META_BASE: SpecChange = {
   created: "2026-01-01T00:00:00Z",
 };
 
-function receipt(meta: SpecChange, text: string): SpecChange {
-  return {
-    ...meta,
-    approved: {
-      digest: canonicalSpecDigest(text, meta),
-      blob: "a".repeat(40),
-      at: "2026-01-02T00:00:00Z",
-      by: "Fixture Reviewer",
-    },
-  };
-}
-
 function line(text: string, needle: string): number {
   const lineIndex = text.split("\n").findIndex((value) => value.includes(needle));
   if (lineIndex < 0) throw new Error("Missing fixture line " + needle);
@@ -184,7 +168,6 @@ describe("doc mv transaction and Markdown destinations", () => {
       expect(dry.dryRun).toBe(true);
       expect(dry.move.method).toBe("git mv");
       expect(dry.indexUpdates).toEqual([ROOT_INDEX, oldIndex, newIndex]);
-      expect(dry.editorialTrailerHint).toBe(null);
       expect(dry.unrewrittenMentions).toEqual([]);
       expect(mv(sandbox, OLD, NEW, "--dry-run")).toEqual(dry);
       expect(existsSync(join(sandbox.root, NEW))).toBe(false);
@@ -447,16 +430,7 @@ describe("doc mv protected scope and inbound links", () => {
     );
   });
 
-  test("all Approved/Amended and frozen RequirementBlock link locations are reported, including reference uses and definitions", () => {
-    const amendedDir = "specs/changes/chg-234567-amended";
-    const amended = { ...META_BASE, id: "chg-234567" };
-    const approvedText =
-      "# Approved\n\n[One](/" + OLD + ")\n[Two][ref]\n\n[ref]: /" + OLD + "#L1\n";
-    const amendedText = "# Amended\n\n[Three](/" + OLD + ")\n";
-    const amendedMeta = receipt(amended, "# Before amendment\n");
-    expect(deriveSpecState(amendedMeta, canonicalSpecDigest(amendedText, amendedMeta))).toBe(
-      "Amended",
-    );
+  test("frozen RequirementBlock link locations are reported, including reference uses and definitions", () => {
     const livingText =
       [
         "# Behavior",
@@ -474,27 +448,14 @@ describe("doc mv protected scope and inbound links", () => {
         "",
         "[Outside][inside definition]",
       ].join("\n") + "\n";
-    const evidence = DIR + "/evidence/notes.md";
     const files = {
       [OLD]: page("Guide"),
       [LIVE]: livingText,
-      [MD]: approvedText,
-      [META]: renderSpecChange(receipt(META_BASE, approvedText)),
-      [amendedDir + "/spec.md"]: amendedText,
-      [amendedDir + "/spec.ts"]: renderSpecChange(amendedMeta),
-      ".gitignore": "**/evidence/\n",
     };
     withSandbox({ setup: "repo", files }, (sandbox) => {
-      const evidenceText = "[Evidence](/" + OLD + ")\n";
-      sandbox.write({ [evidence]: evidenceText });
       const dry = refused(sandbox, OLD, NEW, "--dry-run");
       const locations = dry.conflicts.map((d) => [d.file, d.line, d.code]);
       expect(locations).toEqual([
-        [evidence, 1, "DOC_MOVE_APPROVED_LINK"],
-        [MD, 3, "DOC_MOVE_APPROVED_LINK"],
-        [MD, 4, "DOC_MOVE_APPROVED_LINK"],
-        [MD, 6, "DOC_MOVE_APPROVED_LINK"],
-        [amendedDir + "/spec.md", 3, "DOC_MOVE_APPROVED_LINK"],
         [LIVE, line(livingText, "[Direct]"), "DOC_MOVE_REQUIREMENT_LINK"],
         [LIVE, line(livingText, "[Use]"), "DOC_MOVE_REQUIREMENT_LINK"],
         [LIVE, line(livingText, "[inside definition]:"), "DOC_MOVE_REQUIREMENT_LINK"],
@@ -504,18 +465,18 @@ describe("doc mv protected scope and inbound links", () => {
       const human = run(sandbox, "doc", "mv", OLD, NEW, "--dry-run");
       expect(human.code).toBe(1);
       for (const [file, n] of locations) expect(human.stderr).toContain(file + ":" + n);
-      assertBytes(sandbox, { ...files, [evidence]: evidenceText });
+      assertBytes(sandbox, files);
       expect(existsSync(join(sandbox.root, NEW))).toBe(false);
     });
   });
 
-  test("Draft navigation and Living Spec prose are allowed, with editorial hint, unchanged requirement hashes and approval digests", () => {
+  test("Draft navigation and Living Spec prose are allowed with unchanged requirement hashes", () => {
     const legacy = "docs/legacy.md";
     const draftDir = "specs/changes/chg-234567-draft";
     const draftMd = draftDir + "/spec.md";
     const draftMeta = renderSpecChange({ ...META_BASE, id: "chg-234567" });
-    const approvedText = "# Approved\n\nReviewed behavior.\n";
-    const approved = receipt(META_BASE, approvedText);
+    const untouchedText = "# Untouched\n\nReviewed behavior.\n";
+    const untouchedDigest = canonicalSpecDigest(untouchedText, META_BASE);
     const live =
       [
         "# Behavior",
@@ -538,8 +499,8 @@ describe("doc mv protected scope and inbound links", () => {
       [LIVE]: live,
       [legacy]: "# Legacy\n\n[Prose](/" + OLD + ")\n",
       [CONFIG]: config([legacy, "specs/"]),
-      [MD]: approvedText,
-      [META]: renderSpecChange(approved),
+      [MD]: untouchedText,
+      [META]: renderSpecChange(META_BASE),
       [draftMd]: draft,
       [draftDir + "/spec.ts"]: draftMeta,
       [draftDir + "/notes.md"]: "# Notes\n\n[Context](/" + OLD + ")\n",
@@ -548,10 +509,8 @@ describe("doc mv protected scope and inbound links", () => {
       sandbox.write({ [CONFIG]: config(["specs/"]) }); // legacy is protected only by HEAD
       const dry = mv(sandbox, OLD, NEW, "--dry-run");
       expect(dry.ok).toBe(true);
-      expect(dry.editorialTrailerHint).toContain("Vasco-Editorial:");
       const human = run(sandbox, "doc", "mv", OLD, NEW, "--dry-run");
       expect(human.code).toBe(0);
-      expect(human.stdout).toContain("Vasco-Editorial:");
       expect(mv(sandbox, OLD, NEW, "--plan-digest", dry.plan_digest).ok).toBe(true);
       const hashes = (source: string) =>
         parseSpecMarkdown(LIVE, source, "living").requirements.map((block) =>
@@ -570,8 +529,8 @@ describe("doc mv protected scope and inbound links", () => {
       );
       expect(read(sandbox, draftDir + "/spec.ts")).toBe(draftMeta);
       expect(read(sandbox, META)).toBe(files[META]!);
-      expect(read(sandbox, MD)).toBe(approvedText);
-      expect(canonicalSpecDigest(read(sandbox, MD), approved)).toBe(approved.approved!.digest);
+      expect(read(sandbox, MD)).toBe(untouchedText);
+      expect(canonicalSpecDigest(read(sandbox, MD), META_BASE)).toBe(untouchedDigest);
     });
   });
 
@@ -698,7 +657,7 @@ describe("doc mv symlinks and inert paths", () => {
         "  // template: '" + template + "'",
         "  areas: { example: { paths: ['" + template + "'], specs: ['specs/'] } },",
         "  kinds: {",
-        "    other: { template /* keep comment */: '" + template + "', requireApproval: false },",
+        "    other: { template /* keep comment */: '" + template + "' },",
         '    "custom": { "tem\\u0070late": `' + template + "` },",
         '    untouched: { template: "docs/templates/other.md" },',
         "  },",

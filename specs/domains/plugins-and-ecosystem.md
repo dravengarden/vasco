@@ -25,23 +25,21 @@ and the Claude marketplace synchronized with the skill directories.
 
 Provide spec for day-to-day specification work and spec-migrate for
 incremental brownfield adoption. Require the CLI `spec` capability
-rather than a second spec engine or blocking edit hooks. Teach direct
-requirement fixes versus scoped change packages, explicit digest-bound
-approval, real verification and commit-preserving history. Keep plans
-and execution state owned by the runtime; durable product contracts
-belong to the spec tree.
+rather than a second spec engine or blocking edit hooks. Teach
+Living-Spec-First branch-native updates, range-native `spec diff` review,
+optional proposal packages with `spec drop`, real verification and read-only
+historical archive lookup. Keep plans and execution state owned by the
+runtime; durable product contracts belong to the spec tree.
 
 The spec skill adds the following section (at most eight lines, including heading):
 
 > ## Scope routing (single-repo vs cross-repo)
 > - Single-repo work MUST live solely in the owning child repo's `specs/`.
-> - Work spanning two or more repos uses one umbrella change in the workspace
->   root with `refs: ["repo-a:chg-...", "repo-b:chg-..."]`.
-> - Each child owns its implementation change, linking back with
->   `refs: ["<workspace>:chg-..."]`; close children before the umbrella.
+> - Work spanning two or more repos may use an optional umbrella proposal in the
+>   workspace root with `refs: ["repo-a:chg-...", "repo-b:chg-..."]`.
 > - From isolated worktrees, use explicit `--workspace <dir>` for peer lookup.
 
-- Verified-by: `test:tests/spec-cli.test.ts::spec skill scope routing is exact and child-first`
+- Verified-by: `test:tests/spec-cli.test.ts::spec skill scope routing is exact`
 
 ### req-r3cq70: Canonical skill authoring and validation
 

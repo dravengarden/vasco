@@ -103,8 +103,6 @@ export {
   type SpecKindConfig,
   type SpecBloatLimits,
   type SpecConfig,
-  type SpecApproval,
-  type SpecAmendment,
   type SpecChange,
 } from "./spec-contracts.ts";
 

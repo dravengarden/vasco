@@ -1,12 +1,6 @@
 // Public SDD core for the CLI adapter and the pure bundle entrypoint.
 export * from "./model.ts";
-export type { ClosePreview, CloseLocation } from "./close-preview.ts";
-export {
-  canonicalSpecDigest,
-  canonicalRequirementHash,
-  normalizeSpecMarkdown,
-  deriveSpecState,
-} from "./digest.ts";
+export { canonicalSpecDigest, canonicalRequirementHash, normalizeSpecMarkdown } from "./digest.ts";
 export { scanMarkdown, parseSpecMarkdown } from "./markdown.ts";
 export {
   parseSpecConfig,
@@ -51,13 +45,7 @@ export {
   type CheckSpecResult,
   type CheckAnchorsResult,
 } from "./check.ts";
-export {
-  checkDiff,
-  verifyClosedArchive,
-  type CheckDiffResult,
-  type ArchiveResult,
-  type ArchivedChange,
-} from "./write-barrier.ts";
+export { readClosedArchive, type ArchiveResult, type ArchivedChange } from "./history.ts";
 export {
   SPEC_DIFF_MARKDOWN_MARKER,
   diffSpecs,
@@ -78,22 +66,12 @@ export {
   SpecOperationError,
   initSpecs,
   newSpec,
-  deltaInit,
   specStatus,
-  approveSpec,
-  amendSpec,
-  closeSpec,
-  previewClose,
   dropSpec,
   specHistory,
   auditSpecs,
   renderSpecChange,
   type NewSpecOptions,
-  type DeltaInitOptions,
-  type ApproveSpecOptions,
-  type AmendSpecOptions,
-  type CloseSpecOptions,
-  type CloseSpecResult,
   type DropSpecOptions,
   type DropSpecResult,
   type AuditSpecOptions,

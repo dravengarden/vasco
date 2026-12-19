@@ -7,7 +7,7 @@ import { isSpecRepoPath } from "../dsl/spec-contracts.ts";
 import { applyTextEdits, rollbackEdits, type TextEdit } from "../spec/edits.ts";
 import { encodeLinkPath, refreshManagedIndex } from "./auto-index.ts";
 import { replaceSlices, type Replacement } from "./contract-paths.ts";
-import { isDurableSpecPath, isMarkdownPath, localDestination } from "./graph.ts";
+import { isMarkdownPath, localDestination } from "./graph.ts";
 import { decodeDestination, destinationPathEnd } from "./inline.ts";
 import {
   assertMoveIndex,
@@ -52,7 +52,6 @@ interface PlanSummary {
   }[];
   readonly indexUpdates: readonly string[];
   readonly unrewrittenMentions: readonly Mention[];
-  readonly editorialTrailerHint: string | null;
   readonly conflicts: readonly Diagnostic[];
   readonly plan_digest: string;
 }
@@ -67,9 +66,6 @@ export interface MoveOptions {
   readonly dryRun?: boolean;
   readonly planDigest?: string;
 }
-
-const EDITORIAL_HINT =
-  "Vasco-Editorial: Update Living Spec navigation without changing requirements";
 
 function sha256(text: string): string {
   return "sha256:" + createHash("sha256").update(text).digest("hex");
@@ -195,7 +191,6 @@ function summarize(
   edits: readonly MoveEdit[],
   indexes: readonly string[],
   mentions: readonly Mention[],
-  editorial: boolean,
   conflicts: readonly Diagnostic[],
   policySnapshot?: string,
 ): PlanSummary {
@@ -223,7 +218,6 @@ function summarize(
     })),
     indexUpdates: indexes.map(finalPath).toSorted(),
     unrewrittenMentions: mentions,
-    editorialTrailerHint: editorial ? EDITORIAL_HINT : null,
     conflicts: uniqueConflicts(conflicts),
   };
   // Bind exact content, the index identities and all policy inputs used by
@@ -425,7 +419,6 @@ async function planMove(root: string, from: string, to: string): Promise<MovePla
     writes,
     indexUpdates,
     projectedMentions(root, hits, inventory.regular, edits, from, to),
-    writes.some((edit) => isDurableSpecPath(edit.path, guard.headConfig, guard.workingConfig)),
     conflicts,
     guard.policySnapshot,
   );
@@ -540,9 +533,7 @@ export async function moveDocument(
   try {
     plan = await planMove(root, from, to);
   } catch (error) {
-    return report(
-      summarize(from, to, undefined, new Map(), [], [], [], false, [conflict(error, from)]),
-    );
+    return report(summarize(from, to, undefined, new Map(), [], [], [], [conflict(error, from)]));
   }
   if (plan.summary.conflicts.length > 0) return report(plan.summary);
   if (options.planDigest !== undefined && options.planDigest !== plan.summary.plan_digest)

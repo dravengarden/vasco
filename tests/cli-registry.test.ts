@@ -54,20 +54,10 @@ const EXPECTED = [
   ["spec", true, "none", "", ""],
   ["spec init", true, "none", "", specOutput],
   ["spec new", true, "none", "slug", "kind title area target ref " + specText],
-  ["spec delta-init", true, "none", "chg-id req-id...", specText],
   ["spec index", false, "none", "", specText],
   ["spec context", false, "none", "paths...", specText],
   ["spec query", false, "none", "term", specOutput],
   ["spec status", false, "none", "?chg-id", "base " + specText + " workspace summary"],
-  ["spec approve", true, "none", "chg-id", "digest by " + specText],
-  ["spec amend", true, "none", "chg-id", "reason " + specText],
-  [
-    "spec close",
-    true,
-    "none",
-    "chg-id",
-    "dry-run apply " + specOutput + " workspace allow-open-refs",
-  ],
   ["spec drop", true, "none", "chg-id", "reason " + specOutput],
   ["spec diff", false, "none", "", "base " + specOutput],
   ["spec history", false, "none", "chg-id", specText],
@@ -80,7 +70,6 @@ const EXPECTED = [
       specText +
       " diagnostics-only require-specs workspace allow-warning",
   ],
-  ["spec check-diff", false, "none", "range", specOutput],
   ["spec eval-bundle", false, "none", "", "stdin"],
   ["spec audit", false, "none", "", specText + " summary"],
   ["spec check-anchors", false, "none", "?anchor...", "format all"],
@@ -210,15 +199,11 @@ describe("typed CLI registry", () => {
   });
 
   test("registry argument shapes drive existing arity checks, including optional and variadic args", () => {
-    for (const path of ["project path", "worktree create", "worktree remove", "spec approve"]) {
+    for (const path of ["project path", "worktree create", "worktree remove", "spec drop"]) {
       expect(acceptsPositionals(declared(path), [])).toBe(false);
       expect(acceptsPositionals(declared(path), ["one"])).toBe(true);
       expect(acceptsPositionals(declared(path), ["one", "two"])).toBe(false);
     }
-    expect(acceptsPositionals(declared("spec delta-init"), ["chg-123456"])).toBe(false);
-    expect(
-      acceptsPositionals(declared("spec delta-init"), ["chg-123456", "req-123456", "req-234567"]),
-    ).toBe(true);
     expect(acceptsPositionals(declared("spec context"), [])).toBe(false);
     expect(acceptsPositionals(declared("spec context"), ["a", "b", "c"])).toBe(true);
     expect(acceptsPositionals(declared("spec init"), ["extra"])).toBe(false);
@@ -231,8 +216,7 @@ describe("typed CLI registry", () => {
       ["worktree create", "project"],
       ["worktree remove", "project"],
       ["spec new", "kind"],
-      ["spec approve", "digest"],
-      ["spec amend", "reason"],
+      ["spec diff", "base"],
       ["spec eval-bundle", "stdin"],
       ["doc new", "description"],
     ] as const) {
@@ -506,11 +490,11 @@ describe("vasco schema CLI", () => {
     expect(gc.flags.find((flag) => flag.name === "min-age")?.default).toBe("168h");
     expect(gc.flags.find((flag) => flag.name === "prune-ignored-path")?.type).toBe("string-list");
     expect(gc.flags.find((flag) => flag.name === "legacy-root")?.type).toBe("string-list");
-    const delta = target("spec", "delta-init");
-    expect(delta.args[1]?.variadic).toBe(true);
-    const approve = target("spec", "approve");
-    expect(approve.flags.find((flag) => flag.name === "digest")?.required).toBe(true);
-    expect(approve.usage).toContain("--digest=<sha256:...>");
+    const ctx = target("spec", "context");
+    expect(ctx.args[0]?.variadic).toBe(true);
+    const diff = target("spec", "diff");
+    expect(diff.flags.find((flag) => flag.name === "base")?.required).toBe(true);
+    expect(diff.usage).toContain("--base=<ref>");
   });
 
   test("human root, command, and subcommand schemas describe their metadata", () => {
@@ -544,7 +528,9 @@ describe("vasco schema CLI", () => {
       );
       expect(create).toContain('default: "table"');
       expect(create).not.toContain("--help is ignored");
-      expect(human("spec", "delta-init")).toContain("Requirement ID (required; repeatable)");
+      expect(human("spec", "context")).toContain(
+        "Repository-relative paths (required; repeatable)",
+      );
       expect(human("schema")).toContain('default: "json"');
       expect(human("worktree", "create")).toBe(create);
     });
@@ -566,7 +552,7 @@ describe("vasco schema CLI", () => {
         [
           ["spec", "indx"],
           "index",
-          "init | new | delta-init | index | context | query | status | approve | amend | close | drop | diff | history | check | check-diff | eval-bundle | audit | check-anchors",
+          "init | new | index | context | query | status | drop | diff | history | check | eval-bundle | audit | check-anchors",
         ],
         [["worktree", "creat", "--format=human"], "create", "create | list | remove | gc"],
         [["hook", "pre-tool-us"], "pre-tool-use", "pre-tool-use"],

@@ -19,9 +19,9 @@ Otherwise, fall back to the rules below.
 
 ## Spec trailers
 
-`Vasco-Closed:`, `Vasco-Sync:`, and `Vasco-Editorial:` must appear in the
+`Vasco-Dropped:` (and historical `Vasco-Closed:`) trailers must appear in the
 same final contiguous trailer paragraph as any other commit trailers, such as
-`Co-Authored-By:`. Do not separate these trailers with a blank line:
+`Co-Authored-By:`. Do not separate trailers with a blank line:
 `git interpret-trailers --parse` only reads the final trailer paragraph.
 
 ## Workspace registry commits

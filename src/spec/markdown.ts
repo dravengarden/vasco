@@ -348,7 +348,7 @@ export function parseSpecMarkdown(
           fix:
             mode === "living"
               ? `${ID_GUIDANCE} Example: ### req-a1b2c3 (RFC-001): Title`
-              : `${ID_GUIDANCE} Example: ### ADDED req-a1b2c3: Title. For MODIFIED/REMOVED use vasco spec delta-init to stamp @ sha256:0123456789ab before the title colon.`,
+              : `${ID_GUIDANCE} Example: ### ADDED req-a1b2c3: Title. For MODIFIED/REMOVED include @ sha256:0123456789ab before the title colon.`,
         }),
       );
     }

@@ -104,16 +104,3 @@ export function matchSpecGlob(path: string, glob: string): boolean {
     return false;
   }
 }
-
-export function requireApproval(config: SpecConfig, kind: string): boolean {
-  return (
-    !Object.hasOwn(config.kinds ?? {}, kind) || config.kinds?.[kind]?.requireApproval !== false
-  );
-}
-
-export function requireLivingSpecDelta(config: SpecConfig, kind: string): boolean {
-  const override = Object.hasOwn(config.kinds ?? {}, kind)
-    ? config.kinds?.[kind]?.requireLivingSpecDelta
-    : undefined;
-  return override ?? (kind === "feature" || kind === "architecture");
-}

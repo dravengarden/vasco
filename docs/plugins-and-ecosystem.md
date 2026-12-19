@@ -89,16 +89,17 @@ install`) still protect every repository automatically.
 
 ### 3. `plugins/vasco-spec` — Spec-driven development
 
-The portable `spec` skill teaches agents to choose between direct fixes,
-scoped change packages with user approval checkpoints, and cross-module
-design reviews. It adds no blocking edit hooks and keeps English Markdown
-in Git as the sole source of truth.
+The portable `spec` skill teaches agents to update Living Specs directly on
+branches, review range-native contract diffs, and use optional change packages
+only when multi-PR or cross-repo pre-code coordination is needed. It adds no
+blocking edit hooks and keeps English Markdown in Git as the sole source of
+truth.
 
-`vasco spec` provides discovery, approval, close, history and verification
-commands backed by `src/spec/` and the zero-dependency
-`src/dsl/spec-contracts.ts` schemas. The optional `specs/vasco-spec.ts`
-config defines areas and custom change kinds. See the
-[SDD design](design/spec-driven-development.md) for the lifecycle.
+`vasco spec` provides discovery, range-native diff, optional proposal draft and
+drop, read-only historical archive lookup, and verification commands backed by
+`src/spec/` and the zero-dependency `src/dsl/spec-contracts.ts` schemas. The
+optional `specs/vasco-spec.ts` config defines areas and custom change templates.
+See the [SDD design](design/spec-driven-development.md) for the workflow.
 The `spec-migrate` skill handles staged migration from existing documentation.
 Pin Vasco by revision and check for `spec` in the `features` array of
 `vasco version --format=json` before using these skills.

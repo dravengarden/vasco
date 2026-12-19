@@ -6,7 +6,6 @@ export default defineSpecConfig({
   kinds: {
     "compatibility-check": {
       template: "specs/templates/compatibility-check.md",
-      requireApproval: false,
     },
   },
 });

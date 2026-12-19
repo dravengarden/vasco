@@ -73,18 +73,20 @@ sharing parser, hash and validation logic with live checks.
 
 ### req-qkkk42: Delta baselines and conflicts
 
-Delta-init stamps the hash of a unique committed HEAD requirement,
-adds its target and refuses silently replacing an existing delta.
+Optional active change packages may declare `ADDED`, `MODIFIED`, or `REMOVED`
+deltas against committed HEAD Living Specs.
 
-- **MODIFIED/REMOVED:** must match that baseline in a declared target; the working tree may hold
-  the unchanged requirement or the exact normative integration. Preserve the legacy alias unless explicitly changed.
-- **ADDED:** IDs must be absent from HEAD; their working-tree presence requires an integrated addition.
-- Reject duplicate Living IDs, duplicate additions, competing MODIFIED/REMOVED claims,
-  repeated operations within a change and baseline drift.
+- **MODIFIED/REMOVED:** must match the unique committed HEAD requirement hash
+  in a declared target; the working tree may hold the unchanged requirement or
+  the exact normative integration. Preserve the legacy alias unless explicitly
+  changed.
+- **ADDED:** IDs must be absent from HEAD; their working-tree presence requires
+  an integrated addition.
+- Reject duplicate Living IDs, duplicate additions, competing MODIFIED/REMOVED
+  claims, repeated operations within a change and baseline drift.
 
 - Verified-by: `test:tests/spec-core.test.ts::same-tree conflicting edits, duplicate additions and living IDs fail; exact integrated additions pass`
-- Verified-by: `test:tests/spec-core.test.ts::manual integration with unchanged HEAD baseline passes check and close; baseline drift fails closed`
-- Verified-by: `test:tests/spec-core.test.ts::delta-init stamps HEAD, --apply integrates added/modified/removed requirements, and close archives the exact checkpoint`
+- Verified-by: `test:tests/spec-core.test.ts::manual integration with unchanged HEAD baseline passes check; baseline drift fails closed`
 
 ### req-hx99pe: Canonical hashes
 
@@ -96,139 +98,28 @@ Decode strict UTF-8 and hash canonical data with SHA-256.
 - **Change digest:** hash the concatenation of `vasco-spec-v1\0` (domain separator),
   canonical JSON (ordered id, kind, areas, targets, refs; sorted arrays, absent refs treated as empty),
   NUL and normalized Markdown. Return `sha256:<64 lowercase hex>`.
-  Exclude non-governance metadata such as title, created and receipt fields.
-- **Persisted grammar:** archived change packages are verified with the current engine, so
+  Exclude non-governance metadata such as title and created.
+- **Persisted grammar:** historical archived change packages remain readable with the current engine, so
   Markdown parsing, requirement hashes, change digests and the `vasco-spec-v1` domain
   separator stay byte-stable. `tests/fixtures/spec-grammar/` records them with a complete
   integrity inventory and is never recaptured to hide drift.
 
 - Verified-by: `test:tests/spec-core.test.ts::matches an independent SHA-256 vector and normalizes only allowed whitespace`
-- Verified-by: `test:tests/spec-core.test.ts::all governance fields affect approval; non-governance receipt fields do not`
+- Verified-by: `test:tests/spec-core.test.ts::all governance fields affect canonical digest; title and created do not`
 - Verified-by: `test:tests/spec-grammar.test.ts::persisted grammar fixture integrity: exact bytes and complete file inventory without Git`
 - Verified-by: `test:tests/spec-grammar.test.ts::persisted Markdown parsing and canonical hashes match the recorded grammar`
 
-### req-5ez9g5: Explicit approval and derived state
+### req-6z4c5p: Read-only historical archive lookup
 
-Approve only an explicitly authorized reviewed digest matching the current canonical snapshot;
-store the exact reviewed raw Markdown blob OID and UTC/identity receipt.
+Retain read-only `vasco spec history <chg-id>` to inspect historical
+`Vasco-Closed:` commits in Git ancestry without enforcing approval receipts or
+per-commit write barriers.
 
-- **Draft:** no approval.
-- **Approved:** matching digest with no amendment at or after receipt time.
-- **Amended:** a recorded approval not satisfying Approved.
-- Amend appends intent and prior digest without replacing the approval. Fresh approval must be
-  newer than all amendments; never auto-supply a digest on a reviewer's behalf.
+- Resolve a unique `Vasco-Closed: <chg-id>` trailer in `HEAD` ancestry and read
+  the first-parent (`C^1`) `spec.md` and `spec.ts` snapshot (tolerating retired
+  historical receipt or kind-policy fields in `C^1` metadata).
+- Verify that `C^1` contains the complete package and the closing commit `C`
+  deleted it; report `CLOSURE_ARCHIVE_MISSING` or `CLOSURE_NOT_DELETED` when
+  the historical archive is incomplete or squashed away.
 
-- Verified-by: `test:tests/spec-core.test.ts::approval pins exact bytes, rejects stale digest, logs amendment intent and needs fresh approval`
-- Verified-by: `test:tests/spec-core.test.ts::all governance fields affect approval; non-governance receipt fields do not`
-
-### req-y9t65h: Close requires a committed checkpoint
-
-All kinds require spec.md and spec.ts exactly matching HEAD
-and no uncommitted package content (including ignored evidence).
-
-- **Approval:** require current approval if the kind requires it under either current or HEAD config,
-  or if a receipt is present.
-- **Kind defaults:** approval is required; a meaningful Living Spec delta is required for feature
-  and architecture. Explicit kind config may override either default.
-- **Targets:** future Living Spec targets are valid drafts, but every declared target must exist at close.
-- **Child delivery guard:** before any integration or staging, reject cross-repo
-  child change refs observed as active (any derived state). Also reject change
-  refs that are unavailable locally or unchecked until verified or explicitly
-  overridden. List all such refs with their observations in an error diagnostic
-  `OPEN_CROSS_REPO_REFS` (exit 1).
-- **Override:** close-only `--allow-open-refs` (default false) bypasses only this
-  guard, not missing-ref errors, invalid evidence, approvals, baselines or anchors.
-  Keep the successful close payload unchanged. Cross-host umbrellas can use this
-  explicit override when peer delivery cannot be observed on the current host.
-- **Direction:** refs to the named workspace from child packages are umbrella
-  backlinks, not child dependencies; exempt them from the guard when that
-  identity is resolved. Other project-qualified child changes are guarded.
-  Local-only refs, ADRs and verified closed refs retain existing behavior.
-  For unattached worktrees with qualified change refs, supply `--workspace` to
-  resolve direction, or explicitly override unchecked refs. No recursive closure.
-
-- Verified-by: `test:tests/spec-core.test.ts::all kinds need committed checkpoints; optional approval, missing target and archived downstream ref`
-- Verified-by: `test:tests/spec-core.test.ts::required kinds cannot close no-op deltas or stale approvals; parent config cannot be bypassed`
-- Verified-by: `test:tests/spec-core.test.ts::a built-in kind can explicitly override both approval and delta requirements`
-- Verified-by: `test:tests/spec-core.test.ts::observe child delivery states and guard umbrella closure before integration`
-
-### req-6b69re: Integrate deltas before closing
-
-Validate baselines, approval and planned integrated tree, including anchors.
-Keep integration uncommitted until close.
-Share a read-only plan with close preview. Only real close may execute
-the following writes.
-
-- Require manual integration in the worktree or explicit `--apply`; automatically place additions
-  only with a unique target and do not overwrite unrelated edits.
-- Retain snapshot checks for HEAD, config, package and targets.
-- Apply edits (including an opted-in map refresh when a target changes from HEAD), then stage
-  package deletion; roll back applied text edits on failure.
-- Emit the close trailer and checkpoint; never create the commit automatically.
-
-- Verified-by: `test:tests/spec-core.test.ts::delta-init stamps HEAD, --apply integrates added/modified/removed requirements, and close archives the exact checkpoint`
-- Verified-by: `test:tests/spec-core.test.ts::close applies normative deltas and refreshes the managed map in the same rollback transaction`
-- Verified-by: `test:tests/spec-core.test.ts::close preview matches apply placement and patch on identical input`
-- Verified-by: `test:tests/spec-core.test.ts::close preview performs zero writes on success and rejection`
-
-### req-6z4c5p: Git-backed immutable archive
-
-Commit package deletion and Living Spec integration with a structured `Vasco-Closed:` trailer
-naming one change ID.
-
-- The closing commit's first parent must retain the complete package and current approval if required or recorded.
-- Verify deletion and receipt validity, including for approval-exempt kinds with receipts.
-- History resolves a unique closure trailer and reads its first-parent snapshot; preserve the
-  checkpoint and closing commit rather than squash them away.
-
-- Verified-by: `test:tests/spec-core.test.ts::rejects squashed/missing archives, invalid approvals, undeleted packages and non-trailer prose`
-- Verified-by: `test:tests/spec-core.test.ts::optional approval does not legitimize a stale recorded receipt in a closed archive`
-
-### req-7y2m9j: Read-only close preview
-
-Register `vasco spec close <chg-id> --dry-run [--json]` in help and schema.
-Keep close mutation-capable with no confirmation. Boolean dry-run defaults
-false. True previews `close --apply` even when apply is omitted. Accept
-explicit true, reject explicit false with dry-run true (usage exit 2).
-Honor root, workspace and allow-open-refs exactly as real close does.
-
-Reuse the same checkpoint, approval, reference, baseline, integration,
-map guard and snapshot checks. Defer obsolete target anchor errors exactly
-as apply does and validate the integrated tree with the package still
-present. Stop before text writes and Git removal. Never mutate worktree,
-index, Git objects, refs, approval or peers, even temporarily or on failure.
-
-For a complete plan, JSON (also `--format=json`) returns exactly
-`{id, checkpointCommit, ok, mappings, files, preExisting, resulting, blockers}`.
-Use the change ID and full HEAD SHA. Human output shows the same labeled
-data and patches. Use empty arrays for empty lists.
-
-- In delta order emit `{reqId, operation, source, destination, integrated}`.
-  Each location is `{path, line, endLine}` with repo-relative paths and
-  one-based inclusive spans. Source is the delta. Destination is the
-  projected Living block, or the HEAD block being deleted for REMOVED.
-  Use uppercase delta operations. Boolean integrated means already present
-  as intended before planning, including an already completed removal.
-  Append new ADDED blocks only to a sole target. Never guess among targets.
-- In ascending repo-relative path order emit `{path, action, diff}` for
-  changed files only. Use `modify` for targets and managed map, `delete`
-  for all tracked package files. Diff against working bytes in unified
-  format with three context lines, a/ and b/ paths, /dev/null for deletion
-  and missing-final-newline markers. For binary deletion use the Git
-  binary-files-differ line. Never invoke external diff drivers.
-- preExisting and resulting are complete Diagnostic arrays before and
-  after, respectively. Persistent findings occur in both. Compare the
-  working tree with the virtual tree after edits and package deletion,
-  before any closing commit. In each, report static Verified-by findings,
-  L1 and audit L2 bloat for Living Specs, then DocGraph broken local links
-  and fragments across the repository in native check order. Resolve from
-  each containing file in that snapshot, including destination paths and
-  incoming links. Keep DocGraph outside pure evaluation.
-- blockers contains real close validation errors in engine order. Boolean
-  ok equals blockers being empty (exit 0, otherwise 1). Keep a computed
-  plan visible on integrated validation failure. Link findings and bloat
-  alone never veto close. If preconditions, planning or inspection fail
-  before a complete preview is available, return the usual structured
-  diagnostic array and exit 1. Invalid invocation retains exit 2.
-
-- Verified-by: `test:tests/spec-cli.test.ts::close dry run separates destination links renamed anchors and bloat from blockers`
+- Verified-by: `test:tests/spec-core.test.ts::readClosedArchive and specHistory read historical C^1 snapshots and reject squashed or undeleted archives`

@@ -19,7 +19,7 @@ import {
   type LoadedWorkspace,
 } from "../core/root.ts";
 import { hasDiagnosticErrors } from "../dsl/diagnostics.ts";
-import { verifyClosedArchive } from "./write-barrier.ts";
+import { readClosedArchive } from "./history.ts";
 import { isSpecRepoPath } from "../dsl/spec-contracts.ts";
 import { anchorFileHint, isAnchorSource } from "./anchors.ts";
 import { fileIssue, readRepoText, readSpecFiles, repoEntry, type SpecFiles } from "./filesystem.ts";
@@ -305,7 +305,7 @@ async function resolveWorkspaceRefs(
         if (active[0])
           observations.set(ref, { ref, state: "active", changeState: active[0].state });
         else if (closed[0]) {
-          const result = await verifyClosedArchive(project, closed[0].commit, id);
+          const result = await readClosedArchive(project, closed[0].commit, id);
           if (!result.archive || hasDiagnosticErrors(result.diagnostics))
             throw new Error(
               `Invalid archive for ${ref}: ${result.diagnostics.map((d) => d.message).join("; ")}`,

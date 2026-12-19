@@ -20,9 +20,11 @@ their intent and adoption rather than duplicating their rules.
 - **Living truth, not dated plans:** Living Specs describe effective
   requirements. Active change packages describe proposed deltas. Closed
   changes live in Git history instead of accumulating stale archive folders.
-- **Small changes stay small:** fix against an existing requirement directly
-  when appropriate. Use scoped change packages and explicit approvals when
-  behavior or architecture changes. There are no blocking edit hooks.
+- **Small changes stay small:** edit Living Specs directly on your branch
+  alongside code and tests, then review net requirement deltas with
+  `vasco spec diff --base=<ref>`. Use optional change packages only when
+  multi-PR or cross-repo pre-code alignment is genuinely needed. There are no
+  blocking edit hooks.
 - **Portable data:** one canonical Markdown source enables human review and
   presentation across tools and languages.
 - **Minimal dependencies:** a static DSL and a pure evaluator let external
@@ -110,41 +112,42 @@ live in the [core and lifecycle contract](../../specs/domains/spec-engine/core-a
 Reference and anchor rules live in
 [validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md).
 
-## Approval digest and lifecycle
+## Branch-native diffs and optional proposals
 
-A digest identifies the human-reviewed proposal independently of irrelevant
-editor whitespace and receipt fields. The canonicalizer is shared by
-interactive tools and the CLI. The Git checkpoint keeps an inspectable record
-of the proposal that led to the resulting Living Spec.
+The primary workflow is Living-Spec-First and branch-native:
 
-A typical behavior change proceeds as follows:
+1. Edit the owning Living Spec directly on your branch alongside code and
+   tests (no `chg-*` package or per-commit trailers required).
+2. Inspect requirement-level changes, the anchor-invariant `contractDigest`,
+   and bidirectional co-mutation review flags with
+   `vasco spec diff --base=origin/main` (or `--format=markdown` in PR/MR CI).
+3. Validate the net range with `vasco spec check --base=origin/main --strict`
+   (fully compatible with Squash & Merge, Rebase, and Merge Commits).
+4. Review and approve through your Forge's `CODEOWNERS` and PR/MR workflow
+   (or external orchestrator control plane).
+5. When multi-PR or cross-repo pre-code coordination is needed, draft an
+   optional proposal under `specs/changes/` with `vasco spec new`. Remove it
+   once delivered, or abandon it cleanly with `vasco spec drop <chg-id>`
+   (`Vasco-Dropped:`). Legacy `Vasco-Closed:` commits remain inspectable via
+   read-only `vasco spec history <chg-id>`.
 
-1. Draft a scoped change with `vasco spec new`; use `spec delta-init` when
-   modifying existing requirements.
-2. Present the draft to the reviewer, record the explicit approval when
-   required, and commit the checkpoint.
-3. Implement the agreed change and run the project's quality gate.
-4. Integrate and close with `vasco spec close` (or use `--apply` for supported
-   mechanical integration), then commit the result using the returned trailer.
-5. Use `vasco spec history` to inspect the retained proposal.
-
-The [core and lifecycle contract](../../specs/domains/spec-engine/core-and-lifecycle.md) defines
-digest computation, derived states, checkpoint and integration preconditions,
-and archive verification. See
-[validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md)
-for trailer policy.
+The [core and lifecycle contract](../../specs/domains/spec-engine/core-and-lifecycle.md)
+and [range diff and drop contract](../../specs/domains/spec-engine/range-diff-and-drop.md)
+define digest computation, requirement diffing, co-mutation flags, non-shipped
+drops, and read-only historical archive lookup.
 
 ## Check, audit and maintenance
 
 Use `vasco spec context` to find the governing requirements before editing,
-`spec check` for validation during development, and `spec check-diff` for
-history checks. Periodically run `spec audit` to identify verification gaps,
-oversized specs and old drafts. Audit is a prompt for maintenance, not a
-garbage collector or a reason to grow another state database.
+`vasco spec diff --base=<ref>` for net contract review, and
+`vasco spec check --base=<ref> --strict` for range-native validation.
+Periodically run `spec audit` to identify verification gaps, oversized specs
+and stale drafts. Audit is a prompt for maintenance, not a garbage collector
+or a reason to grow another state database.
 
 Adopt the spec gate alongside the repository's ordinary tests. Start with
 read-only checks and tighten area coverage once the Living Specs are
-established. The engine's exact diagnostics, thresholds and write barrier
+established. The engine's exact diagnostics, thresholds and reference checks
 are specified in [validation and barriers](../../specs/domains/spec-engine/validation-and-barriers.md).
 
 ## Read-only integration boundary

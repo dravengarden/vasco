@@ -9,10 +9,10 @@ manager. Their specs and relevant executable gates are tested by Vasco CI.
 | [Single repository (TypeScript)](single-repo-ts/AGENTS.md) | Nix dev shell, offline typechecking, lint, format, tests, Living Specs |
 | [Single repository (Rust)](single-repo-rust/AGENTS.md) | Pinned Rust shell, standard-library-only crate, locked offline checks |
 | [Single Git monorepo](single-git-monorepo/AGENTS.md) | One root spec tree, per-package areas and selective enforcement |
-| [Multi-repository workspace](multi-repo-workspace/README.md) | Independent child repos, live cross-repo refs, and child-first closure |
+| [Multi-repository workspace](multi-repo-workspace/README.md) | Independent child repos and live cross-repo reference inspection |
 | [Polyglot monorepo](polyglot-monorepo/README.md) | Unified specs and lexical anchors across five language toolchains |
 | [Brownfield progressive migration](brownfield-progressive-migration/README.md) | Legacy docs, staged enforcement, aliases, decisions, and honest audit gaps |
-| [Spec lifecycle](spec-lifecycle/README.md) | Living Specs, alias, ADR, and digest-bound change lifecycle |
+| [Spec lifecycle](spec-lifecycle/README.md) | Living Specs, alias, ADR, optional draft proposal, and range-native `spec diff` |
 | [CI templates (GitHub Actions & GitLab CI)](ci-templates/README.md) | Zero-Nix standalone binary download, checksum verification, range-native spec gate, and automated PR/MR `spec diff` comments |
 
 ## Use a writable copy
@@ -40,8 +40,7 @@ metadata is checked by the inert parser, not executed as application code.
 Borrow generic patterns, not product behavior, private guidance, test data,
 credentials, or machine-specific settings. Adapt the contracts to your
 actual requirements and make every verification anchor point to a real test
-or check. Preserve approvals only for the exact reviewed change, never by
-copying an approval from an example.
+or check.
 
 ## Optional Vasco pin in an existing Nix dev shell
 

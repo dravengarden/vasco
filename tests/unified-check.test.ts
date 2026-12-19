@@ -837,7 +837,7 @@ describe("live spec root policy and navigation-only spec map", () => {
     });
   });
 
-  test("specs/README.md is neither a protected write-barrier path nor a contract touch", () => {
+  test("specs/README.md is neither a protected path nor a contract touch", () => {
     withSandbox(
       {
         setup: "repo",
@@ -855,23 +855,12 @@ describe("live spec root policy and navigation-only spec map", () => {
         commit(sandbox, "Edit map without a lifecycle trailer");
         expect(specCheck(sandbox, 0, "--strict", "--base=" + base).diagnostics).toEqual([]);
         expect(check(sandbox, 0, "--strict", "--base=" + base).diagnostics).toEqual([]);
-        const diff = run(sandbox, ["spec", "check-diff", base + "..HEAD", "--json"]);
-        expect(diff.code).toBe(0);
-        expect(JSON.parse(diff.stdout).diagnostics).toEqual([]);
         sandbox.write({ [LIVING]: living("Modified behavior.\n") });
         // Living-Spec-First: direct Living Spec edits without multi-file uncovered source changes are valid.
         expect(specCheck(sandbox, 0, "--strict").diagnostics).toEqual([]);
-        commit(sandbox, "Edit protected contract without a lifecycle trailer");
+        commit(sandbox, "Edit Living Spec directly on branch");
         // Range-native spec check --base accepts direct Living Spec edits (Squash & Merge compatible).
         expect(specCheck(sandbox, 0, "--strict", "--base=" + base).diagnostics).toEqual([]);
-        // Explicit spec check-diff still enforces the legacy per-commit write barrier.
-        const barrier = run(sandbox, ["spec", "check-diff", base + "..HEAD", "--json"]);
-        expect(barrier.code).toBe(1);
-        expect(
-          (JSON.parse(barrier.stdout) as { diagnostics: { code: string }[] }).diagnostics.map(
-            (d) => d.code,
-          ),
-        ).toContain("SPEC_WRITE_BARRIER");
       },
     );
   });

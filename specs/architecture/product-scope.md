@@ -89,4 +89,4 @@ downstream consumers adopt them when they advance their Vasco pin.
 - Verified-by: `test:tests/examples.test.ts::version discovers source examples independently of cwd and rejects the retired command`
 - Verified-by: `test:tests/cli-registry.test.ts::default JSON is deterministic, complete, read-only and independent of workspace discovery`
 - Verified-by: `test:tests/spec-grammar.test.ts::persisted Markdown parsing and canonical hashes match the recorded grammar`
-- Verified-by: `test:tests/spec-core.test.ts::rejects squashed/missing archives, invalid approvals, undeleted packages and non-trailer prose`
+- Verified-by: `test:tests/spec-core.test.ts::readClosedArchive and specHistory read historical C^1 snapshots and reject squashed or undeleted archives`

@@ -17,15 +17,14 @@ alignment (including malformed or drifted packages).
   `inboundRefs`, and reserve dropped IDs against reuse by `spec new`.
 - Distinguish `Vasco-Dropped:` from `Vasco-Closed:` in local and cross-repo
   reference checks: referencing a dropped change produces `DROPPED_SPEC_REF`
-  (never treated as delivered, and never bypassed by `--allow-open-refs`).
+  (never treated as delivered).
 - Isolate package-scoped errors belonging to unrelated sibling `chg-*` packages
-  so a broken or drifted proposal never blocks `approve`, `amend`, `delta-init`,
-  `close`, or `drop` on another valid change, while preserving direct ID and
-  concurrent-delta conflicts.
+  so a broken or drifted proposal never blocks `new` or `drop` on another valid
+  change, while preserving direct ID and concurrent-delta conflicts.
 
 - Verified-by: `test:tests/spec-core.test.ts::dropSpec exits any active package state without approval, reports inbound refs, and marks refs dropped`
 - Verified-by: `test:tests/spec-core.test.ts::cross-repo dropped child refs are observed as dropped and rejected instead of treated as closed`
-- Verified-by: `test:tests/spec-core.test.ts::single-package error isolation prevents an unrelated broken proposal from blocking approve, amend, delta-init, or close`
+- Verified-by: `test:tests/spec-core.test.ts::single-package error isolation prevents an unrelated broken proposal from blocking new or drop`
 - Verified-by: `test:tests/spec-cli.test.ts::spec drop CLI removes active packages without approval, emits Vasco-Dropped, and reports inbound refs`
 
 ### req-8r2f5k: Range-native Living Spec diff and co-mutation review flags

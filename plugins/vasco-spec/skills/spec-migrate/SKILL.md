@@ -35,23 +35,19 @@ Follow `paths.conventions` / `exemplars.md`; if paths are absent, never scan arb
 
 ## Choose the workflow
 
-| Work | Action and commit evidence |
+| Work | Action and verification |
 |---|---|
-| Existing-contract fix | Tier 1. Add a regression test. When syncing wording, commit the changed Living Spec with `Vasco-Sync: req-ab12cd` using the actual ID. |
-| Anchor-only edit | Verify the test and use `Vasco-Editorial: refresh anchors`. |
-| Migration of existing behavior | Follow spec-migrate. For reviewed, unchanged meaning use `Vasco-Editorial: Initial Living Spec adoption`. Separate any behavior change. |
-| New behavior | Tier 2. Draft, obtain digest approval, commit the checkpoint, verify, close and commit the emitted trailer. |
-| Architecture change | Tier 3. Review the design and migration in an architecture package before approval and implementation. |
+| Existing-contract fix | Add a regression test and update the owning Living Spec directly on your branch. Run `vasco spec diff --base=origin/main` and `vasco spec check --base=origin/main --strict`. |
+| Anchor-only edit | Verify the test, update `Verified-by:`, and check `vasco spec diff --base=origin/main` (`contractDigest` stays unchanged). |
+| Migration of existing behavior | Follow `spec-migrate`. Separate behavior changes from initial Living Spec adoption. |
+| New behavior / architecture change | Update the owning Living Spec directly on your branch (or draft an optional proposal under `specs/changes/` when heavy pre-code alignment is needed), then review with `vasco spec diff --base=origin/main`. |
 
-Put all trailers together in the final paragraph after a blank line.
-`vasco spec check` inspects the working tree. Two touched source paths or a
-registered contract edit in a required area can warn without a matching
-active package. `vasco spec check-diff origin/main..HEAD` checks committed
-trailers and archives. `vasco spec check --base=origin/main` also considers
-area coverage from verified closures or a Sync ID in a surviving area spec
-changed in that same commit. Editorial satisfies the write barrier only.
-A source-only Sync cannot cover an area. Review each warning before enabling
-`--strict` and use the actual branch base.
+`vasco spec check` inspects the working tree, and
+`vasco spec check --base=origin/main --strict` validates the net branch range
+(fully compatible with Squash & Merge). Two or more touched source files in a
+`requireSpec` area are satisfied by a real normative Living Spec change in the
+range or a touched matching active change package. Review each warning before
+enabling `--strict` and use the actual branch base.
 
 ## Run the adoption gates
 
@@ -120,17 +116,15 @@ has one canonical home.
 
 Set `requireSpec: true` only on stable areas and commit the configuration.
 Review `SPEC_AREA_REQUIRES_CHANGE` per area before making warnings fatal.
-Check adoption trailers over the entire range. Start strict area enforcement
-from the committed rollout boundary for subsequent work, so historical
-editorial migration commits are not mistaken for area coverage.
+Verify the net range from the pre-adoption base:
 
 ```sh
-vasco spec check --strict
-vasco spec check-diff "$base"..HEAD
+vasco spec diff --base="$base"
+vasco spec check --strict --base="$base"
 ```
 
 Exit when both pass. In CI also run `vasco spec check --strict --base=origin/main`
-with the actual integration base for subsequent branches.
+and post `vasco spec diff --base=origin/main --format=markdown` on PRs/MRs.
 
 ## Preflight (no repository edits)
 
@@ -248,7 +242,8 @@ Tighten enforcement only after Living Specs prove stable in daily use:
    multi-file/contract changes without an active change; `--strict` makes
    warnings fail the gate. Resolve existing warnings before using strict
    checks and keep unmigrated areas opted out.
-3. Add `vasco spec check-diff <base>..HEAD` once active work flows through
-   `specs/changes/` and `Vasco-Closed:` / `Vasco-Sync:` trailers.
+3. Add `vasco spec check --strict --base=<default-branch>` and
+   `vasco spec diff --base=<default-branch> --format=markdown` to PR/MR CI
+   (see `examples/ci-templates/` for zero-Nix standalone binary templates).
 4. Run `vasco spec audit` after rollout to review remaining unverified
    requirements and plan follow-up batches or tests.

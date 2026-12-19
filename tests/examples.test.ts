@@ -259,33 +259,8 @@ test("multi-repo-workspace: registry and actual child repositories resolve cross
     expect(initial.id).toBe(umbrella);
     expect(initial.refStates).toEqual([activeCore, activeApp]);
     expect(cliJson<CheckSpecResult>(root, "spec", "check", "--strict").diagnostics).toEqual([]);
-    const blockedClose = () => {
-      const blocked = invoke(root, "spec", "close", umbrella, "--format=json");
-      expect(blocked.code).toBe(1);
-      expect(blocked.out).toContain("OPEN_CROSS_REPO_REFS");
-      expect(ok(root, "git", "status", "--porcelain")).toBe("");
-    };
-    const close = (repo: string, id: string, ...args: string[]) => {
-      const closed = cliJson<{ trailer: string }>(repo, "spec", "close", id, ...args);
-      expect(closed.trailer).toBe("Vasco-Closed: " + id);
-      ok(repo, "git", "commit", "-m", "Complete compatibility verification", "-m", closed.trailer);
-      expect(ok(repo, "git", "status", "--porcelain")).toBe("");
-      expect(cliJson<{ ok: boolean }>(repo, "spec", "check-diff", "HEAD^..HEAD").ok).toBe(true);
-      return ok(repo, "git", "rev-parse", "HEAD").trim();
-    };
-
-    blockedClose();
-    const coreCommit = close(core, coreId);
-    const closedCore = {
-      ref: "core:" + coreId,
-      state: "closed",
-      closingCommit: coreCommit,
-    } as const;
-    expect(status().refStates).toEqual([closedCore, activeApp]);
-    blockedClose();
 
     const isolated = mkdtempSync(join(tmpdir(), "vasco-example-isolated-"));
-    let appCommit: string;
     try {
       ok(app, "git", "worktree", "add", "-b", "verify-app", isolated);
       const refs = () => cliJson<EvalBundleResult>(isolated, "spec", "status").status[0]?.refStates;
@@ -303,30 +278,30 @@ test("multi-repo-workspace: registry and actual child repositories resolve cross
           .diagnostics,
       ).toEqual([]);
       ok(isolated, "bun", "test", "tests");
-      appCommit = close(isolated, appId, "--workspace", root);
-      // The registered checkout, not the isolated branch, is the observation boundary.
-      expect(status().refStates).toEqual([closedCore, activeApp]);
-      blockedClose();
-      ok(app, "git", "merge", "--ff-only", "verify-app");
     } finally {
       ok(app, "git", "worktree", "remove", "--force", isolated);
       rmSync(isolated, { recursive: true, force: true });
     }
-    expect(status().refStates).toEqual([
-      closedCore,
-      { ref: "app:" + appId, state: "closed", closingCommit: appCommit },
+
+    // Dropping a child proposal marks the umbrella's ref as dropped rather than delivered.
+    const dropped = cliJson<{ trailer: string }>(
+      core,
+      "spec",
+      "drop",
+      coreId,
+      "--reason=superseded",
+    );
+    expect(dropped.trailer).toBe("Vasco-Dropped: " + coreId);
+    ok(core, "git", "commit", "-m", "Drop core proposal", "-m", dropped.trailer);
+    const coreDropCommit = ok(core, "git", "rev-parse", "HEAD").trim();
+    const afterDrop = invoke(root, "spec", "status", "--format=json");
+    expect(afterDrop.code).toBe(1);
+    const afterDropParsed = JSON.parse(afterDrop.out) as EvalBundleResult;
+    expect(afterDropParsed.status[0]?.refStates).toEqual([
+      { ref: "core:" + coreId, state: "dropped", droppingCommit: coreDropCommit },
+      activeApp,
     ]);
-    expect(status().digest).toBe(initial.digest);
-    close(root, umbrella);
-    expect(cliJson<EvalBundleResult>(root, "spec", "status").status).toEqual([]);
-    for (const [repo, id] of [
-      [root, umbrella],
-      [core, coreId],
-      [app, appId],
-    ] as const) {
-      expect(cliJson<CheckSpecResult>(repo, "spec", "check", "--strict").diagnostics).toEqual([]);
-      cliJson(repo, "spec", "history", id);
-    }
+    expect(afterDropParsed.diagnostics.map((d) => d.code)).toContain("DROPPED_SPEC_REF");
   });
 });
 
@@ -435,32 +410,47 @@ test("spec-lifecycle: current draft, legacy alias and inline delta verification"
   });
 });
 
-test("spec-lifecycle closes a manual addition and an ID-based modification across two targets", () => {
+test("spec-lifecycle supports branch-native Living Spec updates with spec diff and drop", () => {
   withExample("spec-lifecycle", (root) => {
     const id = "chg-k9m2p4";
     refreshDraft(root, "specs/changes/chg-k9m2p4-add-retry-budget/spec.ts");
     commit(root);
-    const draft = checkSpecs(root).index.changes[0]!;
-    cliJson(root, "spec", "approve", id, "--digest=" + draft.digest, "--by=Fixture Reviewer");
-    commit(root);
-    const close = ["spec", "close", id, "--apply"];
-    expect(invoke(root, ...close).err).toContain("MISSING_SPEC_TARGET");
+    const base = ok(root, "git", "rev-parse", "HEAD").trim();
     const retry = join(root, "specs/domains/retries.md");
     mkdirSync(dirname(retry), { recursive: true });
-    writeFileSync(retry, "# Retries\n");
-    expect(invoke(root, ...close).err).toContain("AMBIGUOUS_DELTA_TARGET");
     const readme = readFileSync(join(root, "README.md"), "utf8");
     const example = readme.split("```md\n")[1]!.split("```")[0]!;
     writeFileSync(retry, example);
-    const closed = cliJson<{ trailer: string }>(root, ...close);
-    expect(readFileSync(retry, "utf8")).toBe(example);
-    const transport = readFileSync(join(root, "specs/architecture/transport.md"), "utf8");
-    expect(transport).toContain("must never be retried");
-    expect(transport).not.toContain("req-k9m2p4");
-    expect(closed.trailer).toBe("Vasco-Closed: " + id);
+    const transportPath = join(root, "specs/architecture/transport.md");
+    writeFileSync(
+      transportPath,
+      readFileSync(transportPath, "utf8").replace(
+        "A successful response does not require a retry.",
+        "A successful response must never be retried.",
+      ),
+    );
+    const dropped = cliJson<{ trailer: string }>(
+      root,
+      "spec",
+      "drop",
+      id,
+      "--reason=landed-directly",
+    );
+    expect(dropped.trailer).toBe("Vasco-Dropped: " + id);
     ok(root, "git", "add", ".");
-    ok(root, "git", "commit", "-m", "Close retry budget", "-m", closed.trailer);
-    expect(cliJson<{ ok: boolean }>(root, "spec", "check-diff", "HEAD^..HEAD").ok).toBe(true);
+    ok(root, "git", "commit", "-m", "Integrate retry budget directly", "-m", dropped.trailer);
+    const diff = cliJson<{ ok: boolean; summary: { added: number; modified: number } }>(
+      root,
+      "spec",
+      "diff",
+      "--base=" + base,
+    );
+    expect(diff.ok).toBe(true);
+    expect(diff.summary.added).toBe(1);
+    expect(diff.summary.modified).toBe(1);
+    expect(cliJson<CheckSpecResult>(root, "spec", "check", "--base=" + base, "--strict").ok).toBe(
+      true,
+    );
     expect(checkSpecs(root).index.changes.length).toBe(0);
   });
 });

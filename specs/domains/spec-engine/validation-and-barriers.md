@@ -64,7 +64,7 @@ including config independence, output, diagnostics, relocation warnings and exit
 - Verified-by: `test:tests/anchor-check.test.ts::all supported source extensions skip unreadable/non-UTF-8/symlink evidence as advisories, even in strict`
 - Verified-by: `test:tests/spec-core.test.ts::check --fix-anchors repairs only the relocated hint and --strict makes warnings fail`
 - Verified-by: `test:tests/anchor-check.test.ts::all anchor inventory counts occurrences, ignores literals, and fails unresolved rows`
-- Verified-by: `test:tests/anchor-check.test.ts::all anchor inventory includes active packages regardless of approval state and reports parse errors`
+- Verified-by: `test:tests/anchor-check.test.ts::all anchor inventory includes active packages and reports parse errors`
 
 ### req-k4t9kh: Repository and cross-repository references
 
@@ -76,8 +76,8 @@ and its reachable Git history, without fetching or writing peer files.
 
 | Observation | Evidence / validation |
 |---|---|
-| `active` | Active package; use its derived Draft, Approved or Amended state. |
-| `closed` | Unique valid Git closure archive; report its closing commit SHA. |
+| `active` | Active package; reports `changeState: "Draft"`. |
+| `closed` | Unique valid historical `Vasco-Closed:` archive; report its closing commit SHA. |
 | `dropped` | Git `Vasco-Dropped:` trailer in peer history; report its dropping commit SHA; error `DROPPED_SPEC_REF` (never treated as delivered). |
 | `resolved_adr` | Existing ADR by name or prefix; no change lifecycle state. |
 | `missing` | Unregistered prefix or absent ID in an intact local checkout; error `MISSING_SPEC_REF`. |
@@ -102,23 +102,7 @@ and its reachable Git history, without fetching or writing peer files.
 
 - Verified-by: `test:tests/spec-core.test.ts::resolve peer references from workspace and registered child checkouts; warn in standalone repositories`
 - Verified-by: `test:tests/examples.test.ts::multi-repo-workspace: registry and actual child repositories resolve cross-repo refs`
-- Verified-by: `test:tests/spec-core.test.ts::observe child delivery states and guard umbrella closure before integration`
 - Verified-by: `test:tests/spec-core.test.ts::cross-repo dropped child refs are observed as dropped and rejected instead of treated as closed`
-
-### req-xtmt55: Historical Living Spec write barrier
-
-For an explicit `vasco spec check-diff <base>..HEAD` two-dot range, check every non-merge commit and nontrivial dense combined merge resolution
-against protected paths from its own and parent configs.
-
-- **Protected paths:** registered spec paths or default directories when none are registered;
-  exclude the map, active change paths and scaffold placeholders.
-- Require a qualifying structured final-paragraph trailer: `Vasco-Closed:` with verified archive,
-  `Vasco-Sync:` with comma-separated requirement IDs, or `Vasco-Editorial:` with a nonempty reason.
-- Clean merges need no synthetic trailer; prose mentions do not qualify.
-
-- Verified-by: `test:tests/spec-core.test.ts::checks each non-merge commit, parses trailers only, and protects configured transitional paths`
-- Verified-by: `test:tests/spec-core.test.ts::clean merges need no synthetic trailer, nontrivial combined conflict resolution does`
-- Verified-by: `test:tests/spec-core.test.ts::same-file clean merge with independent hunks is not a nontrivial combined resolution`
 
 ### req-tpc1as: Live check and range-native area coverage
 
@@ -126,11 +110,10 @@ Report missing area specs unless a registered file/prefix has an existing Living
 
 - **Coverage trigger:** with opt-in `requireSpec`, two or more touched source paths require coverage.
   Direct Living Spec edits do not trigger `SPEC_AREA_REQUIRES_CHANGE`; editing the map alone is not a contract touch.
-- **Coverage evidence:** satisfy an area via any of:
+- **Coverage evidence:** satisfy an area via either:
   - A normative requirement delta in the area's Living Spec (relative to `HEAD`, or across `merge-base(base, HEAD)` to working tree under `--base`). Cosmetic or anchor-only edits without normative deltas do not satisfy coverage.
   - A matching active `chg-*` package that is itself touched in the current diff/range; untouched stale packages never satisfy coverage.
-  - A verified `Vasco-Closed:` archive in range matching the area or target prefix.
-- **Range-native base checks:** `vasco spec check --base=<ref>` evaluates the net range via `specDiff` without enforcing the legacy per-commit write barrier, preserving full compatibility with Squash & Merge, Rebase, and Merge Commits.
+- **Range-native base checks:** `vasco spec check --base=<ref>` evaluates the net range via `specDiff` with full compatibility for Squash & Merge, Rebase, and Merge Commits (no per-commit trailers or `C^1` checkpoints required).
 - **Root:** live checks enforce spec root presence with `--require-specs` and reject loss of a spec root
   containing files in the Git baseline (explicit base or HEAD).
 - Under `spec check --strict`, non-allowed warnings fail; advisories do not (req-v25mk3).
@@ -138,9 +121,7 @@ Report missing area specs unless a registered file/prefix has an existing Living
 - Verified-by: `test:tests/spec-core.test.ts::missing area spec warnings distinguish typos, existing specs and active planned targets`
 - Verified-by: `test:tests/spec-core.test.ts::required areas warn on uncovered multi-file changes and configured CI targets resolve`
 - Verified-by: `test:tests/unified-check.test.ts::root is optional without baseline files; require-specs checks absence even on an unborn branch`
-- Verified-by: `test:tests/unified-check.test.ts::specs/README.md is neither a protected write-barrier path nor a contract touch`
-- Verified-by: `test:tests/spec-core.test.ts::verified closure archives cover declared areas and target prefixes after package deletion`
-- Verified-by: `test:tests/spec-core.test.ts::missing and invalid closure archives cannot cover required areas`
+- Verified-by: `test:tests/unified-check.test.ts::specs/README.md is neither a protected path nor a contract touch`
 - Verified-by: `test:tests/spec-core.test.ts::direct Living Spec edits and Squash & Merge branches cover required areas without trailers`
 - Verified-by: `test:tests/spec-core.test.ts::untouched stale active changes and cosmetic-only spec edits never satisfy required area coverage`
 - Verified-by: `test:tests/spec-cli.test.ts::spec check warning allowances validate known codes and preserve warning severity`

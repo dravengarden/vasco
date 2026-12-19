@@ -88,18 +88,17 @@ URL (local paths only when enabled by the validator caller) and accept optional
 from SpecConfig.
 
 - Verified-by: `test:tests/dsl.test.ts::validateWorkspaceConfig rejects collision with registered project IDs`
-- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp, receipt and array invariants hold`
+- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp and array invariants hold`
 - Verified-by: `check:verify`
 
 ### req-2750y0: Independent repository spec configuration
 
 SpecConfig version 1 optionally declares public/private visibility, area
-maps, kind registrations and positive integer bloat thresholds. Areas
+maps, kind template registrations and positive integer bloat thresholds. Areas
 declare unique repo-relative source globs and Living Spec paths or
-directory prefixes, plus optional requireSpec. Kinds register Markdown
-templates and optional approval/delta requirements; built-in kinds are
-feature, bug, architecture, ops and other. Area targets and templates must
-not refer to active change or archive paths.
+directory prefixes, plus optional requireSpec. Kinds register inert Markdown
+templates; built-in kinds are feature, bug, architecture, ops and other. Area
+targets and templates must not refer to active change or archive paths.
 
 - Optional `docRules?: { allowHostPaths?: string[] }` in defineSpecConfig accepts only
   a closed inert literal object with an optional unique array of nonempty clean repo-relative
@@ -109,20 +108,18 @@ not refer to active change or archive paths.
   zero-dependency DSL boundary.
 
 - Verified-by: `test:tests/dsl.test.ts::built-ins, custom kinds, frozen factories, and documented contracts`
-- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp, receipt and array invariants hold`
+- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp and array invariants hold`
 - Verified-by: `test:tests/dsl.test.ts::docRules is optional, inert, closed and uses unique clean area globs`
 
-### req-hhgamt: Closed change metadata and receipt shapes
+### req-hhgamt: Closed change metadata shapes
 
 SpecChange version 1 contains an ID matching the package directory, a
 nonblank single-line title, a recognized kind, unique areas, unique Living
 Spec Markdown targets and a valid UTC creation timestamp. Optional unique
 refs identify local or project-qualified changes or ADRs. Do not persist
-derived workflow state. An approval records a full SHA-256 digest, Git
-blob OID, UTC timestamp and nonblank single-line identity; amendments
-record a reason, timestamp and prior digest, only after an approval.
+workflow status or local approval/amendment receipts in `spec.ts`.
 
-- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp, receipt and array invariants hold`
+- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp and array invariants hold`
 - Verified-by: `check:verify`
 
 ### req-p3hewb: Discoverable schema documentation
@@ -178,7 +175,7 @@ suggestions and redact supported credential/token patterns and URL userinfo.
 
 - Verified-by: `test:tests/dsl.test.ts::redacts sensitive fields, URL userinfo, bearer tokens, and control chars in text & JSON`
 - Verified-by: `test:tests/dsl.test.ts::didYouMean suggests unambiguous close matches and skips ties`
-- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp, receipt and array invariants hold`
+- Verified-by: `test:tests/dsl.test.ts::nested objects are closed and path, ID, timestamp and array invariants hold`
 
 ### req-r7c4k2: Inert ratchet manifest and baseline contracts
 

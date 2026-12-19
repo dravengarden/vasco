@@ -5,12 +5,11 @@ import { isAnchorSource, validateAnchors } from "../src/spec/anchors.ts";
 import {
   canonicalRequirementHash,
   canonicalSpecDigest,
-  deriveSpecState,
   normalizeSpecMarkdown,
 } from "../src/spec/digest.ts";
+import { parseHistoricalChangeSpec } from "../src/spec/history.ts";
 import { parseSpecMarkdown, scanMarkdown } from "../src/spec/markdown.ts";
 import type { Anchor } from "../src/spec/model.ts";
-import { parseChangeSpec } from "../src/spec/pure.ts";
 import type { Files } from "./cli-sandbox.ts";
 
 export interface MarkdownCase {
@@ -59,16 +58,14 @@ export function captureMarkdown(input: MarkdownCase): unknown {
 export function captureDigest(input: DigestCase): unknown {
   const { dir, text, meta, metadata } = input;
   const digest = canonicalSpecDigest(text, meta);
-  const parsed = parseChangeSpec(dir, text, metadata);
+  const parsed = parseHistoricalChangeSpec(dir, text, metadata);
   return json({
     normalized: normalizeSpecMarkdown(text),
     digest,
     byteDigest: canonicalSpecDigest(new TextEncoder().encode(text), meta),
     requirementHash: canonicalRequirementHash(text),
     requirementByteHash: canonicalRequirementHash(new TextEncoder().encode(text)),
-    state: deriveSpecState(meta, digest),
     parsedDigest: parsed.change?.digest,
-    parsedState: parsed.change?.state,
     parsedMeta: parsed.change?.meta,
     parsedDeltas: parsed.change?.deltas,
     parsedAnchors: parsed.change?.anchors,

@@ -7,7 +7,6 @@ import process from "node:process";
 import {
   createDiagnostic,
   didYouMean,
-  formatDiagnosticsText,
   hasDiagnosticErrors,
   lintContractJsdoc,
   type Diagnostic,
@@ -917,11 +916,9 @@ type SpecCliResult = (
   | spec.SpecQueryResult
   | spec.EvalBundleResult
   | spec.CheckSpecResult
-  | spec.CloseSpecResult
   | spec.DropSpecResult
   | spec.SpecDiffResult
   | spec.ArchivedChange
-  | spec.CheckDiffResult
   | Awaited<ReturnType<typeof spec.auditSpecs>>
 ) & { readonly advisories?: readonly Advisory[] };
 
@@ -1121,36 +1118,6 @@ function printSpecDiff(result: spec.SpecDiffResult): void {
   }
 }
 
-function closeLocation({ path, line, endLine }: spec.CloseLocation) {
-  return `${path}:${line}-${endLine}`;
-}
-
-function printClosePreview(preview: spec.ClosePreview): void {
-  printSpecFields("Close preview", {
-    id: preview.id,
-    checkpointCommit: preview.checkpointCommit,
-    ok: preview.ok,
-  });
-  printTable(
-    "Mappings",
-    ["reqId", "operation", "source", "destination", "integrated"],
-    preview.mappings.map((row) => [
-      row.reqId,
-      row.operation,
-      closeLocation(row.source),
-      closeLocation(row.destination),
-      String(row.integrated),
-    ]),
-  );
-  for (const file of preview.files)
-    process.stdout.write(`\n${file.action} ${file.path}\n${file.diff}`);
-  for (const key of ["preExisting", "resulting", "blockers"] as const) {
-    const findings = preview[key];
-    process.stdout.write(`\n${key} (${findings.length})\n`);
-    if (findings.length) process.stdout.write(formatDiagnosticsText(findings) + "\n");
-  }
-}
-
 async function handleSpec({
   root: explicitRoot,
   command,
@@ -1198,8 +1165,6 @@ async function handleSpec({
       : strings.format === "markdown"
         ? "markdown"
         : "table";
-  if (booleans["dry-run"] && parsed.explicitBooleans.has("apply") && !booleans.apply)
-    return invalid("--dry-run cannot be combined with an explicitly disabled --apply.");
   const selectChange = sub === "status" && positionals.length === 1;
   const project = selectChange || booleans.summary || booleans["diagnostics-only"];
   if (project && (format !== "json" || booleans["include-text"]))
@@ -1257,8 +1222,6 @@ async function handleSpec({
           }),
           printSpecChange,
         );
-      case "delta-init":
-        return output(await spec.deltaInit(root, id, positionals.slice(1)), printSpecChange);
       case "index":
         return output(spec.indexSpecs(root), printSpecIndex);
       case "context":
@@ -1295,40 +1258,6 @@ async function handleSpec({
               ]);
             return { status: matches, diagnostics };
           },
-        );
-      case "approve":
-        return output(
-          await spec.approveSpec(root, id, {
-            digest: strings.digest ?? "",
-            ...(strings.by === undefined ? {} : { by: strings.by }),
-          }),
-          printSpecChange,
-        );
-      case "amend":
-        return output(spec.amendSpec(root, id, { reason: strings.reason ?? "" }), printSpecChange);
-      case "close":
-        if (booleans["dry-run"]) {
-          const preview = await spec.previewClose(root, id, {
-            ...base,
-            allowOpenRefs: booleans["allow-open-refs"] === true,
-          });
-          if (format === "json") printJson(preview);
-          else printClosePreview(preview);
-          return preview.ok ? 0 : 1;
-        }
-        return output(
-          await spec.closeSpec(root, id, {
-            ...base,
-            apply: booleans.apply === true,
-            allowOpenRefs: booleans["allow-open-refs"] === true,
-          }),
-          (result) =>
-            printSpecFields("Closed change", {
-              id: result.id,
-              checkpointCommit: result.checkpointCommit,
-              appliedPaths: result.appliedPaths.join(", "),
-              trailer: result.trailer,
-            }),
         );
       case "drop":
         return output(
@@ -1386,14 +1315,6 @@ async function handleSpec({
             diagnostics,
             anchorFixes,
             fixedAnchors,
-          }),
-        );
-      case "check-diff":
-        return output(await spec.checkDiff(root, id), (result) =>
-          printSpecFields("spec check-diff", {
-            ok: result.ok,
-            checkedCommits: result.checkedCommits.length,
-            ...specDiagnosticCounts(result.diagnostics),
           }),
         );
       case "audit": {
@@ -1497,19 +1418,14 @@ const COMMAND_HANDLERS = {
   "worktree gc": handleWorktreeGc,
   "spec init": handleSpec,
   "spec new": handleSpec,
-  "spec delta-init": handleSpec,
   "spec index": handleSpec,
   "spec context": handleSpec,
   "spec query": handleSpec,
   "spec status": handleSpec,
-  "spec approve": handleSpec,
-  "spec amend": handleSpec,
-  "spec close": handleSpec,
   "spec drop": handleSpec,
   "spec diff": handleSpec,
   "spec history": handleSpec,
   "spec check": handleSpec,
-  "spec check-diff": handleSpec,
   "spec eval-bundle": handleSpec,
   "spec audit": handleSpec,
   "spec check-anchors": runCheckAnchors,

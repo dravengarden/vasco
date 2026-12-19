@@ -34,7 +34,6 @@ function report(result: DocWriteResult, json: boolean): number {
         result.skipped.map((item) => [item.file, item.code, item.message]),
       );
     }
-    if (result.trailerHint !== undefined) process.stdout.write(result.trailerHint + "\n");
   }
   return result.ok ? 0 : 1;
 }
@@ -223,8 +222,6 @@ function reportMove(result: DocMoveResult, json: boolean): number {
           mention.line === undefined ? "-" : String(mention.line),
         ]),
       );
-    if (result.editorialTrailerHint !== null)
-      process.stdout.write(result.editorialTrailerHint + "\n");
     if (result.conflicts.length > 0) printDiagnostics(result.conflicts, "table");
   }
   return result.ok ? 0 : 1;

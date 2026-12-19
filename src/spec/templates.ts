@@ -21,7 +21,6 @@ Replace these examples with your own IDs and baselines:
 ### REMOVED req-a1b2c3 @ sha256:0123456789ab: <title>
 
 Choose one anchor form per Verified-by bullet.
-Use vasco spec delta-init for committed baseline hashes.
 -->
 `;
 
@@ -130,7 +129,8 @@ Current system truth, organized by module:
 <!-- vasco:auto-index:start -->
 <!-- vasco:auto-index:end -->
 
-Closed changes are archived in Git history via Vasco-Closed trailers, not in an archive folder.
+Edit Living Specs directly on your branch and review net requirement deltas with \`vasco spec diff --base=<ref>\`.
+Abandon unused proposals under \`specs/changes/\` with \`vasco spec drop <chg-id>\`; read legacy closed archives with \`vasco spec history <chg-id>\`.
 
 Vasco parses \`"vasco/dsl"\` imports statically; no runtime package is needed.
 For whole-repo \`tsc\` or \`tsgo\` runs, exclude \`specs/\` or map \`"vasco/dsl"\` to a local DSL module.

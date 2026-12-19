@@ -13,7 +13,6 @@ type ObjectValue = Record<string, unknown>;
 const CHANGE_ID = /^chg-[0-9a-hjkmnp-tv-z]{6}$/;
 const REQUIREMENT_ID = /^req-[0-9a-hjkmnp-tv-z]{6}$/;
 const DIGEST = /^sha256:[0-9a-f]{64}$/;
-const BLOB = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const HASH = /^[0-9a-f]{12}$/;
 
 function stringField(value: ObjectValue, key: string, pattern?: RegExp): string {
@@ -106,9 +105,6 @@ function configWire(value: unknown): void {
     for (const entry of Object.values(record(config.kinds))) {
       const kind = record(entry);
       stringField(kind, "template");
-      for (const key of ["requireApproval", "requireLivingSpecDelta"]) {
-        if (Object.hasOwn(kind, key)) booleanField(kind, key);
-      }
     }
   }
   if (Object.hasOwn(config, "bloatLimits")) {
@@ -166,21 +162,8 @@ function metaWire(value: unknown): void {
   strings(meta, "targets");
   timestamp(meta, "created");
   if (Object.hasOwn(meta, "refs")) strings(meta, "refs");
-  if (Object.hasOwn(meta, "approved")) {
-    const approved = record(meta.approved);
-    stringField(approved, "digest", DIGEST);
-    stringField(approved, "blob", BLOB);
-    timestamp(approved, "at");
-    stringField(approved, "by");
-  }
-  if (Object.hasOwn(meta, "amendments")) {
-    for (const entry of arrayField(meta, "amendments")) {
-      const amendment = record(entry);
-      stringField(amendment, "reason");
-      timestamp(amendment, "at");
-      stringField(amendment, "priorDigest", DIGEST);
-    }
-  }
+  expect(Object.hasOwn(meta, "approved")).toBe(false);
+  expect(Object.hasOwn(meta, "amendments")).toBe(false);
 }
 
 function changeWire(value: unknown, full: boolean): void {
@@ -190,7 +173,7 @@ function changeWire(value: unknown, full: boolean): void {
   stringField(change, "metadataPath");
   metaWire(change.meta);
   stringField(change, "digest", DIGEST);
-  oneOf(change, "state", ["Draft", "Approved", "Amended"]);
+  oneOf(change, "state", ["Draft"]);
   stringField(change, "helperImport");
   stringField(change, "exportName");
   sourceField(change, "text", full);
@@ -216,7 +199,7 @@ function statusWire(value: unknown): ObjectValue {
   strings(status, "targets");
   stringField(status, "dir");
   stringField(status, "path");
-  oneOf(status, "state", ["Draft", "Approved", "Amended"]);
+  oneOf(status, "state", ["Draft"]);
   stringField(status, "digest", DIGEST);
   booleanField(status, "touched");
   // The consumer's input has no blobOids map.
@@ -231,7 +214,7 @@ function populatedIndex(index: ObjectValue): void {
     "chg-234567",
     "chg-345678",
   ]);
-  expect(changes.map((change) => change.state)).toEqual(["Draft", "Approved", "Amended"]);
+  expect(changes.map((change) => change.state)).toEqual(["Draft", "Draft", "Draft"]);
   const living = arrayField(index, "livingSpecs").map(record);
   expect(living.length).toBe(3);
   for (const spec of living) expect(arrayField(spec, "requirements").length).toBeGreaterThan(0);

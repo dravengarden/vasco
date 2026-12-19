@@ -469,7 +469,7 @@ describe("static SDD contracts (separate from WorkspaceConfig)", () => {
     areas: {
       ui: { paths: ["src/ui/**"], specs: ["specs/ui/", "docs/requirements.md"], requireSpec: true },
     },
-    kinds: { experiment: { template: "docs/experiment.md", requireApproval: false } },
+    kinds: { experiment: { template: "docs/experiment.md" } },
     bloatLimits: { maxLines: 300, maxReqs: 25 },
   } as const;
 
@@ -501,7 +501,7 @@ describe("static SDD contracts (separate from WorkspaceConfig)", () => {
     ).toEqual([]);
   });
 
-  test("nested objects are closed and path, ID, timestamp, receipt and array invariants hold", () => {
+  test("nested objects are closed and path, ID, timestamp and array invariants hold", () => {
     const bad = validateSpecConfig(
       {
         version: 2,
@@ -542,8 +542,8 @@ describe("static SDD contracts (separate from WorkspaceConfig)", () => {
         targets: ["../outside.md", "specs/a.md", "specs/a.md"],
         refs: ["columbus:chg-invalid!", "invalid"],
         status: "Approved",
-        approved: { digest: "sha256:1234", blob: "x", at: "yesterday", by: "", extra: 1 },
-        amendments: [{ reason: "", at: "", priorDigest: "foo", status: "Approved" }],
+        approved: { digest: "sha256:1234", blob: "x", at: "yesterday", by: "" },
+        amendments: [{ reason: "x", at: meta.created, priorDigest: "sha256:" + "a".repeat(64) }],
       },
       changeFile,
       meta.id,
@@ -558,35 +558,14 @@ describe("static SDD contracts (separate from WorkspaceConfig)", () => {
       "refs[0]",
       "refs[1]",
       "status",
-      "approved.digest",
-      "approved.blob",
-      "approved.at",
-      "approved.by",
-      "approved.extra",
-      "amendments[0].reason",
-      "amendments[0].at",
-      "amendments[0].priorDigest",
-      "amendments[0].status",
+      "approved",
+      "amendments",
     ]) {
       expect(errors.some((d) => d.field === field)).toBe(true);
     }
     expect(
       validateSpecChange(meta, changeFile, "chg-123456").some((d) => d.code === "SPEC_ID_MISMATCH"),
     ).toBe(true);
-    expect(
-      validateSpecChange(
-        {
-          ...meta,
-          approved: {
-            digest: "sha256:" + "a".repeat(64),
-            blob: "b".repeat(64),
-            at: meta.created,
-            by: "Reviewer",
-          },
-        },
-        changeFile,
-      ),
-    ).toEqual([]);
     expect(
       validateWorkspaceConfig(
         { version: 1, name: "columbus", runtimes: ["codex"], spec: { version: 1 } },

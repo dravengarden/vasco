@@ -530,28 +530,19 @@ test("all anchor inventory counts occurrences, ignores literals, and fails unres
   });
 });
 
-test("all anchor inventory includes active packages regardless of approval state and reports parse errors", () => {
+test("all anchor inventory includes active packages and reports parse errors", () => {
   withSandbox({ setup: "repo" }, (sandbox) => {
-    const draft = invoke(sandbox, "spec", "new", "draft", "--kind=other", "--json");
-    expect(draft.code).toBe(0);
-    const approved = invoke(sandbox, "spec", "new", "approved", "--kind=other", "--json");
-    expect(approved.code).toBe(0);
-    const amended = invoke(sandbox, "spec", "new", "amended", "--kind=other", "--json");
-    expect(amended.code).toBe(0);
-    const changes = [draft, approved, amended].map((result) => JSON.parse(result.stdout));
+    const first = invoke(sandbox, "spec", "new", "first", "--kind=other", "--json");
+    expect(first.code).toBe(0);
+    const second = invoke(sandbox, "spec", "new", "second", "--kind=other", "--json");
+    expect(second.code).toBe(0);
+    const third = invoke(sandbox, "spec", "new", "third", "--kind=other", "--json");
+    expect(third.code).toBe(0);
+    const changes = [first, second, third].map((result) => JSON.parse(result.stdout));
     for (const change of changes)
       sandbox.write({
         [change.markdownPath]: "# Change\n\n## Verification\n- Verified-by: manual:review\n",
       });
-    const status = JSON.parse(invoke(sandbox, "spec", "status", "--json").stdout).status;
-    for (const change of changes.slice(1)) {
-      const digest = status.find((row: { id: string }) => row.id === change.meta.id).digest;
-      expect(
-        invoke(sandbox, "spec", "approve", change.meta.id, "--digest=" + digest, "--by=reviewer")
-          .code,
-      ).toBe(0);
-    }
-    expect(invoke(sandbox, "spec", "amend", changes[2].meta.id, "--reason=fixture").code).toBe(0);
     const result = invoke(sandbox, "spec", "check-anchors", "--all", "--format=json");
     expect(result.code).toBe(0);
     expect(JSON.parse(result.stdout).summary).toEqual({ total: 3, passed: 3, failed: 0 });

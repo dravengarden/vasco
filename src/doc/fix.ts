@@ -34,7 +34,6 @@ export interface DocWriteResult {
   /** Planned edits for dry runs, successfully applied edits otherwise. */
   readonly edits: readonly DocWriteSummary[];
   readonly skipped: readonly Diagnostic[];
-  readonly trailerHint?: string;
 }
 
 export interface FixOptions {
@@ -43,9 +42,6 @@ export interface FixOptions {
   readonly paths?: readonly string[];
   readonly dryRun?: boolean;
 }
-
-const EDITORIAL_HINT =
-  "Vasco-Editorial: Normalize Living Spec whitespace without changing requirements";
 
 function skipped(file: string, error: unknown, failedWrite = false): Diagnostic {
   return createDiagnostic({
@@ -183,6 +179,5 @@ export async function fixDocuments(
     dryRun: options.dryRun === true,
     edits,
     skipped: sortDiagnostics(skippedFiles),
-    ...(edits.some((edit) => guard.isProtected(edit.path)) ? { trailerHint: EDITORIAL_HINT } : {}),
   };
 }

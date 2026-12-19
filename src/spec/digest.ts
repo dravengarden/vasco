@@ -1,7 +1,6 @@
 // Single canonicalizer for both the pure evaluator and Git-backed lifecycle.
 import { createHash } from "node:crypto";
 import type { SpecChange } from "../dsl/spec-contracts.ts";
-import type { DerivedState } from "./model.ts";
 
 /** Strict UTF-8 decode without losing the original byte-order mark. */
 export function decodeSpecText(bytes: string | Uint8Array): string {
@@ -49,17 +48,4 @@ export function canonicalSpecDigest(
 /** Prefix stored in MODIFIED/REMOVED headings, calculated over the full requirement block. */
 export function canonicalRequirementHash(reqMarkdown: string | Uint8Array): string {
   return createHash("sha256").update(normalizeSpecMarkdown(reqMarkdown)).digest("hex").slice(0, 12);
-}
-
-/**
- * Amendment intent after the approval supersedes it even if the text has not yet
- * changed (or is later restored). A fresh approval must be newer than the log.
- */
-export function deriveSpecState(meta: SpecChange, digest: string): DerivedState {
-  if (meta.approved === undefined) return "Draft";
-  if (meta.approved.digest !== digest) return "Amended";
-  const approvedAt = Date.parse(meta.approved.at);
-  if (meta.amendments?.some((entry) => Date.parse(entry.at) >= approvedAt) === true)
-    return "Amended";
-  return "Approved";
 }

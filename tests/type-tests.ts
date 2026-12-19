@@ -83,7 +83,7 @@ export const validSpecConfig = defineSpecConfig({
   version: 1,
   visibility: "private",
   areas: { ui: { paths: ["web/**"], specs: ["specs/ui/"], requireSpec: true } },
-  kinds: { experiment: { template: "docs/experiment.md", requireApproval: false } },
+  kinds: { experiment: { template: "docs/experiment.md" } },
   bloatLimits: { maxLines: 300, maxReqs: 25 },
 });
 
@@ -115,7 +115,7 @@ export const invalidSpecKind = defineSpecConfig({
   version: 1,
   kinds: {
     // @ts-expect-error custom kinds need a template
-    experiment: { requireApproval: false },
+    experiment: {},
   },
 });
 export const invalidSpecLimit = defineSpecConfig({
@@ -125,17 +125,17 @@ export const invalidSpecLimit = defineSpecConfig({
 });
 export const invalidSpecState = defineSpecChange({
   ...validSpecChange,
-  // @ts-expect-error state is derived, never persisted
+  // @ts-expect-error workflow status is never persisted
   status: "Approved",
 });
 export const invalidSpecReceipt = defineSpecChange({
   ...validSpecChange,
-  // @ts-expect-error approval receipt needs a blob and human identity
+  // @ts-expect-error approval receipts are retired from SpecChange
   approved: { digest: "sha256:...", at: "2026-12-09T03:00:00Z" },
 });
 export const invalidSpecAmendment = defineSpecChange({
   ...validSpecChange,
-  // @ts-expect-error amendments must log the prior digest
+  // @ts-expect-error amendments are retired from SpecChange
   amendments: [{ reason: "Clarify", at: "2026-12-09T04:00:00Z" }],
 });
 export const invalidWorkspaceSpecField = defineWorkspace({

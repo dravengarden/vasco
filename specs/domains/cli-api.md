@@ -34,7 +34,7 @@ leaf uses the standard parser except the hook command, which reads its
 runtime envelope and keeps its own argument handling.
 
 - **Spec lookup scope:** declare `--workspace <dir>` only on `spec status`,
-  `spec check`, `spec close` and unified `check`. Accept separated and equals
+  `spec check` and unified `check`. Accept separated and equals
   forms; resolve relative paths from invocation cwd. Explicit selection takes
   precedence over implicit discovery.
 - Require an intact Git workspace root with a valid inert `vasco.config.ts`
@@ -43,12 +43,13 @@ runtime envelope and keeps its own argument handling.
   even when no refs are present or unified check excludes spec checks.
 - `--root` still selects the operation's owning Git repository. Workspace
   selection is read-only reference context, never a change of write target,
-  registration, checkout, fetch or configuration execution. Anchor repair and
-  close may write only in the selected owning repo.
-- Declare `--allow-open-refs` as a boolean on `spec close` only. Register
-  `spec drop <chg-id> [--reason=<why>]` with standard spec JSON/table output
-  flags, and `spec diff --base=<ref>` in registry-derived help and schema with
-  `--json` and `--format=json|table|markdown` output choices.
+  registration, checkout, fetch or configuration execution. Anchor repair
+  may write only in the selected owning repo.
+- Register `spec drop <chg-id> [--reason=<why>]` with standard spec JSON/table
+  output flags, and `spec diff --base=<ref>` in registry-derived help and
+  schema with `--json` and `--format=json|table|markdown` output choices.
+  Retire `spec approve`, `spec amend`, `spec close`, `spec delta-init`, and
+  `spec check-diff`.
 
 - Verified-by: `test:tests/cli-registry.test.ts::registry argument shapes drive existing arity checks, including optional and variadic args`
 - Verified-by: `test:tests/cli-registry.test.ts::dispatch parses each declared flag and default through the same registry`
@@ -162,8 +163,7 @@ outside Git and does not require a workspace.
   `spec status` and `spec check` in both JSON source modes. Human status
   appends a compact ref table keyed by owning change ID, only when needed.
 - Preserve the existing `digest` field, top-level response keys and local-only
-  rows. Successful mutating `spec close` retains exactly id, trailer, checkpointCommit
-  and appliedPaths; failures use existing structured diagnostic arrays.
+  rows. Failures use existing structured diagnostic arrays.
 
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI defaults to metadata-only JSON, supports full source on demand and renders compact tables`
 - Verified-by: `test:tests/spec-cli.test.ts::spec CLI help, pure bundle and argument diagnostics outside Git`
