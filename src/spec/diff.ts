@@ -436,3 +436,83 @@ export async function specDiff(root: string, options: SpecDiffOptions): Promise<
     diagnostics,
   });
 }
+
+export const SPEC_DIFF_MARKDOWN_MARKER = "<!-- vasco:spec-diff -->";
+
+function escapeMarkdownCell(value: string): string {
+  return value
+    .replaceAll("\\", "\\\\")
+    .replaceAll("|", "\\|")
+    .replaceAll("\r\n", " ")
+    .replaceAll("\n", " ")
+    .replaceAll("\r", " ")
+    .trim();
+}
+
+function shortRef(ref: string | null): string {
+  if (!ref) return "(unborn)";
+  return /^[0-9a-f]{40}$/i.test(ref) ? ref.slice(0, 12) : ref;
+}
+
+/** Deterministic PR/MR-ready Markdown summary for `vasco spec diff --format=markdown`. */
+export function formatSpecDiffMarkdown(result: SpecDiffResult): string {
+  const lines: string[] = [
+    SPEC_DIFF_MARKDOWN_MARKER,
+    "## Vasco Spec Diff",
+    "",
+    `- **Status:** ${result.ok ? "ok" : "error"}`,
+    `- **Range:** \`${shortRef(result.mergeBase)}..${shortRef(result.head)}\` (base: \`${shortRef(result.base)}\`)`,
+    `- **Contract digest:** \`${result.contractDigest}\``,
+    `- **Summary:** +${result.summary.added} added, ~${result.summary.modified} modified, -${result.summary.removed} removed, ${result.summary.anchorOnly} anchor-only, ${result.summary.moved} moved, **${result.summary.reviewFlags} review flag${result.summary.reviewFlags === 1 ? "" : "s"}**`,
+  ];
+
+  if (result.reviewFlags.length > 0) {
+    lines.push(
+      "",
+      "### Review Flags",
+      "",
+      "| Code | Target | Message |",
+      "|---|---|---|",
+      ...result.reviewFlags.map((flag) => {
+        const target = flag.reqId ? `\`${flag.reqId}\` (\`${flag.path}\`)` : `\`${flag.path}\``;
+        return `| \`${flag.code}\` | ${escapeMarkdownCell(target)} | ${escapeMarkdownCell(flag.message)} |`;
+      }),
+    );
+  }
+
+  if (result.changes.length > 0) {
+    lines.push(
+      "",
+      "### Requirement Changes",
+      "",
+      "| Operation | Req ID | Path | Kind | Anchors | Title |",
+      "|---|---|---|---|---|---|",
+      ...result.changes.map((entry) => {
+        const pathLabel = entry.previousPath
+          ? `\`${entry.previousPath}\` -> \`${entry.path}\``
+          : `\`${entry.path}\``;
+        const kind = entry.normativeChanged ? "normative" : entry.moved ? "moved" : "anchor-only";
+        const anchors = `+${entry.anchors.added.length}/-${entry.anchors.removed.length}${entry.anchors.downgraded ? " (downgraded)" : ""}`;
+        return `| \`${entry.operation}\` | \`${entry.reqId}\` | ${escapeMarkdownCell(pathLabel)} | ${kind} | \`${anchors}\` | ${escapeMarkdownCell(entry.title)} |`;
+      }),
+    );
+  } else if (result.reviewFlags.length === 0 && result.diagnostics.length === 0) {
+    lines.push("", "No Living Spec requirement changes or co-mutation review flags in this range.");
+  }
+
+  if (result.diagnostics.length > 0) {
+    lines.push(
+      "",
+      "### Diagnostics",
+      "",
+      "| Severity | Code | File | Message |",
+      "|---|---|---|---|",
+      ...result.diagnostics.map(
+        (diag) =>
+          `| ${diag.severity ?? "error"} | \`${diag.code}\` | \`${escapeMarkdownCell(diag.file)}\` | ${escapeMarkdownCell(diag.message)} |`,
+      ),
+    );
+  }
+
+  return `${lines.join("\n")}\n`;
+}

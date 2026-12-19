@@ -91,7 +91,7 @@ Vasco treats **Nix** as a first-class foundation:
 
 - **Reproducible by default**: pinned Flake outputs (`packages.default`, `devShells.default`, `packages.bun`) ensure every developer machine, CI runner, and headless agent host runs the exact same toolchain with zero drift.
 - **Hardened wrapper**: the Nix package isolates startup from untrusted repo `.env`, `bunfig.toml`, and `BUN_OPTIONS`.
-- **Standalone binary when Nix isn't present**: `nix build github:dravengarden/vasco#standalone` produces an offline `x86_64-linux` glibc executable with zero `/nix/store/` links for minimal Linux servers.
+- **Standalone binaries when Nix isn't present**: tagged releases publish prebuilt Linux (`x86_64`, `arm64`) and macOS (`arm64`, `x86_64`) standalone binaries with `SHA256SUMS.txt`, alongside drop-in GitHub Actions and GitLab CI templates (`examples/ci-templates/`) so teams can run `vasco spec check --base=...` and automated PR/MR `vasco spec diff --format=markdown` comments without installing Nix or Vasco locally. See [`docs/ci-integration.md`](docs/ci-integration.md).
 
 ### 5. Plugins & composable ecosystem
 Vasco stays intentionally slim so it fits naturally inside larger engineering stacks:

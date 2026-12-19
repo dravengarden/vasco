@@ -127,70 +127,148 @@
             description = "Vasco multi-repo workspace CLI & zero-dependency TS DSL";
           };
         };
-        vascoStandalone = pkgs.stdenv.mkDerivation {
-          pname = "vasco-standalone";
-          inherit version;
-          src = vascoSrc;
+        mkStandalone =
+          {
+            targetName,
+            bunTarget,
+            zip,
+            zipDir,
+            hostSystem,
+            checkScript,
+          }:
+          pkgs.stdenvNoCC.mkDerivation {
+            pname = "vasco-standalone-${targetName}";
+            inherit version;
+            src = vascoSrc;
 
-          nativeBuildInputs = [
-            bun
-            pkgs.unzip
-          ];
+            nativeBuildInputs = [
+              bun
+              pkgs.unzip
+            ];
 
-          dontPatchELF = true;
-          dontStrip = true;
+            dontPatchELF = true;
+            dontStrip = true;
+            dontFixup = true;
 
-          buildPhase = ''
-            runHook preBuild
-            export HOME="$TMPDIR"
-            unzip -q ${bunOverlay.unpatchedLinuxX64BaselineZip} -d "$TMPDIR/unpatched"
-            bun build ./src/main.ts \
-              --compile \
-              --target=bun-linux-x64-baseline \
-              --compile-executable-path="$TMPDIR/unpatched/bun-linux-x64-baseline/bun" \
-              --no-compile-autoload-dotenv \
-              --no-compile-autoload-bunfig \
-              --outfile=./vasco-standalone \
-              --define 'VASCO_BUILD_VERSION=${builtins.toJSON version}' \
-              --define 'VASCO_BUILD_REVISION=${builtins.toJSON revision}'
-            runHook postBuild
-          '';
+            buildPhase = ''
+              runHook preBuild
+              export HOME="$TMPDIR"
+              unzip -q ${zip} -d "$TMPDIR/unpatched"
+              bun build ./src/main.ts \
+                --compile \
+                --target=${bunTarget} \
+                --compile-executable-path="$TMPDIR/unpatched/${zipDir}/bun" \
+                --no-compile-autoload-dotenv \
+                --no-compile-autoload-bunfig \
+                --outfile=./vasco-standalone \
+                --define 'VASCO_BUILD_VERSION=${builtins.toJSON version}' \
+                --define 'VASCO_BUILD_REVISION=${builtins.toJSON revision}'
+              runHook postBuild
+            '';
 
-          installPhase = ''
-            runHook preInstall
-            mkdir -p "$out/bin"
-            cp ./vasco-standalone "$out/bin/vasco"
-            chmod 0755 "$out/bin/vasco"
-            runHook postInstall
-          '';
+            installPhase = ''
+              runHook preInstall
+              mkdir -p "$out/bin"
+              cp ./vasco-standalone "$out/bin/vasco"
+              chmod 0755 "$out/bin/vasco"
+              runHook postInstall
+            '';
 
-          doInstallCheck = true;
-          nativeInstallCheckInputs = [ pkgs.jq ];
-          installCheckPhase = ''
-            runHook preInstallCheck
-            # Run the portable ELF in the sandbox without changing its interpreter.
-            ${pkgs.stdenv.cc.bintools.dynamicLinker} "$out/bin/vasco" version --format=json | jq -e '
-              ${discoveryCheck} and
-              (.features | index("examples") == null) and
-              (has("paths") | not)
-            ' >/dev/null
+            doInstallCheck = true;
+            nativeInstallCheckInputs = [
+              pkgs.jq
+              pkgs.python3
+            ];
+            installCheckPhase = ''
+              runHook preInstallCheck
+              ${pkgs.lib.optionalString (system == hostSystem && pkgs.stdenv.hostPlatform.isLinux) ''
+                # Run the portable ELF in the sandbox without changing its interpreter.
+                ${pkgs.stdenv.cc.bintools.dynamicLinker} "$out/bin/vasco" version --format=json | jq -e '
+                  ${discoveryCheck} and
+                  (.features | index("examples") == null) and
+                  (has("paths") | not)
+                ' >/dev/null
+              ''}
+              ${pkgs.lib.optionalString (system == hostSystem && pkgs.stdenv.hostPlatform.isDarwin) ''
+                "$out/bin/vasco" version --format=json | jq -e '
+                  ${discoveryCheck} and
+                  (.features | index("examples") == null) and
+                  (has("paths") | not)
+                ' >/dev/null
+              ''}
+              ${checkScript}
+              if [ "$(ls "$out/bin")" != vasco ]; then
+                echo "ERROR: package must install only the vasco executable" >&2
+                exit 1
+              fi
+              runHook postInstallCheck
+            '';
+
+            meta = {
+              mainProgram = "vasco";
+              description = "Standalone compiled Vasco executable for ${targetName} (Bun ${bunOverlay.version})";
+            };
+          };
+
+        vascoStandaloneLinuxX64 = mkStandalone {
+          targetName = "linux-x64";
+          inherit (bunOverlay.unpatchedStandaloneZips.linux-x64) bunTarget zip zipDir;
+          hostSystem = "x86_64-linux";
+          checkScript = ''
+            ${pkgs.binutils}/bin/readelf -h "$out/bin/vasco" | grep -F 'Advanced Micro Devices X86-64' >/dev/null
             ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/lib64/ld-linux-x86-64.so.2' >/dev/null
             if ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/nix/store/' >/dev/null; then
               echo "ERROR: standalone ELF references /nix/store interpreter" >&2
               exit 1
             fi
-            if [ "$(ls "$out/bin")" != vasco ]; then
-              echo "ERROR: package must install only the vasco executable" >&2
+          '';
+        };
+
+        vascoStandaloneLinuxArm64 = mkStandalone {
+          targetName = "linux-arm64";
+          inherit (bunOverlay.unpatchedStandaloneZips.linux-arm64) bunTarget zip zipDir;
+          hostSystem = "aarch64-linux";
+          checkScript = ''
+            ${pkgs.binutils}/bin/readelf -h "$out/bin/vasco" | grep -F 'AArch64' >/dev/null
+            ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/lib/ld-linux-aarch64.so.1' >/dev/null
+            if ${pkgs.binutils}/bin/readelf -l "$out/bin/vasco" | grep -F '/nix/store/' >/dev/null; then
+              echo "ERROR: standalone ELF references /nix/store interpreter" >&2
               exit 1
             fi
-            runHook postInstallCheck
           '';
-
-          meta = {
-            mainProgram = "vasco";
-            description = "Standalone compiled Vasco ELF (Bun 1.4.5)";
-          };
         };
+
+        vascoStandaloneDarwinArm64 = mkStandalone {
+          targetName = "darwin-arm64";
+          inherit (bunOverlay.unpatchedStandaloneZips.darwin-arm64) bunTarget zip zipDir;
+          hostSystem = "aarch64-darwin";
+          checkScript = ''
+            python3 - "$out/bin/vasco" <<'PY'
+            import struct, sys
+            data = open(sys.argv[1], "rb").read(16)
+            magic, cputype = struct.unpack("<II", data[:8])
+            assert magic == 0xFEEDFACF, f"expected 64-bit Mach-O magic, got {hex(magic)}"
+            assert cputype == 0x0100000C, f"expected ARM64 Mach-O cputype, got {hex(cputype)}"
+            PY
+          '';
+        };
+
+        vascoStandaloneDarwinX64 = mkStandalone {
+          targetName = "darwin-x64";
+          inherit (bunOverlay.unpatchedStandaloneZips.darwin-x64) bunTarget zip zipDir;
+          hostSystem = "x86_64-darwin";
+          checkScript = ''
+            python3 - "$out/bin/vasco" <<'PY'
+            import struct, sys
+            data = open(sys.argv[1], "rb").read(16)
+            magic, cputype = struct.unpack("<II", data[:8])
+            assert magic == 0xFEEDFACF, f"expected 64-bit Mach-O magic, got {hex(magic)}"
+            assert cputype == 0x01000007, f"expected X86_64 Mach-O cputype, got {hex(cputype)}"
+            PY
+          '';
+        };
+
+        vascoStandalone = vascoStandaloneLinuxX64;
 
         exampleTsShell = import ./examples/single-repo-ts/nix/shell.nix { inherit pkgs; };
         exampleRustShell = import ./examples/single-repo-rust/nix/shell.nix { inherit pkgs; };
@@ -199,6 +277,10 @@
         packages.default = vascoWrapped;
         packages.vasco = vascoWrapped;
         packages.standalone = vascoStandalone;
+        packages.standalone-linux-x64 = vascoStandaloneLinuxX64;
+        packages.standalone-linux-arm64 = vascoStandaloneLinuxArm64;
+        packages.standalone-darwin-arm64 = vascoStandaloneDarwinArm64;
+        packages.standalone-darwin-x64 = vascoStandaloneDarwinX64;
         packages.bun = bun;
 
         checks.example-single-repo-rust =

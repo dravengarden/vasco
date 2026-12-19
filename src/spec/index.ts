@@ -59,7 +59,9 @@ export {
   type ArchivedChange,
 } from "./write-barrier.ts";
 export {
+  SPEC_DIFF_MARKDOWN_MARKER,
   diffSpecs,
+  formatSpecDiffMarkdown,
   specDiff,
   type SpecDiffOperation,
   type SpecDiffReviewFlagCode,

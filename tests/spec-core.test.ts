@@ -32,11 +32,13 @@ import {
   auditSpecs,
   canonicalRequirementHash,
   canonicalSpecDigest,
+  SPEC_DIFF_MARKDOWN_MARKER,
   checkDiff,
   checkSpecs,
   closeSpec,
   diffSpecs,
   dropSpec,
+  formatSpecDiffMarkdown,
   previewClose,
   computeDigest,
   context,
@@ -2893,4 +2895,70 @@ test("close --apply drops separating blank lines when removing trailing or middl
     expect(normalizeSpecMarkdown(after)).toBe(after);
     expect(preview.files.find((file) => file.path === TARGET)?.diff).not.toBe(undefined);
   });
+});
+
+test("formatSpecDiffMarkdown renders idempotent PR/MR summary with escaped cells and empty state", () => {
+  const empty = diffSpecs({
+    base: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    mergeBase: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    head: "cccccccccccccccccccccccccccccccccccccccc",
+    baseSpecs: [],
+    currentSpecs: [],
+    touchedFiles: [],
+  });
+  const emptyMd = formatSpecDiffMarkdown(empty);
+  expect(emptyMd.startsWith(`${SPEC_DIFF_MARKDOWN_MARKER}\n## Vasco Spec Diff\n`)).toBe(true);
+  expect(emptyMd).toContain("`bbbbbbbbbbbb..cccccccccccc`");
+  expect(emptyMd).toContain("No Living Spec requirement changes or co-mutation review flags");
+
+  const baseSpec = parseLivingSpec(
+    "specs/domains/core.md",
+    [
+      "# Core",
+      "",
+      "### req-a1b2c3: Alpha | Beta rule",
+      "Original behavior.",
+      "",
+      "- Verified-by: `test:tests/core.test.ts::alpha`",
+      "",
+      "### req-b2c3d4: Gamma rule",
+      "Initial gamma.",
+      "",
+      "- Verified-by: `test:tests/gamma.test.ts::gamma`",
+      "",
+    ].join("\n"),
+  ).spec;
+  const currentSpec = parseLivingSpec(
+    "specs/domains/core.md",
+    [
+      "# Core",
+      "",
+      "### req-a1b2c3: Alpha | Beta rule",
+      "Updated behavior.",
+      "",
+      "- Verified-by: `manual:checked by hand`",
+      "",
+      "### req-b2c3d4: Gamma rule",
+      "Updated gamma.",
+      "",
+      "- Verified-by: `test:tests/gamma.test.ts::gamma`",
+      "",
+    ].join("\n"),
+  ).spec;
+  const changed = diffSpecs({
+    base: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    mergeBase: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    head: "cccccccccccccccccccccccccccccccccccccccc",
+    baseSpecs: [baseSpec],
+    currentSpecs: [currentSpec],
+    touchedFiles: ["specs/domains/core.md"],
+  });
+  const md = formatSpecDiffMarkdown(changed);
+  expect(md).toContain(SPEC_DIFF_MARKDOWN_MARKER);
+  expect(md).toContain("### Review Flags");
+  expect(md).toContain("`ANCHOR_DOWNGRADED_TO_MANUAL`");
+  expect(md).toContain("`CONTRACT_CHANGED_WITHOUT_TEST_CHANGE`");
+  expect(md).toContain("### Requirement Changes");
+  expect(md).toContain("Alpha \\| Beta rule");
+  expect(md).toContain("`+1/-1 (downgraded)`");
 });

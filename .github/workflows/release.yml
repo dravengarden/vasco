@@ -1,0 +1,109 @@
+name: Release Standalone Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build standalone binaries and checksums
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+
+      - name: Run full verification gate
+        run: nix develop -c just verify
+
+      - name: Build cross-platform standalone binaries
+        run: |
+          set -euo pipefail
+          mkdir -p dist-release
+          for target in linux-x64 linux-arm64 darwin-arm64 darwin-x64; do
+            nix build ".#standalone-${target}" --out-link "result-${target}" -L
+            install -m 0755 "result-${target}/bin/vasco" "dist-release/vasco-${target}"
+          done
+
+      - name: Smoke-test Linux x64 binary and generate SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          ./dist-release/vasco-linux-x64 version --format=json | jq -e '
+            (has("api_version") | not) and
+            (["dsl", "spec", "cli-schema", "doc-graph", "doc-index", "check-fix"] - .features == []) and
+            (.features | index("examples") == null) and
+            (has("paths") | not)'
+          (
+            cd dist-release
+            sha256sum vasco-linux-x64 vasco-linux-arm64 vasco-darwin-arm64 vasco-darwin-x64 > SHA256SUMS.txt
+            sha256sum -c SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+
+      - name: Upload release bundle artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vasco-standalone-release
+          path: dist-release/
+          if-no-files-found: error
+
+  publish:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download release bundle artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vasco-standalone-release
+          path: dist-release
+
+      - name: Verify checksums before publishing
+        run: |
+          set -euo pipefail
+          cd dist-release
+          sha256sum -c SHA256SUMS.txt
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              dist-release/vasco-linux-x64 \
+              dist-release/vasco-linux-arm64 \
+              dist-release/vasco-darwin-arm64 \
+              dist-release/vasco-darwin-x64 \
+              dist-release/SHA256SUMS.txt \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              dist-release/vasco-linux-x64 \
+              dist-release/vasco-linux-arm64 \
+              dist-release/vasco-darwin-arm64 \
+              dist-release/vasco-darwin-x64 \
+              dist-release/SHA256SUMS.txt \
+              --title "Vasco ${TAG}" \
+              --generate-notes
+          fi

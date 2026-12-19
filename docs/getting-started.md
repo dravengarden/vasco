@@ -43,13 +43,20 @@ nix run github:dravengarden/vasco -- version
 nix build github:dravengarden/vasco#default
 ```
 
-On minimal Linux hosts where Nix is not installed, build the standalone binary
-once on a Nix machine and copy it over:
+On machines or CI runners where Nix is not installed, download a prebuilt
+standalone binary (`vasco-linux-x64`, `vasco-linux-arm64`,
+`vasco-darwin-arm64`, or `vasco-darwin-x64`) with `SHA256SUMS.txt` from GitHub
+Releases, or build any target from source with Nix:
 
 ```bash
-nix build github:dravengarden/vasco#standalone
-# Produces ./result/bin/vasco (x86_64-linux glibc binary, no /nix/store links)
+nix build github:dravengarden/vasco#standalone-linux-x64
+nix build github:dravengarden/vasco#standalone-linux-arm64
+nix build github:dravengarden/vasco#standalone-darwin-arm64
+nix build github:dravengarden/vasco#standalone-darwin-x64
 ```
+
+See [`ci-integration.md`](ci-integration.md) for checksum verification and
+zero-Nix GitHub Actions / GitLab CI templates.
 
 ## Anatomy of a Vasco workspace
 

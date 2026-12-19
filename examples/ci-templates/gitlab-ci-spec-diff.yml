@@ -1,0 +1,64 @@
+# Drop-in GitLab CI template for zero-Nix Vasco range-native spec checks and MR diff summaries.
+# Include or copy into .gitlab-ci.yml and pin VASCO_RELEASE_TAG to a reviewed release tag.
+
+variables:
+  VASCO_RELEASE_TAG: "v1.0.0"
+  VASCO_RELEASE_REPO: "dravengarden/vasco"
+  GIT_DEPTH: "0"
+
+vasco_spec_check:
+  stage: test
+  image: debian:bookworm-slim
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates curl git jq >/dev/null
+    - |
+      set -euo pipefail
+      arch=$(uname -m)
+      case "$arch" in
+        x86_64|amd64) asset="vasco-linux-x64" ;;
+        aarch64|arm64) asset="vasco-linux-arm64" ;;
+        *) echo "Unsupported runner architecture: $arch" >&2; exit 1 ;;
+      esac
+      base_url="https://github.com/${VASCO_RELEASE_REPO}/releases/download/${VASCO_RELEASE_TAG}"
+      workdir=$(mktemp -d)
+      curl -fsSL "${base_url}/${asset}" -o "${workdir}/${asset}"
+      curl -fsSL "${base_url}/SHA256SUMS.txt" -o "${workdir}/SHA256SUMS.txt"
+      (
+        cd "${workdir}"
+        grep "  ${asset}$" SHA256SUMS.txt | sha256sum -c -
+      )
+      install -m 0755 "${workdir}/${asset}" /usr/local/bin/vasco
+      vasco version --format=json
+  script:
+    - |
+      set -euo pipefail
+      git fetch origin "${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+      base_ref="origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+      vasco spec diff --base="${base_ref}" --format=markdown > spec-diff.md
+      cat spec-diff.md
+      if [[ -n "${VASCO_GITLAB_TOKEN:-}" ]]; then
+        marker="<!-- vasco:spec-diff -->"
+        notes_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}/notes"
+        existing_id=$(
+          curl -fsSL -H "PRIVATE-TOKEN: ${VASCO_GITLAB_TOKEN}" "${notes_url}?per_page=100" \
+            | jq -r --arg marker "$marker" '.[] | select((.body // "") | contains($marker)) | .id' \
+            | head -n 1
+        )
+        payload=$(jq -Rs '{ body: . }' < spec-diff.md)
+        if [[ -n "$existing_id" ]]; then
+          curl -fsSL -X PUT \
+            -H "PRIVATE-TOKEN: ${VASCO_GITLAB_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            "${notes_url}/${existing_id}" >/dev/null
+        else
+          curl -fsSL -X POST \
+            -H "PRIVATE-TOKEN: ${VASCO_GITLAB_TOKEN}" \
+            -H "Content-Type: application/json" \
+            -d "$payload" \
+            "${notes_url}" >/dev/null
+        fi
+      fi
+      vasco spec check --base="${base_ref}" --strict --require-specs

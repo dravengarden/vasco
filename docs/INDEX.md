@@ -24,6 +24,7 @@ repositories, monorepos, and multi-repo workspaces.
 ## Guides & architecture
 
 - [`getting-started.md`](getting-started.md) — step-by-step introduction for new users
+- [`ci-integration.md`](ci-integration.md) — prebuilt standalone binaries, SHA-256 verification, and zero-Nix GitHub Actions / GitLab CI templates
 - [`ai-ts-dsl-spec.md`](ai-ts-dsl-spec.md) — static TypeScript DSL guide and normative specification
 - [`plugins-and-ecosystem.md`](plugins-and-ecosystem.md) — built-in plugins and extending Vasco in your stack
 - [`architecture.md`](architecture.md) — layered architecture and Nix-first delivery model

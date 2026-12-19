@@ -1358,3 +1358,54 @@ test("spec diff and range-native spec check CLI report requirement deltas, co-mu
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+test("spec diff --format=markdown renders PR/MR comment output and rejects invalid formats", () => {
+  const root = mkdtempSync(join(tmpdir(), "vasco-diff-md-cli-"));
+  try {
+    initRepo(root);
+    write(root, "tests/core.test.ts", `test("rule", () => {});\n`);
+    write(
+      root,
+      "specs/domains/core.md",
+      [
+        "# Core",
+        "",
+        "### req-a1b2c3: Rule",
+        "Initial.",
+        "",
+        "- Verified-by: `test:tests/core.test.ts::rule`",
+        "",
+      ].join("\n"),
+    );
+    git(root, "add", ".");
+    git(root, "commit", "-m", "Baseline");
+    const base = git(root, "rev-parse", "HEAD");
+
+    write(
+      root,
+      "specs/domains/core.md",
+      [
+        "# Core",
+        "",
+        "### req-a1b2c3: Rule",
+        "Changed.",
+        "",
+        "- Verified-by: `test:tests/core.test.ts::rule`",
+        "",
+      ].join("\n"),
+    );
+
+    const md = ok(root, "diff", `--base=${base}`, "--format=markdown");
+    expect(md.startsWith("<!-- vasco:spec-diff -->\n## Vasco Spec Diff\n")).toBe(true);
+    expect(md).toContain("CONTRACT_CHANGED_WITHOUT_TEST_CHANGE");
+    expect(md).toContain("`MODIFIED`");
+    expect(md).toContain("`req-a1b2c3`");
+
+    // Unknown format still fails with usage exit 2.
+    expect(invoke(root, ["spec", "diff", `--base=${base}`, "--format=yaml"]).code).toBe(2);
+    // --format=markdown is not accepted by non-diff commands.
+    expect(invoke(root, ["spec", "index", "--format=markdown"]).code).toBe(2);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

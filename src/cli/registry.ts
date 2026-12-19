@@ -120,6 +120,17 @@ const specOutputFlags = [
     usage: "[--json | --format=json|table]",
   },
 ] as const satisfies readonly CommandFlagSpec[];
+
+const specDiffOutputFlags = [
+  { name: "json", type: "boolean", description: "Emit JSON", usage: "" },
+  {
+    name: "format",
+    type: "string",
+    description: "Output format: json, table, or markdown",
+    choices: ["json", "table", "markdown"],
+    usage: "[--json | --format=json|table|markdown]",
+  },
+] as const satisfies readonly CommandFlagSpec[];
 const specTextOutputFlags = [
   ...specOutputFlags,
   {
@@ -835,12 +846,12 @@ export const COMMANDS = [
             description: "Base Git ref to diff against (uses merge-base(base, HEAD))",
             usage: "--base=<ref>",
           },
-          ...specOutputFlags,
+          ...specDiffOutputFlags,
         ],
         exitCodes: EXIT_CODES,
         help: "flags",
         notes:
-          "Compares Living Specs from merge-base(base, HEAD) to the current working tree. Compatible with Squash & Merge.",
+          "Compares Living Specs from merge-base(base, HEAD) to the current working tree. Compatible with Squash & Merge; use --format=markdown for PR/MR comments.",
       },
       {
         name: "history",

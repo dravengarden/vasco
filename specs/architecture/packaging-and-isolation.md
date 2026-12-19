@@ -8,14 +8,19 @@ with no preloads and automatic installation disabled, and pass
 `--no-env-file`. Repository bunfig and dotenv files must not control CLI
 startup. The default package install check exercises these boundaries.
 
-### req-prweah: Offline standalone Linux executable
+### req-prweah: Offline cross-platform standalone executables
 
-The standalone package targets baseline x86-64 Linux with glibc.
-Compile using the supplied unpatched Bun baseline executable,
-without compile-time dotenv or bunfig autoload and without downloads
-during the compile step. Do not patch the ELF interpreter into the Nix
-store. The install check requires the system glibc interpreter and rejects
-store references in the program headers.
+Expose offline standalone package outputs for Linux (`standalone-linux-x64` /
+default alias `standalone`, and `standalone-linux-arm64`) and macOS
+(`standalone-darwin-arm64` and `standalone-darwin-x64`).
+Compile each target using its pinned unpatched Bun release archive with
+`--no-compile-autoload-dotenv` and `--no-compile-autoload-bunfig` and without
+downloads during the compile step. Do not patch ELF interpreters into the Nix
+store. Install checks must verify target architecture headers (system glibc
+interpreters with zero `/nix/store/` references on Linux; 64-bit Mach-O
+architecture headers on macOS) and run a smoke check on matching hosts.
+Publish all four executables with `SHA256SUMS.txt` on tagged releases alongside
+zero-Nix GitHub Actions and GitLab CI templates under `examples/ci-templates/`.
 
 ### req-p2v2xv: Consumer mirror boundary
 

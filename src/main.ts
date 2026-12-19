@@ -1180,7 +1180,9 @@ async function handleSpec({
   }
   const formats = command.flags.find((flag) => flag.name === "format")?.choices ?? [];
   if (strings.format !== undefined && !formats.includes(strings.format))
-    return invalid("Expected --format=json or --format=table.");
+    return invalid(
+      `Expected --format=${formats.join(" or --format=") || "json or --format=table"}.`,
+    );
   if (
     sub === "check" &&
     (lists["allow-warning"] ?? []).some(
@@ -1191,7 +1193,11 @@ async function handleSpec({
   )
     return invalid("--allow-warning requires a known spec-check warning code per occurrence.");
   const format =
-    booleans.json || strings.format === "json" || sub === "eval-bundle" ? "json" : "table";
+    booleans.json || strings.format === "json" || sub === "eval-bundle"
+      ? "json"
+      : strings.format === "markdown"
+        ? "markdown"
+        : "table";
   if (booleans["dry-run"] && parsed.explicitBooleans.has("apply") && !booleans.apply)
     return invalid("--dry-run cannot be combined with an explicitly disabled --apply.");
   const selectChange = sub === "status" && positionals.length === 1;
@@ -1211,7 +1217,7 @@ async function handleSpec({
       else printJson(booleans["include-text"] ? result : compactSpecOutput(result));
     } else {
       table(result);
-      if (diagnostics.length) printDiagnostics(diagnostics, format);
+      if (diagnostics.length) printDiagnostics(diagnostics, "table");
       printAdvisories(result.advisories);
     }
     return ("ok" in result && result.ok === false) || hasDiagnosticErrors(diagnostics) ? 1 : 0;
@@ -1341,8 +1347,14 @@ async function handleSpec({
               trailer: result.trailer,
             }),
         );
-      case "diff":
-        return output(await spec.specDiff(root, { base: strings.base ?? "" }), printSpecDiff);
+      case "diff": {
+        const result = await spec.specDiff(root, { base: strings.base ?? "" });
+        if (format === "markdown") {
+          process.stdout.write(spec.formatSpecDiffMarkdown(result));
+          return result.ok && !hasDiagnosticErrors(result.diagnostics) ? 0 : 1;
+        }
+        return output(result, printSpecDiff);
+      }
       case "history":
         return output(await spec.specHistory(root, id), (result) =>
           printSpecFields("Archived change", {
@@ -1444,7 +1456,7 @@ async function handleSpec({
                 fix: "Check the input and repository state.",
               }),
             ],
-      format,
+      format === "json" ? "json" : "table",
     );
     return 1;
   }

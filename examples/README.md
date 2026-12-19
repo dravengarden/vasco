@@ -13,6 +13,7 @@ manager. Their specs and relevant executable gates are tested by Vasco CI.
 | [Polyglot monorepo](polyglot-monorepo/README.md) | Unified specs and lexical anchors across five language toolchains |
 | [Brownfield progressive migration](brownfield-progressive-migration/README.md) | Legacy docs, staged enforcement, aliases, decisions, and honest audit gaps |
 | [Spec lifecycle](spec-lifecycle/README.md) | Living Specs, alias, ADR, and digest-bound change lifecycle |
+| [CI templates (GitHub Actions & GitLab CI)](ci-templates/README.md) | Zero-Nix standalone binary download, checksum verification, range-native spec gate, and automated PR/MR `spec diff` comments |
 
 ## Use a writable copy
 

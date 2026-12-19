@@ -30,9 +30,10 @@ alignment (including malformed or drifted packages).
 
 ### req-8r2f5k: Range-native Living Spec diff and co-mutation review flags
 
-Provide `vasco spec diff --base=<ref> [--json]` (and pure `diffSpecs`) to derive
-Living Spec requirement deltas directly from `merge-base(base, HEAD)` to the
-working tree, compatible with Squash & Merge, Rebase, and Merge Commits.
+Provide `vasco spec diff --base=<ref> [--json | --format=json|table|markdown]`
+(and pure `diffSpecs` / `formatSpecDiffMarkdown`) to derive Living Spec
+requirement deltas directly from `merge-base(base, HEAD)` to the working tree,
+compatible with Squash & Merge, Rebase, and Merge Commits.
 
 - Classify requirement-level changes as `ADDED`, `MODIFIED` (distinguishing
   normative edits, verbatim file moves, and anchor-only edits), or `REMOVED`,
@@ -50,7 +51,12 @@ working tree, compatible with Squash & Merge, Rebase, and Merge Commits.
   - `ANCHOR_DOWNGRADED_TO_MANUAL`: executable verification was downgraded to
     `manual:` or removed without replacement.
   - `CONTRACT_REMOVED`: an existing Living Spec requirement was removed.
+- Support `--format=markdown` to emit a deterministic PR/MR comment body
+  prefixed with `<!-- vasco:spec-diff -->` so CI templates can upsert a single
+  review summary without external formatting scripts.
 
 - Verified-by: `test:tests/spec-core.test.ts::specDiff computes requirement deltas, anchor-invariant contractDigest, and bidirectional co-mutation review flags`
 - Verified-by: `test:tests/spec-core.test.ts::pure diffSpecs is deterministic without Git`
+- Verified-by: `test:tests/spec-core.test.ts::formatSpecDiffMarkdown renders idempotent PR/MR summary with escaped cells and empty state`
 - Verified-by: `test:tests/spec-cli.test.ts::spec diff and range-native spec check CLI report requirement deltas, co-mutation flags, and pass on Squash & Merge`
+- Verified-by: `test:tests/spec-cli.test.ts::spec diff --format=markdown renders PR/MR comment output and rejects invalid formats`

@@ -46,8 +46,9 @@ runtime envelope and keeps its own argument handling.
   registration, checkout, fetch or configuration execution. Anchor repair and
   close may write only in the selected owning repo.
 - Declare `--allow-open-refs` as a boolean on `spec close` only. Register
-  `spec drop <chg-id> [--reason=<why>]` and `spec diff --base=<ref>` in
-  registry-derived help and schema with standard spec JSON/table output flags.
+  `spec drop <chg-id> [--reason=<why>]` with standard spec JSON/table output
+  flags, and `spec diff --base=<ref>` in registry-derived help and schema with
+  `--json` and `--format=json|table|markdown` output choices.
 
 - Verified-by: `test:tests/cli-registry.test.ts::registry argument shapes drive existing arity checks, including optional and variadic args`
 - Verified-by: `test:tests/cli-registry.test.ts::dispatch parses each declared flag and default through the same registry`
