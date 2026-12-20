@@ -5,9 +5,17 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
 
 ## [Unreleased]
 
+## [1.0.0] — 2026-12-20
+
+First tagged release, with standalone binaries. Entries describe changes since
+the untagged 2026-12-02 development baseline below.
+
 - Renamed Lattice to Vasco. The interim Lattice and Lasso compatibility forms are removed (see Removed).
 
 ### Changed
+- **Single current contract**: edit Living Specs directly on a branch and review
+  the net range with `vasco spec diff --base=<ref>` and
+  `vasco spec check --base=<ref>`. Change packages are optional drafts.
 - Pin Vasco by revision and check feature names in `vasco version --format=json`.
   The names are now `dsl`, `spec`, `cli-schema`, `doc-graph`, `doc-index`,
   `check-fix` and optional `examples`, without `-v1` aliases. Version, doctor
@@ -22,6 +30,11 @@ All notable changes to Vasco (formerly Lattice and Lasso) are documented in this
   reports a per-command `help` field.
 
 ### Removed
+- `vasco spec approve`, `amend`, `close`, `delta-init` and `check-diff`; the
+  `approved` and `amendments` fields of `SpecChange`; and
+  `requireApproval`/`requireLivingSpecDelta` in kind settings. Remove these
+  fields from active `spec.ts` files before advancing a pin: they now fail with
+  `UNKNOWN_KEY`. Consumers that render `vasco spec approve` prompts must stop.
 - The frozen API v3 CLI fixtures and capture tooling. Markdown parsing and
   digest stability remain guarded by `tests/fixtures/spec-grammar/`.
 - Historical workspace forms: the flat TOML workspace (`lasso.toml`,
@@ -58,6 +71,11 @@ change:
   upgrade installed hooks.
 
 ### Added
+- Standalone binaries for Linux and macOS (x64 and arm64) with
+  `SHA256SUMS.txt`, published on GitHub Releases for every `v*` tag.
+- `vasco spec diff` for range-native requirement deltas and review flags,
+  `vasco spec drop` for proposals that will not ship, and read-only
+  `vasco spec history` for legacy `Vasco-Closed:` archives.
 - `vasco worktree gc` reads idle age from the last HEAD reflog entry instead of
   the reflog file's mtime, so a routine `git gc` no longer keeps every worktree
   of a repository too young to collect.
@@ -88,7 +106,7 @@ change:
 - **Renamed product from Lasso to Lattice** (`dravengarden/lattice`, primary CLI `lattice`, root manifest `lattice.config.ts`, kit manifest `lattice-kit.json`, plugins `plugins/lattice-core` and `plugins/lattice-hooks`, environment variables `LATTICE_*`).
 - **Transition compatibility preserved**: Nix outputs ship a `bin/lasso -> lattice` compatibility symlink and `packages.lasso` alias; the CLI continues recognizing legacy `lasso.config.ts`, `schema/lasso-dsl/`, `LASSO_*` environment variables, and `# lasso-managed-git-guard` hooks (upgrading legacy guards in place on `lattice guard install`).
 
-## [1.0.0] — 2026-12-02
+## Development baseline — 2026-12-02 (untagged)
 
 ### Added
 - **Minimal-dependency TypeScript implementation** compiled with Bun 1.4.5 and
